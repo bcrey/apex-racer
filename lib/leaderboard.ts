@@ -119,6 +119,12 @@ export async function ensureLeaderboardTable() {
         create unique index if not exists leaderboard_laps_lap_token_idx
         on leaderboard_laps (lap_token)
       `;
+
+      // Only this server touches these tables, as their owner, which RLS does
+      // not restrict. With RLS on and no policies, Supabase's public API (whose
+      // key ships in the game) can neither read nor change them.
+      await sql`alter table leaderboard_laps enable row level security`;
+      await sql`alter table leaderboard_daily_resets enable row level security`;
     })();
   }
 
