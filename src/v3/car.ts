@@ -84,11 +84,13 @@ const sheetUv = (sheet: { x: number; y: number; left: number; top: number }, u: 
   `vec2(${sheet.x.toFixed(1)} + (${u} - ${sheet.left.toFixed(1)}) * ${SHEET_SCALE.toFixed(1)}, ${sheet.y.toFixed(1)} + ${
     flip ? `(${sheet.top.toFixed(1)} - ${v})` : `(${v} - ${sheet.top.toFixed(1)})`} * ${SHEET_SCALE.toFixed(1)}) / ${SHEET_SIZE.toFixed(1)}`;
 
-/** Last lines of both car shaders. A ghost is a pale proof of the car, printed in one ink. */
+/** Last lines of both car shaders. A ghost is a pale proof of the car, printed in one ink: cream by day, moonlight by night. */
 const GHOST_INK = `
   if (uGhost > 0.0) {
     float tone = dot(color, vec3(0.35, 0.5, 0.15)) / mix(1.0, 0.42, uNight);
-    color = mix(vec3(0.27, 0.33, 0.55), vec3(0.985, 0.945, 0.845), smoothstep(0.16, 0.66, tone + grain * 0.3)) * mix(1.0, 0.72, uNight);
+    vec3 ink = mix(vec3(0.27, 0.33, 0.55), vec3(0.13, 0.20, 0.47), uNight);
+    vec3 paper = mix(vec3(0.985, 0.945, 0.845), vec3(0.86, 0.97, 1.0), uNight);
+    color = mix(ink, paper, smoothstep(0.16, 0.66, tone + grain * 0.3));
     outColor = vec4(color, uGhost);
   } else {
     outColor = vec4(color, 1.0);
