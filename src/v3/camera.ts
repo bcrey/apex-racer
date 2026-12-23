@@ -1,0 +1,109 @@
+// The V3 camera: a real perspective camera looking down at the circuit from
+// the south, leaning over a little so cars, trees and stands have sides.
+//
+// Everything the car drives on lies on the ground plane (z = 0), and the
+// camera maps that plane exactly, so the tarmac edge on screen is the edge the
+// physics uses. Tilt and zoom only change the angle you look from.
+
+/** Vertical field of view. Narrow, so the world does not bulge at the edges. */
+const FOV = (26 * Math.PI) / 180;
+const FOCAL = 1 / Math.tan(FOV / 2);
+const NEAR = 60;
+
+export type CameraView = {
+  /** Point on the ground in the middle of the screen. */
+  x: number;
+  y: number;
+  /** Lean away from straight down, in radians. */
+  tilt: number;
+  /** CSS pixels per world unit at that point. */
+  zoom: number;
+  /** Small roll of the whole picture, in radians. */
+  roll?: number;
+};
+
+export type Rect = { left: number; top: number; right: number; bottom: number };
+
+export class Camera {
+  readonly matrix = new Float32Array(16);
+  /** Eye position. */
+  readonly eye = new Float32Array(3);
+  private sin = 0;
+  private cos = 1;
+  private rollSin = 0;
+  private rollCos = 1;
+  width = 1;
+  height = 1;
+
+  set(view: CameraView, width: number, height: number) {
+    this.width = width;
+    this.height = height;
+    const distance = (height * FOCAL) / (2 * view.zoom);
+    const s = (this.sin = Math.sin(view.tilt));
+    const c = (this.cos = Math.cos(view.tilt));
+    const rs = (this.rollSin = Math.sin(view.roll ?? 0));
+    const rc = (this.rollCos = Math.cos(view.roll ?? 0));
+    const eye = this.eye;
+    eye[0] = view.x;
+    eye[1] = view.y + distance * s;
+    eye[2] = distance * c;
+
+    // Camera axes in world space: right, up the screen, into the screen.
+    // World y points down the screen, so this basis is mirrored; the renderer
+    // accounts for that when culling back faces.
+    const rx = rc, ry = rs * -c, rz = rs * s;
+    const ux = -rs, uy = rc * -c, uz = rc * s;
+    const dy = -s, dz = -c;
+    const far = distance * 3 + 1500;
+    const a = (far + NEAR) / (far - NEAR);
+    const b = (-2 * far * NEAR) / (far - NEAR);
+    const fx = (FOCAL * height) / width;
+    const fy = FOCAL;
+    const m = this.matrix;
+    m[0] = fx * rx; m[4] = fx * ry; m[8] = fx * rz; m[12] = -fx * (rx * eye[0] + ry * eye[1] + rz * eye[2]);
+    m[1] = fy * ux; m[5] = fy * uy; m[9] = fy * uz; m[13] = -fy * (ux * eye[0] + uy * eye[1] + uz * eye[2]);
+    const w = -(dy * eye[1] + dz * eye[2]);
+    m[2] = 0; m[6] = a * dy; m[10] = a * dz; m[14] = a * w + b;
+    m[3] = 0; m[7] = dy; m[11] = dz; m[15] = w;
+  }
+
+  /** Where a world point lands, in CSS pixels, and how big a unit is there. */
+  project(x: number, y: number, z: number) {
+    const m = this.matrix;
+    const w = m[3] * x + m[7] * y + m[11] * z + m[15];
+    return {
+      x: ((m[0] * x + m[4] * y + m[8] * z + m[12]) / w * 0.5 + 0.5) * this.width,
+      y: (0.5 - (m[1] * x + m[5] * y + m[9] * z + m[13]) / w * 0.5) * this.height,
+      scale: (FOCAL * this.height) / (2 * w),
+    };
+  }
+
+  /** The point at height `z` seen at a place on screen (CSS pixels). */
+  unproject(px: number, py: number, z = 0) {
+    const nx = ((px / this.width) * 2 - 1) * (this.width / this.height) / FOCAL;
+    const ny = (1 - (py / this.height) * 2) / FOCAL;
+    // Undo the roll, then build the ray from the camera axes
+    const ax = nx * this.rollCos - ny * this.rollSin;
+    const ay = nx * this.rollSin + ny * this.rollCos;
+    const dx = ax;
+    const dy = ay * -this.cos - this.sin;
+    const dz = ay * this.sin - this.cos;
+    const t = (z - this.eye[2]) / dz;
+    return { x: this.eye[0] + dx * t, y: this.eye[1] + dy * t };
+  }
+
+  /** Smallest world rectangle holding everything visible between ground level and height `top`. */
+  visibleRect(top = 0): Rect {
+    const rect = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+    for (const z of top > 0 ? [0, top] : [0]) {
+      for (const [px, py] of [[0, 0], [this.width, 0], [0, this.height], [this.width, this.height]]) {
+        const p = this.unproject(px, py, z);
+        rect.left = Math.min(rect.left, p.x);
+        rect.right = Math.max(rect.right, p.x);
+        rect.top = Math.min(rect.top, p.y);
+        rect.bottom = Math.max(rect.bottom, p.y);
+      }
+    }
+    return rect;
+  }
+}

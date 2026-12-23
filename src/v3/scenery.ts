@@ -1,0 +1,146 @@
+// Draws the solid things around the circuit.
+import { Program, type GL } from './gl';
+import type { Rect } from './camera';
+import type { StaticMesh } from './mesh';
+import { SURFACE } from './mesh';
+import { LIGHTING, PRECISION, SHADOW_FRAGMENT, SHADOW_POSITION } from './shaders';
+
+const ATTRIBUTES = `
+layout(location = 0) in vec3 aPosition;
+layout(location = 1) in vec4 aNormal;     // w: how open to the sky
+layout(location = 2) in vec4 aInk;        // w: surface
+layout(location = 3) in vec2 aUv;
+uniform float uTime;
+uniform float uCheer;
+
+/** Breeze in the leaves, wind in the flags, people on their feet. */
+vec3 stir(vec3 p, int surface) {
+  if (surface == ${SURFACE.leaves}) {
+    float t = uTime * 1.1 + p.x * 0.013 + p.y * 0.017;
+    p.xy += vec2(sin(t) + 0.4 * sin(t * 2.7 + p.y), cos(t * 0.8) * 0.6) * p.z * 0.0095;
+  } else if (surface == ${SURFACE.cloth}) {
+    float t = uTime * 5.0 + aPosition.x * 0.05;
+    p.y += sin(aUv.x * 7.0 - t) * aUv.x * 5.0;
+    p.z += cos(aUv.x * 6.0 - t * 0.9) * aUv.x * 2.0;
+  } else if (surface == ${SURFACE.crowd}) {
+    float t = uTime * (2.0 + aUv.x * 1.5) + aUv.x * 60.0;
+    p.x += sin(t) * 0.45 * aUv.y;
+    p.z += uCheer * abs(sin(t * 3.0)) * 7.0;
+  }
+  return p;
+}
+`;
+
+const VERTEX = `
+${PRECISION}
+${ATTRIBUTES}
+uniform mat4 uCamera;
+out vec3 vWorld;
+out vec3 vNormal;
+out vec3 vInk;
+out vec2 vUv;
+out float vOpen;
+flat out int vSurface;
+void main() {
+  vSurface = int(aInk.w + 0.5);
+  vInk = aInk.rgb / 255.0;
+  vNormal = aNormal.xyz;
+  vOpen = aNormal.w;
+  vUv = aUv;
+  vWorld = stir(aPosition, vSurface);
+  gl_Position = uCamera * vec4(vWorld, 1.0);
+}
+`;
+
+const FRAGMENT = `
+${PRECISION}
+${LIGHTING}
+uniform sampler2D uSigns;
+uniform vec3 uFade;          // a car that must stay visible: x, y, radius
+uniform float uGrainScale;
+in vec3 vWorld;
+in vec3 vNormal;
+in vec3 vInk;
+in vec2 vUv;
+in float vOpen;
+flat in int vSurface;
+out vec4 outColor;
+void main() {
+  vec3 n = normalize(vNormal);
+  vec2 g = vWorld.xy * uGrainScale + vWorld.z * uGrainScale * vec2(0.71, 0.53);
+  vec4 fine = texture(uGrain, g);
+  float grain = fine.r - 0.5;
+
+  // Anything standing between the camera and the car thins out to a screen of dots
+  vec3 ray = uEye - vWorld;
+  vec2 under = vWorld.xy - ray.xy * (vWorld.z / ray.z);
+  float cover = uFade.z > 0.0 ? smoothstep(uFade.z, uFade.z * 0.45, length(under - uFade.xy)) * step(14.0, vWorld.z) : 0.0;
+  if (cover * 0.78 > fine.a) discard;
+
+  vec3 view = normalize(ray);
+  float sun = sunlight(vWorld + n * 1.2, 1.4);
+  vec3 base = vInk;
+  vec3 color;
+
+  if (vSurface == ${SURFACE.leaves}) {
+    float rim = dot(n, view);
+    if (rim + grain * 0.9 < 0.10) discard;
+    float light = dot(n, uSun) * mix(0.35, 1.0, sun) + (vOpen - 1.0) * 0.55;
+    vec3 deep = base * vec3(0.50, 0.62, 0.86);
+    vec3 high = base * vec3(1.42, 1.22, 0.86) + vec3(0.07, 0.055, 0.0);
+    base = mix(deep, base, smoothstep(-0.05, 0.05, light + grain * 0.55 - 0.02));
+    base = mix(base, high, smoothstep(-0.05, 0.05, light + grain * 0.75 - 0.72));
+    float lit = clamp(0.30 + 0.70 * sun, 0.0, 1.0);
+    color = base * mix(mix(uInkShade, uInkHalf, 0.35), uInkLit, lit);
+  } else {
+    if (vSurface == ${SURFACE.sign}) base = texture(uSigns, vUv).rgb;
+    if (vSurface == ${SURFACE.stone}) base *= 1.0 + 0.16 * (texture(uGrain, g * 0.35).g - 0.5) + grain * 0.10;
+    if (vSurface == ${SURFACE.cloth} && dot(n, view) < 0.0) n = -n;
+    color = printInk(base * (1.0 + grain * 0.04), n, sun, grain, vOpen);
+    if (vSurface == ${SURFACE.window}) color = mix(color, vec3(1.0, 0.78, 0.42) * (0.75 + 0.4 * vUv.x), uNight * step(0.35, vUv.x));
+    if (vSurface == ${SURFACE.lamp}) color = mix(color, vec3(1.0, 0.93, 0.70) * 1.15, uNight);
+  }
+  color += base * lamps(vWorld, n) * (0.45 + 0.55 * vOpen);
+  outColor = vec4(color, 1.0);
+}
+`;
+
+const SHADOW_VERTEX = `
+${PRECISION}
+${ATTRIBUTES}
+${SHADOW_POSITION}
+void main() { gl_Position = shadowPosition(stir(aPosition, int(aInk.w + 0.5))); }
+`;
+
+export class SceneryRenderer {
+  private readonly program: Program;
+  private readonly shadow: Program;
+
+  constructor(private readonly gl: GL) {
+    this.program = new Program(gl, 'scenery', VERTEX, FRAGMENT);
+    this.shadow = new Program(gl, 'scenery shadow', SHADOW_VERTEX, SHADOW_FRAGMENT);
+  }
+
+  get allPrograms() { return [this.program, this.shadow]; }
+
+  private drawPatches(patches: StaticMesh[], view: Rect) {
+    const { gl } = this;
+    for (const { vao, count, box } of patches) {
+      if (box.right < view.left || box.left > view.right || box.bottom < view.top || box.top > view.bottom) continue;
+      gl.bindVertexArray(vao);
+      gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, 0);
+    }
+  }
+
+  draw(patches: StaticMesh[], view: Rect, frame: { time: number; cheer: number; fade: ArrayLike<number>; grainScale: number }, setUniforms: (program: Program) => void) {
+    setUniforms(this.program.use());
+    this.program.f('uCheer', frame.cheer).f3('uFade', frame.fade).f('uGrainScale', frame.grainScale).i('uSigns', 3);
+    this.drawPatches(patches, view);
+  }
+
+  drawShadow(patches: StaticMesh[], view: Rect, frame: { time: number; cheer: number }, setUniforms: (program: Program) => void) {
+    setUniforms(this.shadow.use());
+    this.shadow.f('uTime', frame.time).f('uCheer', frame.cheer);
+    this.drawPatches(patches, view);
+  }
+}

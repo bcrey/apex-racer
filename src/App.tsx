@@ -53,6 +53,7 @@ import {
   type SkidMark,
   type SmokeParticle,
 } from './graphicsV2';
+import type { GraphicsV3 } from './v3';
 import {
   advanceClock,
   createFixedClock,
@@ -170,6 +171,8 @@ const PODIUM_CONFETTI_COLORS = [
 const EXPLOSION_COLORS = ['#ffffff', '#fde047', '#fb7185', '#f97316', '#ef4444'] as const;
 const EASTER_EGG_INITIALS = 'SLY';
 const GRAPHICS_MODE_STORAGE_KEY = 'apex-racer:graphics';
+/** Whether V3 was last left at night. */
+const NIGHT_STORAGE_KEY = 'apex-racer:night';
 const LEVEL_STORAGE_KEY = 'apex-racer:level';
 const ADMIN_TOKEN_STORAGE_KEY = 'apex-racer:admin-token';
 /** The car colour this browser last picked, used again when it is free. */
@@ -220,11 +223,27 @@ function spinTrickName(spin: number) {
   return halfTurns >= 2 ? `${halfTurns * 180}!` : null;
 }
 
+const GRAPHICS_MODES: { id: GraphicsMode; label: string }[] = [
+  { id: 'classic', label: 'V1' },
+  { id: 'v2', label: 'V2' },
+  { id: 'v3', label: 'V3' },
+];
+
+/** The look this browser last picked. New players start in V3. */
 function loadGraphicsMode(): GraphicsMode {
   try {
-    return window.localStorage.getItem(GRAPHICS_MODE_STORAGE_KEY) === 'classic' ? 'classic' : 'v2';
+    const saved = window.localStorage.getItem(GRAPHICS_MODE_STORAGE_KEY);
+    return GRAPHICS_MODES.find(({ id }) => id === saved)?.id ?? 'v3';
   } catch {
-    return 'v2';
+    return 'v3';
+  }
+}
+
+function loadNight() {
+  try {
+    return window.localStorage.getItem(NIGHT_STORAGE_KEY) === '1';
+  } catch {
+    return false;
   }
 }
 
@@ -581,6 +600,9 @@ function isCompactHudViewport() {
 
 export default function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  // V3 draws with WebGL on a canvas of its own, underneath the 2D one
+  const v3CanvasRef = useRef<HTMLCanvasElement>(null);
+  const v3Ref = useRef<GraphicsV3 | null>(null);
   const [speedMph, setSpeedMph] = useState(0);
   const [lap, setLap] = useState(1);
   const [lapTime, setLapTime] = useState(0);
@@ -605,6 +627,9 @@ export default function App() {
   const minimapRef = useRef<HTMLCanvasElement>(null);
   const [headlightsOn, setHeadlightsOn] = useState(false);
   const headlightsOnRef = useRef(headlightsOn);
+  const [isNight, setIsNight] = useState(loadNight);
+  const [isV3Ready, setIsV3Ready] = useState(false);
+  const isNightRef = useRef(isNight);
   const [sound] = useState(() => new RaceSound());
   const [muted, setMuted] = useState(sound.muted);
   const [level, setLevel] = useState<LevelId>(loadLevel);
@@ -682,6 +707,45 @@ export default function App() {
     headlightsOnRef.current = headlightsOn;
   }, [headlightsOn]);
 
+  // Night only exists in V3; the headlights come on with it
+  const toggleNight = useCallback(() => {
+    const next = !isNightRef.current;
+    isNightRef.current = next;
+    setIsNight(next);
+    setHeadlightsOn(next);
+    try {
+      window.localStorage.setItem(NIGHT_STORAGE_KEY, next ? '1' : '0');
+    } catch {
+      // Blocked storage: the choice just won't persist
+    }
+  }, []);
+
+  // V3 is a separate download, fetched and built while the player is still
+  // typing their initials. Until it is ready, or if this browser cannot run
+  // it, the game draws V2 in its place.
+  useEffect(() => {
+    const canvas = v3CanvasRef.current;
+    if (!canvas) return;
+    let cancelled = false;
+    void import('./v3')
+      .then(({ createGraphicsV3 }) => createGraphicsV3(canvas))
+      .then((graphics) => {
+        if (cancelled) {
+          graphics.dispose();
+          return;
+        }
+        v3Ref.current = graphics;
+        setIsV3Ready(true);
+        resizeCanvasRef.current?.();
+      })
+      .catch((error) => console.warn('V3 graphics are not available here:', error));
+    return () => {
+      cancelled = true;
+      v3Ref.current?.dispose();
+      v3Ref.current = null;
+    };
+  }, []);
+
   useEffect(() => {
     try {
       window.localStorage.setItem(LEVEL_STORAGE_KEY, level);
@@ -699,7 +763,7 @@ export default function App() {
     } catch {
       // Private mode or blocked storage: the choice just won't persist
     }
-    if (graphicsMode === 'v2') {
+    if (graphicsMode !== 'classic') {
       // Build the headlight sprite now, not in the middle of the first lit frame
       const timeoutId = window.setTimeout(prepareHeadlights, 0);
       return () => window.clearTimeout(timeoutId);
@@ -1101,7 +1165,8 @@ export default function App() {
       if (!e.repeat) {
         const key = e.key.toLowerCase();
         if (key === 'l') setHeadlightsOn((on) => !on);
-        if (key === 'm' && graphicsModeRef.current === 'v2') toggleMute();
+        if (key === 'm' && graphicsModeRef.current !== 'classic') toggleMute();
+        if (key === 'n' && graphicsModeRef.current === 'v3') toggleNight();
       }
       if (DRIVING_KEYS.has(e.code)) {
         // Also stops Space and the arrows from pressing a focused HUD button
@@ -1135,15 +1200,15 @@ export default function App() {
     const lightCanvas = document.createElement('canvas');
     const lightCtx = lightCanvas.getContext('2d');
 
-    // Classic renders at 1 canvas pixel per CSS pixel; V2 renders at the
-    // device pixel ratio so it stays sharp on high-density screens.
+    // Classic renders at 1 canvas pixel per CSS pixel; V2 and the overlay on
+    // V3 render at the device pixel ratio to stay sharp on high-density screens.
     let pixelRatio = 1;
     // Size from the canvas element, not window.inner*: on iOS those include
     // space under the browser toolbars.
     let viewWidth = canvas.clientWidth || window.innerWidth;
     let viewHeight = canvas.clientHeight || window.innerHeight;
     const resize = () => {
-      pixelRatio = graphicsModeRef.current === 'v2' ? Math.min(window.devicePixelRatio || 1, 2) : 1;
+      pixelRatio = graphicsModeRef.current === 'classic' ? 1 : Math.min(window.devicePixelRatio || 1, 2);
       viewWidth = canvas.clientWidth || window.innerWidth;
       viewHeight = canvas.clientHeight || window.innerHeight;
       canvas.width = Math.round(viewWidth * pixelRatio);
@@ -1151,6 +1216,7 @@ export default function App() {
       // Light is soft, so a 1x buffer looks the same and costs a quarter of 2x
       lightCanvas.width = Math.round(viewWidth);
       lightCanvas.height = Math.round(viewHeight);
+      v3Ref.current?.resize(viewWidth, viewHeight);
     };
     window.addEventListener('resize', resize);
     // Also catches iOS toolbars collapsing, which does not always fire resize
@@ -1171,6 +1237,8 @@ export default function App() {
     let lastInput: DriveInput = NO_INPUT;
     let isSkidding = false;
     let isRutting = false;
+    // The V3 renderer that has been told about this race, if any
+    let startedV3: GraphicsV3 | null = null;
 
     // Shows 3, 2, 1, then GO! as the countdown steps pass, with a beep for each
     const countdownSteps = isStunt ? 0 : COUNTDOWN_STEPS;
@@ -1329,6 +1397,11 @@ export default function App() {
 
     /** Everything that moves: one fixed 1/60 s step. */
     const simulateStep = (liveInput: DriveInput) => {
+      const v3 = v3Ref.current;
+      if (v3 && v3 !== startedV3) {
+        startedV3 = v3;
+        v3.start(level);
+      }
       prevCar.x = c.x;
       prevCar.y = c.y;
       prevCar.angle = c.angle;
@@ -1341,6 +1414,7 @@ export default function App() {
         const result = stepStuntCar(c, air, input);
         step = result.step;
         if (result.event) handleStuntEvent(result.event);
+        if (result.event?.type === 'land') v3?.land(result.event.impact);
       } else {
         step = stepCar(c, input);
       }
@@ -1348,6 +1422,7 @@ export default function App() {
       lastStep = step;
       lastInput = input;
       updateCountdown();
+      v3?.step({ car: c, z: air.z, info: step, input: racing ? input : { ...liveInput, brake: true }, racing });
 
       // Tyre effects are always simulated; each renderer picks what to draw
       const groundSpeed = Math.hypot(c.vx, c.vy);
@@ -1474,7 +1549,24 @@ export default function App() {
         : null;
 
       // --- Rendering ---
-      if (graphicsModeRef.current === 'v2') {
+      const v3 = graphicsModeRef.current === 'v3' ? v3Ref.current : null;
+      if (v3) {
+        zoom = 1;
+        v3.render({
+          time,
+          frameMs,
+          alpha,
+          car: { ...pose, vx: c.vx, vy: c.vy, color: myColorRef.current, lights: headlightsOnRef.current ? 1 : 0, destroyed: isDestroyed },
+          ghost: ghostPose,
+          remotes: Array.from(remotePlayers.current.values(), (player: RemoteCar) => ({
+            ...remoteDrawState(player, alpha), id: player.id, initials: player.initials, color: player.color, lights: remoteLightStrength(player),
+          })),
+          night: isNightRef.current,
+          intro: isStunt ? 0 : Math.max(0, 1 - (tick + alpha) / countdownSteps),
+        });
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+      } else if (graphicsModeRef.current !== 'classic') {
         const speedRatio = Math.min(1, groundSpeed / V2_TOP_SPEED);
         // Pull back a little while airborne so the landing stays in view
         const airPullBack = 1 - Math.min(0.2, pose.z / 900);
@@ -1977,32 +2069,34 @@ export default function App() {
     </div>
   );
 
+  const isV3 = graphicsMode === 'v3';
   const isV2 = graphicsMode === 'v2';
+  const graphicsIndex = GRAPHICS_MODES.findIndex(({ id }) => id === graphicsMode);
   const graphicsToggle = (
     <div className="mb-4 flex items-center justify-between gap-3">
       <span id="graphics-mode-label" className="text-xs uppercase tracking-widest text-gray-400">Graphics</span>
       <div
         aria-labelledby="graphics-mode-label"
-        className="pointer-events-auto relative grid w-28 grid-cols-2 rounded-full border border-white/10 bg-white/5 p-1"
+        className="pointer-events-auto relative grid w-36 grid-cols-3 rounded-full border border-white/10 bg-white/5 p-1"
         role="radiogroup"
       >
         <span
           aria-hidden="true"
-          className="absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-full bg-gradient-to-r from-rose-500 to-orange-400 shadow-lg transition-transform duration-300 ease-out"
-          style={{ transform: isV2 ? 'translateX(100%)' : 'translateX(0)' }}
+          className="absolute inset-y-1 left-1 w-[calc((100%-8px)/3)] rounded-full bg-gradient-to-r from-rose-500 to-orange-400 shadow-lg transition-transform duration-300 ease-out"
+          style={{ transform: `translateX(${graphicsIndex * 100}%)` }}
         />
-        {(['classic', 'v2'] as const).map((mode) => (
+        {GRAPHICS_MODES.map(({ id, label }) => (
           <button
-            aria-checked={graphicsMode === mode}
+            aria-checked={graphicsMode === id}
             className={`relative z-10 rounded-full py-1 text-[10px] font-bold uppercase tracking-[0.12em] transition-colors ${
-              graphicsMode === mode ? 'text-white' : 'text-white/50 hover:text-white/80'
+              graphicsMode === id ? 'text-white' : 'text-white/50 hover:text-white/80'
             }`}
-            key={mode}
-            onClick={() => setGraphicsMode(mode)}
+            key={id}
+            onClick={() => setGraphicsMode(id)}
             role="radio"
             type="button"
           >
-            {mode === 'classic' ? 'V1' : 'V2'}
+            {label}
           </button>
         ))}
       </div>
@@ -2137,11 +2231,11 @@ export default function App() {
       <h1 className="mb-1 bg-gradient-to-r from-rose-400 to-orange-400 bg-clip-text text-xl font-black italic tracking-wider text-transparent sm:text-2xl">
         APEX RACER
       </h1>
-      <p className="mb-4 text-xs font-medium text-gray-300 sm:text-sm">WASD or Arrows to drive, L for lights{isV2 && ', M for sound'}</p>
+      <p className="mb-4 text-xs font-medium text-gray-300 sm:text-sm">WASD or Arrows to drive, L for lights{graphicsMode !== 'classic' && ', M for sound'}{isV3 && ', N for night'}</p>
       {levelToggle}
       {colorPicker}
       {graphicsToggle}
-      {isV2 && soundToggle}
+      {graphicsMode !== 'classic' && soundToggle}
 
       {isStunt ? stuntDetails : (
       <div className="space-y-2 font-mono">
@@ -2198,7 +2292,13 @@ export default function App() {
 
   return (
     <div className="fixed inset-0 overflow-hidden bg-green-900 font-sans">
-      <canvas ref={canvasRef} className="block h-full w-full touch-none" />
+      <canvas
+        ref={v3CanvasRef}
+        aria-hidden="true"
+        className="absolute inset-0 h-full w-full"
+        style={{ visibility: isV3 && isV3Ready ? 'visible' : 'hidden' }}
+      />
+      <canvas ref={canvasRef} className="relative block h-full w-full touch-none" />
 
       {isV2 && (
         // Vignette as CSS so it is composited once instead of painted every frame
@@ -2259,7 +2359,7 @@ export default function App() {
         </div>
       )}
 
-      {isV2 ? (
+      {graphicsMode !== 'classic' ? (
         <div className="pointer-events-none absolute top-[max(1rem,env(safe-area-inset-top))] right-[max(1rem,env(safe-area-inset-right))] flex flex-col items-end gap-3 sm:top-[max(1.5rem,env(safe-area-inset-top))] sm:right-[max(1.5rem,env(safe-area-inset-right))]">
           <SpeedGauge mph={speedMph} />
           {!isStunt && <canvas

@@ -13,7 +13,7 @@ import {
   type Point,
 } from './track';
 
-export type GraphicsMode = 'classic' | 'v2';
+export type GraphicsMode = 'classic' | 'v2' | 'v3';
 
 export type SkidMark = { x: number; y: number; life: number; side: 0 | 1; streak: number; surface?: 'grass' };
 

@@ -1,0 +1,84 @@
+// GLSL shared by every V3 surface. One lighting model for the whole world:
+// flat inks, a hard sun, violet shade, and crayon grain where they meet.
+
+export const PRECISION = `
+precision highp float;
+precision highp int;
+precision highp sampler2DShadow;
+`;
+
+/** Height range the shadow map can hold, in world units. */
+export const SHADOW_FLOOR = 32;
+export const SHADOW_RANGE = 512;
+
+export const LIGHTING = `
+uniform vec3 uSun;
+uniform vec2 uShear;          // how far a shadow slides per unit of height
+uniform vec4 uShadowRect;     // min corner, 1 / size
+uniform sampler2DShadow uShadowMap;
+uniform sampler2D uGrain;
+uniform sampler2D uLightMap;
+uniform vec4 uLightRect;
+uniform vec3 uInkLit;
+uniform vec3 uInkHalf;
+uniform vec3 uInkShade;
+uniform float uNight;
+uniform float uTime;
+uniform vec3 uEye;
+
+/** 1 in the sun, 0 in shadow. The shadow map is laid flat on the ground. */
+float sunlight(vec3 p, float rough) {
+  vec2 q = p.xy - uShear * p.z;
+  q += (texture(uGrain, q * 0.0085).rg - 0.5) * rough;
+  vec3 at = vec3((q - uShadowRect.xy) * uShadowRect.zw, 1.0 - (p.z + 1.1 + ${SHADOW_FLOOR.toFixed(1)}) / ${SHADOW_RANGE.toFixed(1)});
+  vec2 e = uShadowRect.zw * 0.55;
+  float s = texture(uShadowMap, at + vec3(e.x, e.y, 0.0)) + texture(uShadowMap, at + vec3(-e.x, e.y, 0.0))
+    + texture(uShadowMap, at + vec3(e.x, -e.y, 0.0)) + texture(uShadowMap, at + vec3(-e.x, -e.y, 0.0));
+  return s * 0.25;
+}
+
+/** Lamps, beams and glows falling on a point. */
+vec3 lamps(vec3 p, vec3 n) {
+  vec4 l = texture(uLightMap, (p.xy + n.xy * 6.0 - uLightRect.xy) * uLightRect.zw);
+  // Alpha is the share that comes from low lamps, which cannot reach high up
+  float low = l.a / max(0.001, max(l.r, max(l.g, l.b)));
+  return l.rgb * mix(1.0, exp(-max(0.0, p.z - 8.0) * 0.022), clamp(low, 0.0, 1.0));
+}
+
+/**
+ * Prints a surface: sunlit ink, half tone and shade, with grain eating into
+ * the borders between them. grain is -0.5..0.5, open is 0 in deep corners.
+ */
+vec3 printInk(vec3 base, vec3 n, float sun, float grain, float open) {
+  float facing = dot(n, uSun);
+  float lit = smoothstep(0.0, 0.09, facing + grain * 0.16) * sun;
+  float full = smoothstep(0.26, 0.36, facing + grain * 0.30);
+  vec3 shade = uInkShade * (0.90 + 0.14 * n.z);
+  vec3 ink = mix(shade, mix(uInkHalf, uInkLit, full), lit);
+  ink *= mix(uInkShade * 0.5 + 0.42, vec3(1.0), smoothstep(0.15, 0.85, open + grain * 0.35));
+  return base * ink;
+}
+`;
+
+export const FULLSCREEN_VERTEX = `
+out vec2 vUv;
+void main() {
+  vUv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+  gl_Position = vec4(vUv * 2.0 - 1.0, 0.0, 1.0);
+}
+`;
+
+/** Shadow pass: slide each point down the sun's direction onto the ground, keep the highest. */
+export const SHADOW_POSITION = `
+uniform vec2 uShear;
+uniform vec4 uShadowRect;
+vec4 shadowPosition(vec3 p) {
+  vec2 q = (p.xy - uShear * p.z - uShadowRect.xy) * uShadowRect.zw;
+  return vec4(q * 2.0 - 1.0, (1.0 - (p.z + ${SHADOW_FLOOR.toFixed(1)}) / ${SHADOW_RANGE.toFixed(1)}) * 2.0 - 1.0, 1.0);
+}
+`;
+
+export const SHADOW_FRAGMENT = `
+precision mediump float;
+void main() {}
+`;
