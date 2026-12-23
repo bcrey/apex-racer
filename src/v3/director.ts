@@ -5,8 +5,8 @@ import { trackPoints } from '../track';
 import type { CameraView } from './camera';
 
 export const RACE_TILT = 0.55;
-const ZOOM_AT_REST = 1.62;
-const ZOOM_AT_SPEED = 1.17;
+const ZOOM_AT_REST = 1.75;
+const ZOOM_AT_SPEED = 1.28;
 const TOP_SPEED = 19.4;
 
 /** Length of the lap up to each waypoint, to find the road a given distance ahead. */
@@ -81,7 +81,7 @@ export class Director {
     const targetZoom = (ZOOM_AT_REST + (ZOOM_AT_SPEED - ZOOM_AT_REST) * pace) * viewportScale * big * pullBack;
 
     // Lead the car along its path, but never push it to the edge of a narrow screen
-    const leadX = clamp(car.vx * 15, -(width / this.zoom) * 0.30, (width / this.zoom) * 0.30);
+    const leadX = clamp(car.vx * 15, -(width / this.zoom) * 0.35, (width / this.zoom) * 0.35);
     const leadY = clamp(car.vy * 15, -(height / this.zoom) * 0.27, (height / this.zoom) * 0.30);
     // And look round the next corner
     let bendX = 0, bendY = 0;

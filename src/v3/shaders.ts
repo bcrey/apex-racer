@@ -19,6 +19,7 @@ uniform sampler2DShadow uShadowMap;
 uniform sampler2D uGrain;
 uniform sampler2D uLightMap;
 uniform vec4 uLightRect;
+uniform float uLampsOn;
 uniform vec3 uInkLit;
 uniform vec3 uInkHalf;
 uniform vec3 uInkShade;
@@ -37,12 +38,19 @@ float sunlight(vec3 p, float rough) {
   return s * 0.25;
 }
 
-/** Lamps, beams and glows falling on a point. */
+/** Lamps, beams and glows falling on a point, printed in steps like everything else. */
 vec3 lamps(vec3 p, vec3 n) {
+  if (uLampsOn == 0.0) return vec3(0.0);
   vec4 l = texture(uLightMap, (p.xy + n.xy * 6.0 - uLightRect.xy) * uLightRect.zw);
+  float top = max(l.r, max(l.g, l.b));
+  if (top < 0.003) return vec3(0.0);
+  // Ink can only get so bright: strong light fills the tone, it does not bleach it
+  float tone = 1.0 - exp(-top * 1.25);
+  float steps = tone * 5.0 + (texture(uGrain, p.xy * 0.0117 + p.z * 0.007).r - 0.5) * 1.05;
+  float stepped = (floor(steps) + smoothstep(0.30, 0.70, fract(steps))) / 5.0;
   // Alpha is the share that comes from low lamps, which cannot reach high up
-  float low = l.a / max(0.001, max(l.r, max(l.g, l.b)));
-  return l.rgb * mix(1.0, exp(-max(0.0, p.z - 8.0) * 0.022), clamp(low, 0.0, 1.0));
+  float low = clamp(l.a / top, 0.0, 1.0);
+  return l.rgb / top * mix(tone, stepped, 0.85) * mix(1.0, exp(-max(0.0, p.z - 8.0) * 0.022), low);
 }
 
 /**

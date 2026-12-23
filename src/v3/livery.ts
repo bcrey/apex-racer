@@ -164,19 +164,23 @@ function paintTop(p: Painter) {
     p.fill('band', (c) => c.rect(x - 0.42, -half, 0.84, half * 2));
   }
 
-  // Slats over the front wheels let the hot air out
-  p.both((s) => {
-    for (let i = 0; i < 3; i++) p.line('ink', 0.5, (c) => { c.moveTo(12.4 - i * 1.25, s * 8.5); c.lineTo(12.2 - i * 1.25, s * 10.7); });
-  });
+  // A dark edge round the opening over each front wheel
+  p.both((s) => p.line('ink', 0.55, (c) => c.roundRect(9.8, s > 0 ? 8.9 : -12.2, 6.8, 3.3, 1.3)));
 
   // Headlamps set into the front wings
   p.both((s) => {
-    p.fill('ink', (c) => c.ellipse(20.0, s * 7.9, 2.35, 2.0, s * -0.35, 0, Math.PI * 2));
-    p.fill('lamp', (c) => c.ellipse(20.1, s * 7.9, 1.85, 1.5, s * -0.35, 0, Math.PI * 2));
+    const almond = (c: Ctx, grow: number) => {
+      c.moveTo(22.6 + grow, s * (6.7 - grow * 0.4));
+      c.quadraticCurveTo(21.6, s * (10.3 + grow), 17.0 - grow, s * (10.4 + grow));
+      c.quadraticCurveTo(18.0, s * (7.2 - grow), 22.6 + grow, s * (6.7 - grow * 0.4));
+    };
+    p.fill('ink', (c) => almond(c, 0.34));
+    p.fill('lamp', (c) => almond(c, 0));
+    p.line('ink', 0.2, (c) => { c.moveTo(20.3, s * 6.9); c.lineTo(19.4, s * 10.2); });
   });
   // Tail lamps wrap over the edge of the ducktail so they show from above
-  p.fill('ink', (c) => c.rect(-26, -10.8, 3.35, 21.6));
-  p.both((s) => p.fill('tail', (c) => c.roundRect(-26, s > 0 ? 5.4 : -10.0, 3.0, 4.6, 0.5)));
+  p.fill('ink', (c) => c.rect(-26, -10.9, 3.9, 21.8));
+  p.both((s) => p.fill('tail', (c) => c.roundRect(-26, s > 0 ? 4.6 : -10.3, 3.55, 5.7, 0.5)));
 }
 
 function paintSide(p: Painter) {
@@ -208,13 +212,13 @@ function paintEnds(p: Painter) {
   p.view(SHEET_NOSE, true, 504, 198);
   p.fill('ink', (c) => c.roundRect(-6.0, 2.3, 12, 2.4, 0.9));
   p.both((s) => p.fill('lamp', (c) => c.ellipse(s * 3.3, 3.5, 1.05, 1.05, 0, 0, Math.PI * 2)));
-  p.both((s) => p.fill('lamp', (c) => c.ellipse(s * 7.9, 6.2, 1.5, 1.3, 0, 0, Math.PI * 2)));
+  p.both((s) => p.fill('lamp', (c) => c.ellipse(s * 8.2, 5.6, 1.7, 0.9, s * -0.3, 0, Math.PI * 2)));
 
   p.view(SHEET_TAIL, true, 504, 198);
   p.fill('ink', (c) => c.roundRect(-10.4, 3.4, 20.8, 6.9, 0.8));
   p.both((s) => {
-    p.fill('tail', (c) => c.arc(s * 6.0, 8.0, 1.25, 0, Math.PI * 2));
-    p.fill('tail', (c) => c.arc(s * 8.9, 8.0, 1.25, 0, Math.PI * 2));
+    p.fill('tail', (c) => c.arc(s * 5.6, 7.9, 1.35, 0, Math.PI * 2));
+    p.fill('tail', (c) => c.arc(s * 8.7, 7.9, 1.35, 0, Math.PI * 2));
   });
 }
 

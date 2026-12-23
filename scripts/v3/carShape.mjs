@@ -56,17 +56,17 @@ const roundBox = (x, y, z, hx, hy, hz, r) => {
 // Side view: height of bonnet and engine deck along the centre line. The
 // flick at the end is the ducktail.
 const deckLine = curve([
-  [24.5, 4.5], [23, 5.3], [20, 6.2], [15, 7.2], [10, 8.1], [5, 8.8], [0, 9.0],
-  [-8, 9.2], [-14, 9.1], [-18, 9.3], [-20.5, 10.1], [-22.4, 11.3], [-23.4, 11.8],
+  [24.5, 3.9], [23, 4.7], [20, 5.7], [15, 6.8], [10, 7.9], [5, 8.7], [0, 9.0],
+  [-8, 9.2], [-14, 9.0], [-18, 9.1], [-20.5, 9.8], [-22.4, 10.8], [-23.4, 11.2],
 ]);
 // Plan view: a pinched waist between two pairs of hips
-const waistLine = curve([[24, 9.6], [19, 10.6], [14, 10.9], [7, 10.3], [1, 9.9], [-5, 10.4], [-12, 11.3], [-18, 11.4], [-23, 10.7]]);
+const waistLine = curve([[24, 9.0], [19, 10.3], [14, 10.8], [7, 10.1], [1, 9.6], [-5, 10.1], [-12, 11.2], [-18, 11.4], [-23, 10.8]]);
 const floorLine = curve([[24, 2.0], [19, 1.6], [-16, 1.6], [-20, 2.4], [-23.5, 4.2]]);
 
 function hull(x, y, z) {
   const top = (z - (deckLine(x) - 0.012 * y * y)) * 0.985;
   const side = (y - (waistLine(x) - 0.045 * (z - 5.6) ** 2)) * 0.97;
-  const nose = (x - (24.1 - 5.6 * (y / 11) ** 4 - 0.07 * (z - 3.9) ** 2)) * 0.9;
+  const nose = (x - (24.2 - 5.2 * (y / 11) ** 3 - 0.07 * (z - 3.6) ** 2)) * 0.9;
   const tail = -23.1 - 0.10 * (z - 6) + 0.012 * y * y - x;
   const floor = floorLine(x) - z;
   let d = carve(top, side, 3.0);
@@ -78,8 +78,10 @@ function hull(x, y, z) {
 // Front wings rise above the bonnet so the driver can place the wheels; the
 // rear pair are the widest, tallest part of the car
 function hips(x, y, z) {
-  const front = ellipsoid(x - 13.4, y - 9.2, z - 4.7, 10.6, 3.6, 6.1);
-  const rear = ellipsoid(x + 13.0, y - 9.2, z - 5.0, 11.8, 4.05, 6.9);
+  // Drawn out into a point at the front, where the headlamps sit
+  const stretch = x > 14 ? 1.0 : 1.12;
+  const front = ellipsoid((x - 14.0) / stretch, y - 9.3, z - 4.5, 10.4, 3.55, 6.0);
+  const rear = ellipsoid(x + 13.4, y - 9.3, z - 4.9, 11.6, 4.1, 7.1);
   return Math.min(front, rear);
 }
 
@@ -100,7 +102,7 @@ function cabin(x, y, z) {
 
 const wheelCut = (x, y, z, axle, radius) => Math.max(Math.hypot(x - axle, z - WHEEL_Z) - radius, 6.9 - y);
 /** Open slot in the top of the front arch: lets air out, and lets you watch the wheel steer. */
-const archVent = (x, y, z) => roundBox(x - (AXLE_FRONT - 0.2), y - 10.35, z - 10, 2.75, 1.35, 4, 0.7);
+const archVent = (x, y, z) => roundBox(x - (AXLE_FRONT - 1.0), y - 10.55, z - 10, 3.3, 1.55, 5, 1.2);
 /** The proud lip round each wheel arch. */
 const archLip = (x, y, z, axle, radius, outer) => {
   const r = Math.hypot(x - axle, z - WHEEL_Z);
@@ -130,15 +132,27 @@ export function body(x, yy, z) {
   return d;
 }
 
-/** Hoop wing: blades rise off the rear hips and a plane crosses between them. */
+/** True on the inside of an arch or vent, which is never painted. */
+export function isWell(x, yy, z) {
+  const y = Math.abs(yy);
+  const near = Math.min(Math.abs(wheelCut(x, y, z, AXLE_FRONT, 5.45)), Math.abs(wheelCut(x, y, z, AXLE_REAR, 5.55)));
+  return near < 0.16 || (Math.abs(archVent(x, y, z)) < 0.12 && z > 7);
+}
+
+/** Rear wing: a slim swept plane on two pylons, held between end plates. */
 export function wing(x, yy, z) {
   const y = Math.abs(yy);
-  // The plane sweeps back slightly towards the tips and carries a little camber
-  const cx = -21.6 - 0.006 * y * y;
-  const cz = 15.1 - 0.05 * (x - cx) ** 2 * 0.35 + (x - cx) * -0.10;
-  const plane = roundBox(x - cx, y, z - cz, 2.55, 11.3, 0.42, 0.4);
-  const blade = roundBox(x + 21.3 + (z - 11) * 0.22, y - (11.35 - (z - 15) ** 2 * 0.004), z - 12.6, 2.2, 0.38, 2.95, 0.36);
-  return blend(plane, blade, 0.9);
+  const cx = -20.9 - 0.011 * y * y;
+  const cz = 14.7 + (x - cx) * -0.16 - 0.03 * (x - cx) ** 2;
+  const plane = roundBox(x - cx, y, z - cz, 1.95, 11.3, 0.36, 0.34);
+  const pylon = roundBox(x + 20.4 + (z - 11) * 0.2, y - 5.4, z - 11.9, 1.25, 0.24, 2.9, 0.22);
+  return blend(plane, pylon, 0.5);
+}
+
+/** The end plates carry the high brake lights. */
+export function plates(x, yy, z) {
+  const y = Math.abs(yy);
+  return roundBox(x + 22.0 + (z - 14.4) * 0.35, y - 11.5, z - 14.2, 2.7, 0.3, 1.75, 0.28);
 }
 
 /** Splitter, sills and rear valance: the unpainted black parts. */
@@ -147,7 +161,7 @@ export function trim(x, yy, z) {
   const splitter = roundBox(x - (22.2 - 5.0 * (y / 11) ** 4), y, z - 1.75, 2.2, 10.2, 0.42, 0.3);
   const sill = roundBox(x - 0.4, y - 10.4, z - 1.95, 7.2, 0.95, 0.5, 0.35);
   const valance = roundBox(x + 21.6, y, z - 3.3, 1.7, 9.2, 0.85, 0.4);
-  const strake = Math.min(roundBox(x + 22, y - 3.2, z - 2.8, 1.5, 0.22, 1.1, 0.2), roundBox(x + 22, y - 7, z - 2.8, 1.5, 0.22, 1.1, 0.2));
+  const strake = Math.min(roundBox(x + 21.8, y - 3.6, z - 2.8, 1.6, 0.22, 1.1, 0.2), roundBox(x + 21.8, y - 7, z - 2.8, 1.6, 0.22, 1.1, 0.2));
   return Math.min(splitter, sill, valance, strake);
 }
 
@@ -158,17 +172,9 @@ export function mirrors(x, yy, z) {
   return blend(head, stalk, 0.4);
 }
 
-/** Four pipes in the middle of the tail, two from each bank of the V6. */
+/** One pipe from each bank of the V6, side by side in the middle of the tail. */
 export function pipes(x, yy, z) {
   const y = Math.abs(yy);
-  const pipe = (cy) => {
-    const r = Math.hypot(y - cy, z - 5.0);
-    return Math.max(Math.abs(r - 0.72) - 0.17, Math.abs(x + 23.3) - 1.3);
-  };
-  return Math.min(pipe(1.15), pipe(3.1));
+  const r = Math.hypot(y - 1.25, z - 4.9);
+  return Math.max(Math.abs(r - 0.82) - 0.2, Math.abs(x + 23.0) - 1.3);
 }
-
-/** Driver, seen through the glass: helmet, shoulders and seat. */
-export const HELMET = [-1.4, -3.7, 10.9];
-export const helmet = (x, y, z) => ellipsoid(x - HELMET[0], y - HELMET[1], z - HELMET[2], 1.95, 1.75, 1.95);
-export const shoulders = (x, y, z) => ellipsoid(x + 2.4, y + 3.7, z - 7.9, 2.0, 3.3, 1.9);

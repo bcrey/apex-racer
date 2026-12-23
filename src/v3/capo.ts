@@ -1,10 +1,11 @@
 // Capo Apice: the headland the circuit runs round. Sea on three sides, a
 // harbour cut into the east, a town to the north, vines and olives between
 // the straights. This file is the map; props.ts knows how to build things.
-import { HALF_TRACK_WIDTH, START_FINISH_X, type Point } from '../track';
+import { HALF_TRACK_WIDTH, type Point } from '../track';
 import { alongCorner, CORNERS, smoothLine, spaced, type Corner, type EdgePoint } from './course';
 import type { GroundShape, Layer } from './ground';
 import { INK } from './look';
+import { KERBS } from './kerbs';
 import type { Scenery } from './mesh';
 import { armco, board, bush, cypress, flag, grandstand, kerb, lampPost, olive, parasol, pine, rock, tyreWall } from './props';
 import { createRandom } from './textures';
@@ -102,19 +103,9 @@ export type Lamp = Point & { height: number; reach: number; warm: number };
 export function buildCapo(land: Scenery): Lamp[] {
   const random = createRandom(56);
   const lamps: Lamp[] = [];
-  kerbs(land);
+  for (const run of KERBS) kerb(land, run);
   firstCorner(land, random, lamps);
   return lamps;
-}
-
-function kerbs(land: Scenery) {
-  for (const c of CORNERS) {
-    const sharp = Math.abs(c.turn) > 1;
-    const inside = (d: number) => alongCorner(c, 'inside', d, sharp ? 190 : 150, sharp ? 200 : 165);
-    const outside = (d: number) => alongCorner(c, 'outside', d, 40, sharp ? 230 : 190);
-    kerb(land, inside, HALF_TRACK_WIDTH);
-    kerb(land, outside, HALF_TRACK_WIDTH);
-  }
 }
 
 function firstCorner(land: Scenery, random: () => number, lamps: Lamp[]) {
@@ -159,4 +150,3 @@ function firstCorner(land: Scenery, random: () => number, lamps: Lamp[]) {
     lamps.push({ ...at, reach: 330, warm: 1 });
   }
 }
-void START_FINISH_X;

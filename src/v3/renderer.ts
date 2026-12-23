@@ -1,12 +1,17 @@
 // The V3 renderer: owns the WebGL context and draws one frame of the world.
 import { Camera, type CameraView, type Rect } from './camera';
 import { CarModel, type CarPose } from './car';
-import { buildCapo, CAPO_MAP, capoGround } from './capo';
+import { buildCapo, CAPO_MAP, capoGround, type Lamp } from './capo';
+import { Chips } from './chips';
 import { createShadowTarget, textureFromBytes, type GL, type Program, type Target } from './gl';
 import { Ground } from './ground';
+import { Lights, type Light } from './lights';
+import { racingLine } from './line';
 import { moodAt, type Mood } from './look';
 import { Scenery, type StaticMesh } from './mesh';
+import { Rubber } from './rubber';
 import { SceneryRenderer } from './scenery';
+import { Smoke } from './smoke';
 import { createGrain } from './textures';
 
 export type SceneFrame = {
@@ -20,6 +25,10 @@ export type SceneFrame = {
   cheer: number;
   /** The car nothing may hide. */
   focus?: { x: number; y: number };
+  /** Lights that move: headlights, brake lights, flames. */
+  lights?: Light[];
+  /** How far between physics steps this frame falls, for things that fly. */
+  alpha?: number;
 };
 
 /** Nothing around the circuit is taller than this. */
@@ -36,9 +45,13 @@ export class V3Renderer {
   private readonly scenery: SceneryRenderer;
   private readonly patches: StaticMesh[];
   private readonly empty: WebGLVertexArrayObject;
+  readonly rubber: Rubber;
+  readonly smoke: Smoke;
+  readonly chips: Chips;
+  private readonly lights: Lights;
+  private readonly lamps: Light[];
   private pixelRatio = 1;
   private readonly shadowRect = new Float32Array(4);
-  private readonly lightRect = new Float32Array([0, 0, 1, 1]);
   private mood: Mood = moodAt(0);
   private time = 0;
 
@@ -56,8 +69,14 @@ export class V3Renderer {
     this.ground = new Ground(gl, capoGround(), CAPO_MAP);
     this.scenery = new SceneryRenderer(gl);
     const land = new Scenery();
-    buildCapo(land);
+    this.lamps = buildCapo(land).map(lampLight);
     this.patches = land.upload(gl);
+    this.rubber = new Rubber(gl);
+    this.rubber.wear(racingLine());
+    this.smoke = new Smoke(gl);
+    this.chips = new Chips(gl);
+    this.lights = new Lights(gl);
+    this.lights.survey(this.patches, CAPO_MAP);
     this.empty = gl.createVertexArray()!;
   }
 
@@ -93,12 +112,16 @@ export class V3Renderer {
     this.scenery.drawShadow(this.patches, this.shadowReach(seen), stage, shadowUniforms);
     this.car.drawShadow(frame.cars, shadowUniforms);
 
+    this.bind(0, this.grain);
+    const alpha = frame.alpha ?? 1;
+    this.lights.gather([...(frame.lights ?? []), ...(this.mood.night > 0.05 ? this.lamps.map((l) => ({ ...l, color: dimmed(l.color, this.mood.night) })) : [])], seen);
+    this.smoke.gather(camera, alpha, uniforms);
+
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.clear(gl.DEPTH_BUFFER_BIT);
-    this.bind(0, this.grain);
     this.bind(1, this.shadow.texture);
-    this.bind(2, this.blank);
+    this.bind(2, this.lights.on ? this.lights.texture : this.blank);
     this.bind(3, this.blank);
 
     // Solid things first, so the ground is only shaded where it shows.
@@ -109,7 +132,12 @@ export class V3Renderer {
     this.scenery.draw(this.patches, camera.visibleRect(TALLEST), stage, uniforms);
     gl.disable(gl.CULL_FACE);
     gl.bindVertexArray(this.empty);
-    this.ground.draw(seen, grainScale, uniforms);
+    this.ground.draw(seen, grainScale, this.smoke.texture, uniforms);
+    this.rubber.draw(true, uniforms);
+    this.chips.draw(alpha, uniforms);
+    this.car.drawGhosts(frame.cars, uniforms);
+    gl.bindVertexArray(this.empty);
+    this.smoke.draw(camera, this.mood.sun, grainScale, frame.focus ? [frame.focus.x, frame.focus.y, 0.55] : [0, 0, 0], uniforms);
     gl.bindVertexArray(null);
   }
 
@@ -158,9 +186,13 @@ export class V3Renderer {
     this.shadowUniforms(program);
     program
       .m4('uCamera', this.camera.matrix).f3('uEye', this.camera.eye)
-      .i('uGrain', 0).i('uShadowMap', 1).i('uLightMap', 2).f4('uLightRect', this.lightRect)
+      .i('uGrain', 0).i('uShadowMap', 1).i('uLightMap', 2).f4('uLightRect', this.lights.rect).f('uLampsOn', this.lights.on ? 1 : 0)
       .f3('uSun', mood.sun).f3('uInkLit', mood.lit).f3('uInkHalf', mood.half).f3('uInkShade', mood.shade)
       .f3('uSkyHigh', mood.skyHigh).f3('uSkyLow', mood.skyLow)
       .f('uNight', mood.night).f('uTime', this.time);
   }
 }
+
+const dimmed = (color: Light['color'], by: number) => [color[0] * by, color[1] * by, color[2] * by] as const;
+
+const lampLight = ({ x, y, reach, height, warm }: Lamp): Light => ({ x, y, reach, height, color: [1.15, 0.80 + 0.18 * (1 - warm), 0.42 + 0.45 * (1 - warm)] });

@@ -85,6 +85,9 @@ uniform int uRoadCount;
 uniform vec3 uSkyHigh;
 uniform vec3 uSkyLow;
 uniform float uGrainScale;
+uniform mat4 uCamera;
+uniform sampler2D uSmoke;
+uniform float uSmokeOn;
 in vec3 vWorld;
 out vec4 outColor;
 
@@ -94,8 +97,9 @@ float stamp(float cover, float g) { return smoothstep(-0.07, 0.07, cover - g); }
 vec2 turned(vec2 p, float a) { return vec2(p.x * cos(a) - p.y * sin(a), p.x * sin(a) + p.y * cos(a)); }
 
 /** Distance from the middle of the road, with the direction the road runs there. */
-float road(vec2 p, out vec2 along, out float s) {
+float road(vec2 p, out vec2 along, out float s, out float bend) {
   float best = 1e12;
+  float second = 1e12;
   along = vec2(1.0, 0.0);
   s = 0.0;
   for (int i = 0; i < uRoadCount; i++) {
@@ -104,9 +108,12 @@ float road(vec2 p, out vec2 along, out float s) {
     float t = clamp(dot(w, e) / dot(e, e), 0.0, 1.0);
     vec2 q = w - e * t;
     float d = dot(q, q);
-    if (d < best) { best = d; along = e; s = t * length(e); }
+    if (d < best) { second = best; best = d; along = e; s = t * length(e); }
+    else second = min(second, d);
   }
   along = normalize(along);
+  // Near a bend, another stretch of road is almost as close
+  bend = sqrt(second) - sqrt(best);
   return sqrt(best);
 }
 
@@ -144,7 +151,8 @@ void main() {
 
   vec2 along;
   float s;
-  float centre = road(p, along, s);
+  float bend;
+  float centre = road(p, along, s, bend);
   float edge = centre - ${HALF_TRACK_WIDTH.toFixed(1)};
 
   // Sand: raked in lines that follow the road next to it, loose further off
@@ -165,7 +173,14 @@ void main() {
     ink = mix(ink, mix(slabInk, ${color('roadWorn')}, joint * 0.6), smoothstep(0.6, -0.6, paved));
   }
 
-  float sun = sunlight(vWorld, 0.9);
+  // One hard edge, not the four faint ones the shadow filter gives
+  float sun = smoothstep(0.30, 0.70, sunlight(vWorld, 0.9) + grain * 0.5);
+  if (uSmokeOn > 0.0) {
+    // Smoke hanging between here and the sun
+    vec4 c = uCamera * vec4(p + uShear * 17.0, 17.0, 1.0);
+    vec4 s = texture(uSmoke, c.xy / c.w * 0.5 + 0.5);
+    sun *= 1.0 - 0.8 * smoothstep(0.30, 0.62, s.r + s.g + grain * 0.36 + (patchy - 0.5) * 0.3);
+  }
   vec3 glow = vec3(0.0);
 
   // Sea
@@ -198,9 +213,9 @@ void main() {
     vec2 lane = vec2(dot(p, along), dot(p, across));
     float drag = texture(uGrain, lane * vec2(0.0016, 0.0105)).b;
     vec3 tar = mix(${color('road')}, ${color('roadWorn')}, stamp(0.16 + 0.34 * smoothstep(0.35, 0.8, blotch), mix(drag, fine.r, 0.35)) * 0.6);
-    // Laid in lanes, with a tarred seam between them
-    float seam = min(abs(centre - 100.0), centre);
-    tar = mix(tar, ${color('roadWorn')} * 0.82, smoothstep(1.1, 0.5, seam + grain * 1.6) * 0.55);
+    // Laid in two passes, with a tarred seam down the middle that stops short of the bends
+    float seam = smoothstep(1.2, 0.5, centre + grain * 1.6) * smoothstep(40.0, 150.0, bend);
+    tar = mix(tar, ${color('roadWorn')} * 0.84, seam * 0.6);
     // White edge line, inside the limit of grip
     float line = smoothstep(0.5, -0.5, abs(edge + 4.6) - 2.6);
     tar = mix(tar, ${color('cream')}, line * smoothstep(-0.46, -0.30, grain + 0.1));
@@ -295,7 +310,7 @@ export class Ground {
   }
 
   /** Expects an empty vertex array to be bound. */
-  draw(seen: Rect, grainScale: number, setUniforms: (program: Program) => void) {
+  draw(seen: Rect, grainScale: number, smoke: WebGLTexture | null, setUniforms: (program: Program) => void) {
     const { gl, map } = this;
     // Only measure against the stretches of road in or near the picture
     let count = 0;
@@ -311,6 +326,11 @@ export class Ground {
       gl.activeTexture(gl.TEXTURE4 + i);
       gl.bindTexture(gl.TEXTURE_2D, target.texture);
     });
+    if (smoke) {
+      gl.activeTexture(gl.TEXTURE6);
+      gl.bindTexture(gl.TEXTURE_2D, smoke);
+    }
+    this.program.i('uSmoke', 6).f('uSmokeOn', smoke ? 1 : 0);
     gl.uniform4fv(this.program.location('uRoad[0]'), this.road);
     this.program.i('uFields1', 4).i('uFields2', 5).i('uRoadCount', count).f2('uCode', ...this.code)
       .f4('uFieldRect', [map.left, map.top, 1 / (map.right - map.left), 1 / (map.bottom - map.top)])

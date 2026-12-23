@@ -28,6 +28,11 @@ export class Camera {
   readonly matrix = new Float32Array(16);
   /** Eye position. */
   readonly eye = new Float32Array(3);
+  /** Screen position (-1 to 1) to the ground plane, as a mat3 in homogeneous coordinates. */
+  readonly toGround = new Float32Array(9);
+  /** CSS pixels per world unit in the middle of the picture. */
+  scale = 1;
+  readonly focal = FOCAL;
   private sin = 0;
   private cos = 1;
   private rollSin = 0;
@@ -65,6 +70,15 @@ export class Camera {
     const w = -(dy * eye[1] + dz * eye[2]);
     m[2] = 0; m[6] = a * dy; m[10] = a * dz; m[14] = a * w + b;
     m[3] = 0; m[7] = dy; m[11] = dz; m[15] = w;
+    this.scale = view.zoom;
+
+    // The ground plane maps to the screen by the x, y and constant columns;
+    // invert that to go the other way
+    const [a0, a1, a2, b0, b1, b2, c0, c1, c2] = [m[0], m[1], m[3], m[4], m[5], m[7], m[12], m[13], m[15]];
+    const g = this.toGround;
+    g[0] = b1 * c2 - c1 * b2; g[3] = c0 * b2 - b0 * c2; g[6] = b0 * c1 - c0 * b1;
+    g[1] = c1 * a2 - a1 * c2; g[4] = a0 * c2 - c0 * a2; g[7] = c0 * a1 - a0 * c1;
+    g[2] = a1 * b2 - b1 * a2; g[5] = b0 * a2 - a0 * b2; g[8] = a0 * b1 - b0 * a1;
   }
 
   /** Where a world point lands, in CSS pixels, and how big a unit is there. */

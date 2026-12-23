@@ -3,7 +3,9 @@
 import { INK, mixRgb, rgb, type Rgb } from './look';
 import type { MeshBuilder, Scenery } from './mesh';
 import { SURFACE } from './mesh';
+import { HALF_TRACK_WIDTH } from '../track';
 import { spaced, type EdgePoint } from './course';
+import { KERB_BLOCK, KERB_PROFILE, type KerbRun } from './kerbs';
 
 type Random = () => number;
 const between = (random: Random, a: number, b: number) => a + (b - a) * random();
@@ -134,14 +136,11 @@ export function rock(land: Scenery, x: number, y: number, random: Random, size =
  * Kerb blocks between two matching edge lines. The top rises away from the
  * tarmac and drops off behind, and the stripes run right through each block.
  */
-export function kerb(land: Scenery, lineAt: (distance: number) => EdgePoint[], edge: number, first: string = INK.vermilion, second: string = INK.cream) {
-  const width = 15;
-  const profile = [[0, 0.05], [2.2, 0.85], [11.5, 2.3], [width, 2.1], [width + 0.6, 0]] as const;
-  const lines = profile.map(([d]) => lineAt(edge + d));
-  const middle = lineAt(edge + width / 2);
-  const block = 21;
+export function kerb(land: Scenery, { lineAt, middle }: KerbRun, first: string = INK.vermilion, second: string = INK.cream) {
+  const profile = KERB_PROFILE;
+  const lines = profile.map(([d]) => lineAt(HALF_TRACK_WIDTH + d));
   const total = middle[middle.length - 1].s;
-  const blocks = Math.max(2, Math.round(total / block));
+  const blocks = Math.max(2, Math.round(total / KERB_BLOCK));
   const sample = (line: EdgePoint[], along: number) => {
     // Position by distance along the middle of the kerb, so stripes stay square to it
     let i = 0;

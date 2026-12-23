@@ -625,7 +625,8 @@ export default function App() {
   const graphicsModeRef = useRef(graphicsMode);
   const resizeCanvasRef = useRef<(() => void) | null>(null);
   const minimapRef = useRef<HTMLCanvasElement>(null);
-  const [headlightsOn, setHeadlightsOn] = useState(false);
+  // Off at the start of a visit, unless it opens on a V3 night
+  const [headlightsOn, setHeadlightsOn] = useState(() => loadGraphicsMode() === 'v3' && loadNight());
   const headlightsOnRef = useRef(headlightsOn);
   const [isNight, setIsNight] = useState(loadNight);
   const [isV3Ready, setIsV3Ready] = useState(false);
@@ -1556,7 +1557,7 @@ export default function App() {
           time,
           frameMs,
           alpha,
-          car: { ...pose, vx: c.vx, vy: c.vy, color: myColorRef.current, lights: headlightsOnRef.current ? 1 : 0, destroyed: isDestroyed },
+          car: { ...pose, vx: c.vx, vy: c.vy, color: myColorRef.current, initials: playerInitials, lights: headlightsOnRef.current ? 1 : 0, destroyed: isDestroyed },
           ghost: ghostPose,
           remotes: Array.from(remotePlayers.current.values(), (player: RemoteCar) => ({
             ...remoteDrawState(player, alpha), id: player.id, initials: player.initials, color: player.color, lights: remoteLightStrength(player),

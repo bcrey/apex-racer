@@ -122,16 +122,15 @@ json.dump({"verts": [list(v.co) for v in me.vertices], "tris": [list(p.vertices)
 }
 
 /** Material ids, shared with the car shader in src/v3/car. */
-export const MATERIAL = { body: 0, wing: 1, trim: 2, mirror: 3, pipe: 4, helmet: 5, driver: 6 };
+export const MATERIAL = { body: 0, wing: 1, trim: 2, mirror: 3, pipe: 4, plate: 5, well: 6 };
 
 const parts = [
-  { name: 'body', f: shape.body, box: [[-25, -14.4, 0.8], [26, 14.4, 15.4]], h: 0.42, tris: 6200, symmetric: true },
-  { name: 'wing', f: shape.wing, box: [[-26, -13, 8.6], [-17, 13, 16.6]], h: 0.24, tris: 560, symmetric: true },
-  { name: 'trim', f: shape.trim, box: [[-25, -13, 0.6], [26, 13, 5.2]], h: 0.24, tris: 620, symmetric: true },
+  { name: 'body', f: shape.body, box: [[-25, -14.4, 0.8], [26, 14.4, 15.4]], h: 0.36, tris: 10400, symmetric: true, inner: shape.isWell },
+  { name: 'wing', f: shape.wing, box: [[-27, -13, 8.4], [-16, 13, 17.4]], h: 0.2, tris: 760, symmetric: true },
+  { name: 'plate', f: shape.plates, box: [[-26, -12.6, 11.6], [-18, 12.6, 17]], h: 0.2, tris: 280, symmetric: true },
+  { name: 'trim', f: shape.trim, box: [[-25, -13, 0.6], [26, 13, 5.2]], h: 0.24, tris: 640, symmetric: true },
   { name: 'mirror', f: shape.mirrors, box: [[5, -12.6, 7.6], [9, 12.6, 11.8]], h: 0.24, tris: 220, symmetric: true },
-  { name: 'pipe', f: shape.pipes, box: [[-25.4, -5, 3], [-21, 5, 7]], h: 0.17, tris: 420, symmetric: true },
-  { name: 'helmet', f: shape.helmet, box: [[-4.5, -6.8, 8], [2, -0.8, 14]], h: 0.5, tris: 240, symmetric: false },
-  { name: 'driver', f: shape.shoulders, box: [[-6, -8.4, 5], [1, 1, 11]], h: 0.6, tris: 140, symmetric: false },
+  { name: 'pipe', f: shape.pipes, box: [[-25.4, -3, 3], [-21, 3, 7]], h: 0.17, tris: 300, symmetric: true },
 ];
 
 const positions = [], normals = [], meta = [], indices = [];
@@ -142,6 +141,7 @@ for (const part of parts) {
   for (const tri of mesh.tris) {
     const p = tri.map((i) => mesh.verts[i]);
     const c = [0, 1, 2].map((k) => (p[0][k] + p[1][k] + p[2][k]) / 3);
+    const material = part.inner?.(...c) ? MATERIAL.well : MATERIAL[part.name];
     const corners = tri.map((vi, k) => {
       // Sample the surface direction a little way into this face, so faces
       // either side of a hard edge get their own normal and the edge stays hard
@@ -152,13 +152,13 @@ for (const part of parts) {
       const d = part.f(...at);
       const g0 = gradient(part.f, ...at, 0.08);
       const n = gradient(part.f, at[0] - g0[0] * d, at[1] - g0[1] * d, at[2] - g0[2] * d, 0.08);
-      const key = `${vi}|${n.map((v) => Math.round(v * 5)).join(',')}`;
+      const key = `${vi}|${material}|${n.map((v) => Math.round(v * 5)).join(',')}`;
       let id = index.get(key);
       if (id === undefined) {
         id = positions.length / 3;
         index.set(key, id);
         positions.push(...q); normals.push(...n);
-        meta.push(MATERIAL[part.name], 255);
+        meta.push(material, 255);
       }
       return id;
     });

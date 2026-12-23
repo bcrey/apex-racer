@@ -3,6 +3,7 @@ import { CAR_MESH_BASE64, CAR_MESH_SCALE } from './carMeshData';
 import { createBuffer, createVertexArray, Program, textureFromCanvas, type GL } from './gl';
 import { paintLivery, SHEET_NOSE, SHEET_SCALE, SHEET_SIDE, SHEET_SIZE, SHEET_TAIL, SHEET_TOP } from './livery';
 import { liveryFor, rgb } from './look';
+import { APICE } from './type/apice';
 import { LIGHTING, PRECISION, SHADOW_FRAGMENT, SHADOW_POSITION } from './shaders';
 
 // Must match scripts/v3/carShape.mjs
@@ -12,12 +13,19 @@ export const TRACK_FRONT = 10.95;
 export const TRACK_REAR = 11.15;
 export const WHEEL_RADIUS = 4.55;
 
+/** Numbers written into the mesh by scripts/v3/build-car.mjs. */
+const MATERIAL = { body: 0, wing: 1, trim: 2, mirror: 3, pipe: 4, plate: 5, well: 6 } as const;
+
 export type CarPose = {
   /** Middle of the car on the ground, and its height off it. */
   x: number;
   y: number;
   z: number;
   angle: number;
+  /** How the ground under the car is tilted. */
+  lie: { pitch: number; roll: number };
+  /** Height of the ground under each wheel, above or below that slope: front left, front right, rear left, rear right. */
+  ride: [number, number, number, number];
   /** Body lean over the wheels: + to the right, + nose up, + away from the ground. */
   roll: number;
   pitch: number;
@@ -36,7 +44,10 @@ export type CarPose = {
   color: string;
   /** Exhaust flame, 0 to 1. */
   flame: number;
-  ghost?: boolean;
+  /** Up to three letters for the roof. */
+  initials?: string;
+  /** Drawn see-through, at this strength from 0 to 1. */
+  ghost?: number;
 };
 
 const CAR_TRANSFORM = `
@@ -73,23 +84,23 @@ const sheetUv = (sheet: { x: number; y: number; left: number; top: number }, u: 
   `vec2(${sheet.x.toFixed(1)} + (${u} - ${sheet.left.toFixed(1)}) * ${SHEET_SCALE.toFixed(1)}, ${sheet.y.toFixed(1)} + ${
     flip ? `(${sheet.top.toFixed(1)} - ${v})` : `(${v} - ${sheet.top.toFixed(1)})`} * ${SHEET_SCALE.toFixed(1)}) / ${SHEET_SIZE.toFixed(1)}`;
 
-export const CAR_SURFACE = `
-uniform vec3 uSkyHigh;
-uniform vec3 uSkyLow;
-
-/** What a polished surface shows: sky overhead, a pale horizon, dark land below it. */
-vec3 reflection(vec3 r, vec3 p, float grain, out float horizon) {
-  float up = r.z + (texture(uGrain, (p.xy + r.xy * 40.0) * 0.0035).g - 0.5) * 0.10 + grain * 0.06;
-  horizon = smoothstep(0.02, 0.12, up) * (1.0 - smoothstep(0.38, 0.62, up));
-  vec3 land = uInkShade * vec3(0.55, 0.45, 0.50);
-  return mix(land, mix(uSkyLow, uSkyHigh, smoothstep(0.35, 0.80, up)), smoothstep(0.0, 0.07, up));
-}
+/** Last lines of both car shaders. A ghost is a pale proof of the car, printed in one ink. */
+const GHOST_INK = `
+  if (uGhost > 0.0) {
+    float tone = dot(color, vec3(0.35, 0.5, 0.15)) / mix(1.0, 0.42, uNight);
+    color = mix(vec3(0.27, 0.33, 0.55), vec3(0.985, 0.945, 0.845), smoothstep(0.16, 0.66, tone + grain * 0.3)) * mix(1.0, 0.72, uNight);
+    outColor = vec4(color, uGhost);
+  } else {
+    outColor = vec4(color, 1.0);
+  }
 `;
+
+/** Where the driver's initials go on the roof: corner and size, in car units. */
+const NAME_BOX = { x: -6.3, y: -2.6, length: 9.4, height: 5.2 };
 
 const BODY_FRAGMENT = `
 ${PRECISION}
 ${LIGHTING}
-${CAR_SURFACE}
 in vec3 vWorld;
 in vec3 vNormal;
 in vec3 vLocal;
@@ -98,6 +109,9 @@ in float vOpen;
 flat in int vMaterial;
 uniform sampler2D uSheet1;
 uniform sampler2D uSheet2;
+uniform sampler2D uName;
+uniform vec3 uSkyHigh;
+uniform vec3 uSkyLow;
 uniform vec3 uPaint;
 uniform vec3 uBand;
 uniform vec3 uNumber;
@@ -106,70 +120,83 @@ uniform float uLamps;
 uniform float uGhost;
 out vec4 outColor;
 
+const vec3 BLACK = vec3(0.125, 0.105, 0.165);
+const vec3 CREAM = vec3(0.985, 0.945, 0.845);
+
 void main() {
   vec3 n = normalize(vNormal);
   vec3 local = normalize(vLocalNormal);
   vec3 view = normalize(uEye - vWorld);
 
+  // Which drawing covers this part of the body, if any
   vec3 m1 = vec3(0.0);
   vec3 m2 = vec3(0.0);
-  if (vMaterial == 0) {
+  float name = 0.0;
+  if (vMaterial == ${MATERIAL.body}) {
     vec2 top = ${sheetUv(SHEET_TOP, 'vLocal.x', 'vLocal.y', false)};
     vec2 side = ${sheetUv(SHEET_SIDE, 'vLocal.x', 'vLocal.z', true)};
     vec2 nose = ${sheetUv(SHEET_NOSE, 'vLocal.y', 'vLocal.z', true)};
     vec2 tail = ${sheetUv(SHEET_TAIL, 'vLocal.y', 'vLocal.z', true)};
-    vec2 uv = local.z > 0.40 ? top : (abs(local.y) > abs(local.x) ? side : (local.x > 0.0 ? nose : tail));
-    // Explicit gradients: the choice above jumps, and the mip level must not
-    vec2 gx = local.z > 0.40 ? dFdx(top) : dFdx(side) + dFdx(nose);
-    vec2 gy = local.z > 0.40 ? dFdy(top) : dFdy(side) + dFdy(nose);
+    bool above = local.z > 0.40;
+    bool flank = abs(local.y) > abs(local.x);
+    vec2 uv = above ? top : flank ? side : local.x > 0.0 ? nose : tail;
+    // Gradients of the drawing in use, so its blur does not jump at the joins
+    vec2 gx = above ? dFdx(top) : flank ? dFdx(side) : dFdx(nose);
+    vec2 gy = above ? dFdy(top) : flank ? dFdy(side) : dFdy(nose);
     m1 = textureGrad(uSheet1, uv, gx, gy).rgb;
     m2 = textureGrad(uSheet2, uv, gx, gy).rgb;
+    vec2 at = (vLocal.xy - vec2(${NAME_BOX.x.toFixed(2)}, ${NAME_BOX.y.toFixed(2)})) / vec2(${NAME_BOX.length.toFixed(2)}, ${NAME_BOX.height.toFixed(2)});
+    if (above && vLocal.z > 11.5 && at.x > 0.0 && at.x < 1.0) name = texture(uName, clamp(at, 0.0, 1.0)).a;
   }
 
-  vec2 grainUv = vLocal.xy * 0.030 + vLocal.z * vec2(0.021, 0.017);
-  float grain = texture(uGrain, grainUv).r - 0.5;
-  float sun = sunlight(vWorld + n * 0.9, 1.4);
+  // Paint is smooth: the crayon only shows where one tone meets the next
+  float grain = (texture(uGrain, vLocal.xy * 0.052 + vLocal.z * vec2(0.031, 0.023)).r - 0.5) * 0.5;
+  float sun = smoothstep(0.25, 0.75, sunlight(vWorld + n * 0.9, 0.5) + grain * 0.4);
 
-  vec3 dark = vec3(0.13, 0.11, 0.17);
   vec3 base = uPaint;
   float gloss = 1.0;
-  if (vMaterial == 1) base = uBand;
-  if (vMaterial == 2) { base = dark; gloss = 0.25; }
-  if (vMaterial == 3) base = uPaint;
-  if (vMaterial == 4) { base = vec3(0.62, 0.56, 0.58); gloss = 1.0; }
-  if (vMaterial == 5) { base = vec3(0.98, 0.94, 0.84); gloss = 0.6; if (abs(vLocal.y + 3.7) < 0.55) base = uBand * 0.5 + uPaint * 0.5; }
-  if (vMaterial == 6) { base = vec3(0.24, 0.24, 0.36); gloss = 0.0; }
+  if (vMaterial == ${MATERIAL.wing}) base = uBand;
+  if (vMaterial == ${MATERIAL.trim}) { base = BLACK; gloss = 0.25; }
+  if (vMaterial == ${MATERIAL.pipe}) base = vec3(0.60, 0.53, 0.56);
   base = mix(base, uBand, m1.r);
-  base = mix(base, vec3(0.98, 0.94, 0.84), m2.b);
-  base = mix(base, dark, m1.g);
-  gloss *= 1.0 - m1.g * 0.75;
+  base = mix(base, CREAM, m2.b);
+  base = mix(base, uNumber, name);
+  base = mix(base, BLACK, m1.g);
+  gloss *= 1.0 - m1.g * 0.8;
 
-  float horizon;
+  // What the lacquer shows: sky overhead, a pale band along the horizon, dark land under it
   vec3 mirror = reflect(-view, n);
-  vec3 seen = reflection(mirror, vWorld, grain, horizon);
-  float edge = pow(1.0 - max(dot(n, view), 0.0), 3.0);
+  float up = mirror.z + (texture(uGrain, (vWorld.xy + mirror.xy * 46.0) * 0.0032).g - 0.5) * 0.12 + grain * 0.05;
+  float horizon = smoothstep(0.03, 0.10, up) * (1.0 - smoothstep(0.36, 0.46, up));
+  float land = 1.0 - smoothstep(-0.03, 0.04, up);
+  vec3 sky = mix(uSkyLow, uSkyHigh, smoothstep(0.30, 0.75, up));
+  float rim = pow(1.0 - max(dot(n, view), 0.0), 3.0);
+  float glint = dot(mirror, uSun) + grain * 0.02;
 
   vec3 color = printInk(base, n, sun, grain, vOpen);
-  // Lacquer: the horizon runs along every shoulder, land darkens the flanks
-  color = mix(color, color * 0.62 + seen * 0.52, horizon * gloss * (0.34 + 0.4 * edge));
-  color = mix(color, color * mix(vec3(1.0), uInkShade + 0.25, 0.75), (1.0 - smoothstep(-0.25, 0.06, mirror.z)) * gloss * 0.6);
-  // The sun itself: one hard-edged highlight
-  float glint = max(dot(mirror, uSun), 0.0);
-  color = mix(color, vec3(1.0, 0.985, 0.93) * (uInkLit * 0.55 + 0.45), smoothstep(0.955, 0.972, glint + grain * 0.02) * sun * gloss * 0.92);
+  color = mix(color, color * 0.80 + sky * 0.26, horizon * gloss * (0.55 + 0.45 * sun));
+  color *= mix(vec3(1.0), uInkShade * 0.6 + 0.42, land * gloss * 0.75);
+  color = mix(color, color + sky * 0.12, smoothstep(0.80, 0.88, up) * gloss * sun);
+  // The sun: one hard white stroke along each shoulder, with a paler tone round it
+  color = mix(color, color * 0.55 + (uInkLit * 0.5 + 0.12) * vec3(1.0, 0.93, 0.80), smoothstep(0.905, 0.925, glint) * sun * gloss * 0.55);
+  color = mix(color, vec3(1.0, 0.985, 0.94) * (uInkLit * 0.55 + 0.45), smoothstep(0.965, 0.976, glint) * sun * gloss);
 
-  // Glass: nearly black inside, with the sky lying across it
-  vec3 glass = mix(vec3(0.07, 0.11, 0.18), seen, 0.24 + 0.46 * edge + horizon * 0.25);
-  glass = mix(glass, vec3(1.0, 0.98, 0.92), smoothstep(0.90, 0.93, glint + grain * 0.03) * sun);
-  color = mix(color, glass, m1.b);
+  // Glass: dark inside, with the sky lying across it in one clean shape
+  vec3 glass = mix(vec3(0.075, 0.115, 0.185), sky, 0.16 + 0.44 * rim + 0.30 * smoothstep(0.52, 0.56, up - vLocal.y * 0.018));
+  glass = mix(glass, vec3(1.0, 0.985, 0.94) * (uInkLit * 0.6 + 0.4), smoothstep(0.90, 0.915, glint) * sun * 0.9);
+  color = mix(color, glass, m1.b * (1.0 - name));
 
   // Lamps
-  vec3 lens = mix(vec3(0.96, 0.90, 0.66) * mix(uInkShade + 0.2, vec3(1.0), sun), vec3(1.0, 0.96, 0.72) * 1.25, uLamps);
+  vec3 lens = mix(vec3(0.98, 0.93, 0.74) * mix(uInkShade + 0.25, vec3(1.0), sun), vec3(1.0, 0.96, 0.72) * 1.2, uLamps);
   color = mix(color, lens, m2.r);
-  vec3 tail = mix(vec3(0.62, 0.10, 0.10) * (0.55 + 0.45 * sun), vec3(1.0, 0.26, 0.16) * 1.2, clamp(uBrake + uLamps * 0.45, 0.0, 1.0));
-  color = mix(color, tail, m2.g);
+  float tailLamp = m2.g;
+  if (vMaterial == ${MATERIAL.plate}) tailLamp = smoothstep(-1.55, -1.75, vLocal.x + 22.0 + (vLocal.z - 14.4) * 0.35);
+  vec3 red = mix(vec3(0.66, 0.09, 0.10) * (0.55 + 0.45 * sun), vec3(1.0, 0.22, 0.12) * 1.25, clamp(uBrake + uLamps * 0.4, 0.0, 1.0));
+  color = mix(color, red, tailLamp);
 
   color += base * lamps(vWorld, n) * (1.0 - m2.r) * (0.55 + 0.45 * vOpen);
-  outColor = vec4(color, 1.0);
+  if (vMaterial == ${MATERIAL.well}) color = BLACK * mix(uInkShade + 0.18, vec3(0.75), sun * 0.5) * 0.62;
+  ${GHOST_INK}
 }
 `;
 
@@ -232,6 +259,7 @@ flat in int vPart;
 flat in float vSpin;
 uniform float uBlur;
 uniform vec3 uRim;
+uniform float uGhost;
 out vec4 outColor;
 void main() {
   vec3 n = normalize(vNormal);
@@ -259,7 +287,7 @@ void main() {
   }
   vec3 color = printInk(base, n, sun, grain, open);
   color += base * lamps(vWorld, n) * 0.8;
-  outColor = vec4(color, 1.0);
+  ${GHOST_INK}
 }
 `;
 
@@ -346,6 +374,7 @@ export class CarModel {
   private readonly wheel: WebGLVertexArrayObject;
   private readonly wheelCount: number;
   private readonly sheets: WebGLTexture[];
+  private readonly names = new Map<string, WebGLTexture>();
   private readonly programs: { body: Program; bodyShadow: Program; wheel: Program; wheelShadow: Program };
 
   constructor(private readonly gl: GL) {
@@ -385,8 +414,27 @@ export class CarModel {
 
   get allPrograms() { return Object.values(this.programs); }
 
+  /** Initials for the roof, drawn once per driver. */
+  private nameTexture(initials: string) {
+    let texture = this.names.get(initials);
+    if (!texture) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d')!;
+      ctx.font = `700 104px ${APICE}, Futura, 'Century Gothic', sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = '#fff';
+      ctx.fillText(initials, 128, 102, 244);
+      texture = textureFromCanvas(this.gl, canvas, { filter: 'mipmap' });
+      this.names.set(initials, texture);
+    }
+    return texture;
+  }
+
   private placeBody(program: Program, pose: CarPose) {
-    const m = bodyMatrix(pose.angle, pose.pitch, pose.roll);
+    const m = bodyMatrix(pose.angle, pose.lie.pitch + pose.pitch, pose.lie.roll + pose.roll);
     // Lean about the roll centre, not the ground
     const at = [
       pose.x - m[6] * ROLL_CENTRE,
@@ -399,7 +447,7 @@ export class CarModel {
   }
 
   private placeWheels(program: Program, pose: CarPose) {
-    const m = bodyMatrix(pose.angle, pose.z > 0 ? pose.pitch : 0, pose.z > 0 ? pose.roll : 0);
+    const m = bodyMatrix(pose.angle, pose.lie.pitch, pose.lie.roll);
     this.gl.uniformMatrix3fv(program.location('uCar'), false, m);
     program.f3('uCarAt', [pose.x, pose.y, pose.z]);
     const z = WHEEL_RADIUS - pose.droop;
@@ -408,10 +456,10 @@ export class CarModel {
     const left = pose.steer < 0 ? inner : outer;
     const right = pose.steer < 0 ? outer : inner;
     this.gl.uniform4fv(program.location('uWheel'), [
-      AXLE_FRONT, -TRACK_FRONT, z, left,
-      AXLE_FRONT, TRACK_FRONT, z, right,
-      AXLE_REAR, -TRACK_REAR, z, 0,
-      AXLE_REAR, TRACK_REAR, z, 0,
+      AXLE_FRONT, -TRACK_FRONT, z + pose.ride[0], left,
+      AXLE_FRONT, TRACK_FRONT, z + pose.ride[1], right,
+      AXLE_REAR, -TRACK_REAR, z + pose.ride[2], 0,
+      AXLE_REAR, TRACK_REAR, z + pose.ride[3], 0,
     ]);
     this.gl.uniform2fv(program.location('uWidth'), [1.95, 0.97, 1.95, 0.97, 2.35, 1.02, 2.35, 1.02]);
   }
@@ -436,15 +484,36 @@ export class CarModel {
     }
   }
 
+  /** Every solid car. */
   draw(poses: CarPose[], setUniforms: (program: Program) => void) {
+    this.drawAll(poses.filter((pose) => !pose.ghost), setUniforms);
+  }
+
+  /** Every see-through car, once the world is drawn. Fills in depth first, so only the outer skin shows. */
+  drawGhosts(poses: CarPose[], setUniforms: (program: Program) => void) {
+    const { gl } = this;
+    const ghosts = poses.filter((pose) => pose.ghost);
+    if (ghosts.length === 0) return;
+    gl.colorMask(false, false, false, false);
+    this.drawAll(ghosts, setUniforms);
+    gl.colorMask(true, true, true, true);
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE);
+    gl.depthFunc(gl.LEQUAL);
+    this.drawAll(ghosts, setUniforms);
+    gl.depthFunc(gl.LESS);
+    gl.disable(gl.BLEND);
+  }
+
+  private drawAll(poses: CarPose[], setUniforms: (program: Program) => void) {
     const { gl } = this;
     const { body, wheel } = this.programs;
+    if (poses.length === 0) return;
     gl.bindVertexArray(this.wheel);
     setUniforms(wheel.use());
     for (const pose of poses) {
-      if (pose.ghost) continue;
       this.placeWheels(wheel, pose);
-      wheel.f2('uSpin', pose.spinFront, pose.spinRear).f('uBlur', pose.blur).f3('uRim', rgb('#e9c878'));
+      wheel.f2('uSpin', pose.spinFront, pose.spinRear).f('uBlur', pose.blur).f3('uRim', RIM).f('uGhost', pose.ghost ?? 0);
       gl.drawElementsInstanced(gl.TRIANGLES, this.wheelCount, gl.UNSIGNED_SHORT, 0, 4);
     }
 
@@ -454,15 +523,19 @@ export class CarModel {
       gl.activeTexture(gl.TEXTURE4 + i);
       gl.bindTexture(gl.TEXTURE_2D, sheet);
     });
-    body.i('uSheet1', 4).i('uSheet2', 5);
+    body.i('uSheet1', 4).i('uSheet2', 5).i('uName', 6);
     for (const pose of poses) {
-      if (pose.ghost) continue;
       this.placeBody(body, pose);
       const livery = liveryFor(pose.color);
+      gl.activeTexture(gl.TEXTURE6);
+      gl.bindTexture(gl.TEXTURE_2D, this.nameTexture(pose.initials ?? ''));
       body.f3('uPaint', rgb(livery.body)).f3('uBand', rgb(livery.band)).f3('uNumber', rgb(livery.ink))
-        .f('uBrake', pose.brake).f('uLamps', pose.lamps);
+        .f('uBrake', pose.brake).f('uLamps', pose.lamps).f('uGhost', pose.ghost ?? 0);
       gl.drawElements(gl.TRIANGLES, this.bodyCount, gl.UNSIGNED_SHORT, 0);
     }
     gl.bindVertexArray(null);
   }
 }
+
+/** Gold magnesium. */
+const RIM = rgb('#e9c878');
