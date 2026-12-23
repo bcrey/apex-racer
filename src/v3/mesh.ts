@@ -22,12 +22,39 @@ export const SURFACE = {
   crowd: 6,
   /** Rough stone or plaster: more grain than usual. */
   stone: 7,
+  /** Roof tiles in rows. u runs along the ridge and v down the slope, both in `TILE_SPAN` units. */
+  tiles: 8,
+  /** Rides the swell: boats and buoys. u picks a phase, v is how far from the keel. */
+  afloat: 9,
+  /** Crosses the map in a straight line, again and again. u is the heading, v how far out on a wing. */
+  flying: 10,
 } as const;
 export type Surface = (typeof SURFACE)[keyof typeof SURFACE];
 
-const STRIDE = 24;
+/** World units covered by a texture coordinate of 1 on tiled roofs. */
+export const TILE_SPAN = 400;
+
+/** Bytes per vertex: position, normal and openness, ink and surface, atlas coordinates. */
+export const STRIDE = 24;
+
+export function meshArray(gl: GL, vertices: WebGLBuffer, indices: WebGLBuffer) {
+  return createVertexArray(gl, [{
+    buffer: vertices,
+    stride: STRIDE,
+    attributes: [
+      { location: 0, size: 3, type: gl.FLOAT, offset: 0 },
+      { location: 1, size: 4, type: gl.BYTE, normalized: true, offset: 12 },
+      { location: 2, size: 4, type: gl.UNSIGNED_BYTE, offset: 16 },
+      { location: 3, size: 2, type: gl.UNSIGNED_SHORT, normalized: true, offset: 20 },
+    ],
+  }], indices);
+}
 
 /** A round shape with 42 points, reused for leaves, rocks and heads. */
+const DIAMOND = {
+  points: [[1, 0, 0], [0, 1, 0], [-1, 0, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]],
+  faces: [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4], [1, 0, 5], [2, 1, 5], [3, 2, 5], [0, 3, 5]],
+};
 const SPHERE = (() => {
   const t = (1 + Math.sqrt(5)) / 2;
   const points = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]]
@@ -62,6 +89,8 @@ export type BlobOptions = {
   /** How dark the underside gets, 0 to 1. */
   under?: number;
   coarse?: boolean;
+  /** Just six points, for heads and flowers. */
+  tiny?: boolean;
   /** Turned round z. */
   turn?: number;
 };
@@ -73,6 +102,9 @@ export class MeshBuilder {
   private u8 = new Uint8Array(this.buffer);
   private u16 = new Uint16Array(this.buffer);
   private index = new Uint32Array(4096);
+  /** Triangles that throw no shadow: kept apart, and put last. */
+  private quiet: number[] = [];
+  private silent = false;
   vertexCount = 0;
   indexCount = 0;
   private color: Rgb = [1, 1, 1];
@@ -89,6 +121,12 @@ export class MeshBuilder {
   ink(color: string | Rgb, surface: Surface = SURFACE.plain) {
     this.color = typeof color === 'string' ? rgb(color) : color;
     this.surface = surface;
+    return this;
+  }
+
+  /** Whether what is built next throws a shadow. Signs and windows never do: the wall behind them does. */
+  casting(on: boolean) {
+    this.silent = !on;
     return this;
   }
 
@@ -120,6 +158,10 @@ export class MeshBuilder {
   }
 
   triangle(a: number, b: number, c: number) {
+    if (this.silent || this.surface === SURFACE.sign || this.surface === SURFACE.window) {
+      this.quiet.push(a, b, c);
+      return;
+    }
     if (this.indexCount + 3 > this.index.length) {
       const next = new Uint32Array(this.index.length * 2);
       next.set(this.index);
@@ -190,8 +232,8 @@ export class MeshBuilder {
 
   /** A lump: leaves, rock, a head. */
   blob(x: number, y: number, z: number, rx: number, ry: number, rz: number, options: BlobOptions = {}) {
-    const { rough = 0, seed = 1, crown, under = 0.55, coarse = false, turn = 0 } = options;
-    const shape = coarse ? SPHERE.coarse : SPHERE.fine;
+    const { rough = 0, seed = 1, crown, under = 0.55, coarse = false, tiny = false, turn = 0 } = options;
+    const shape = tiny ? DIAMOND : coarse ? SPHERE.coarse : SPHERE.fine;
     const random = createRandom(seed * 7919 + 13);
     const phase = [random() * 6.28, random() * 6.28, random() * 6.28];
     const ct = Math.cos(turn), st = Math.sin(turn);
@@ -217,20 +259,22 @@ export class MeshBuilder {
     for (const [a, b, c] of shape.faces) this.triangle(first + a, first + b, first + c);
   }
 
+  /** Visits every point built so far, for checks. */
+  each(visit: (x: number, y: number, z: number) => void) {
+    for (let i = 0; i < this.vertexCount; i++) {
+      const o = i * (STRIDE / 4);
+      visit(this.f32[o], this.f32[o + 1], this.f32[o + 2]);
+    }
+  }
+
   /** Loads the finished mesh onto the GPU. */
   upload(gl: GL): StaticMesh {
     const vertices = createBuffer(gl, gl.ARRAY_BUFFER, this.u8.subarray(0, this.vertexCount * STRIDE), gl.STATIC_DRAW);
-    const indices = createBuffer(gl, gl.ELEMENT_ARRAY_BUFFER, this.index.subarray(0, this.indexCount), gl.STATIC_DRAW);
-    const vao = createVertexArray(gl, [{
-      buffer: vertices,
-      stride: STRIDE,
-      attributes: [
-        { location: 0, size: 3, type: gl.FLOAT, offset: 0 },
-        { location: 1, size: 4, type: gl.BYTE, normalized: true, offset: 12 },
-        { location: 2, size: 4, type: gl.UNSIGNED_BYTE, offset: 16 },
-        { location: 3, size: 2, type: gl.UNSIGNED_SHORT, normalized: true, offset: 20 },
-      ],
-    }], indices);
+    const order = new Uint32Array(this.indexCount + this.quiet.length);
+    order.set(this.index.subarray(0, this.indexCount));
+    order.set(this.quiet, this.indexCount);
+    const indices = createBuffer(gl, gl.ELEMENT_ARRAY_BUFFER, order, gl.STATIC_DRAW);
+    const vao = meshArray(gl, vertices, indices);
     const box = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity, height: 0 };
     for (let i = 0; i < this.vertexCount; i++) {
       const o = i * (STRIDE / 4);
@@ -240,18 +284,21 @@ export class MeshBuilder {
       box.bottom = Math.max(box.bottom, this.f32[o + 1]);
       box.height = Math.max(box.height, this.f32[o + 2]);
     }
-    return { vao, count: this.indexCount, box, buffers: [vertices, indices] };
+    return { vao, count: order.length, casting: this.indexCount, box, buffers: [vertices, indices] };
   }
 }
 
 export type StaticMesh = {
   vao: WebGLVertexArrayObject;
   count: number;
+  /** How many of those, from the start, throw shadows. */
+  casting: number;
   box: { left: number; top: number; right: number; bottom: number; height: number };
   buffers: WebGLBuffer[];
 };
 
 const PATCH = 640;
+const ROAMING = 'roaming';
 
 /** Sorts what gets built into patches of land. */
 export class Scenery {
@@ -265,7 +312,23 @@ export class Scenery {
     return patch.place(x, y, z, angle, scale);
   }
 
+  /** The builder for things that move about too far to belong to any one patch. */
+  roaming() {
+    let patch = this.patches.get(ROAMING);
+    if (!patch) this.patches.set(ROAMING, patch = new MeshBuilder());
+    return patch;
+  }
+
+  /** Visits every point that stays put. */
+  each(visit: (x: number, y: number, z: number) => void) {
+    for (const [key, patch] of this.patches) if (key !== ROAMING) patch.each(visit);
+  }
+
   upload(gl: GL) {
-    return [...this.patches.values()].filter((patch) => patch.indexCount > 0).map((patch) => patch.upload(gl));
+    return [...this.patches].filter(([, patch]) => patch.vertexCount > 0).map(([key, patch]) => {
+      const mesh = patch.upload(gl);
+      if (key === ROAMING) Object.assign(mesh.box, { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity });
+      return mesh;
+    });
   }
 }

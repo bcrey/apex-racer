@@ -67,7 +67,7 @@ const direction = (azimuth: number, elevation: number): Rgb => {
 
 /** Late afternoon: a low sun over the left shoulder of the page. */
 export const DAY: Mood = {
-  sun: direction(203, 36),
+  sun: direction(166, 37),
   lit: [1.05, 1.0, 0.92],
   half: [0.94, 0.81, 0.77],
   shade: [0.52, 0.45, 0.70],
@@ -79,9 +79,9 @@ export const DAY: Mood = {
 /** Night: moonlight on Prussian blue, and everything else is up to the lamps. */
 export const NIGHT: Mood = {
   sun: direction(222, 48),
-  lit: [0.27, 0.34, 0.56],
-  half: [0.22, 0.28, 0.50],
-  shade: [0.12, 0.15, 0.34],
+  lit: [0.215, 0.275, 0.475],
+  half: [0.175, 0.225, 0.42],
+  shade: [0.095, 0.12, 0.285],
   skyHigh: rgb('#16244e'),
   skyLow: rgb('#4a62a0'),
   night: 1,
@@ -92,7 +92,7 @@ export function moodAt(night: number): Mood {
   if (night <= 0) return DAY;
   if (night >= 1) return NIGHT;
   const dusk: Mood = {
-    sun: direction(196, 13),
+    sun: direction(171, 13),
     lit: [1.0, 0.70, 0.52],
     half: [0.80, 0.52, 0.52],
     shade: [0.32, 0.27, 0.52],
@@ -124,10 +124,10 @@ const LIVERIES: Record<string, Livery> = {
   '#3b82f6': { name: 'Bleu', body: '#2463bd', band: '#fbf0d6', ink: '#df412a' },
   '#22c55e': { name: 'Verde', body: '#1b8a4d', band: '#f4bd3d', ink: '#1d2747' },
   '#eab308': { name: 'Giallo', body: '#f2b21c', band: '#1d2747', ink: '#fbf0d6' },
-  '#a855f7': { name: 'Prugna', body: '#7a45b4', band: '#f3a7a0', ink: '#fbf0d6' },
+  '#a855f7': { name: 'Prugna', body: '#864fc4', band: '#f4bd3d', ink: '#1d2747' },
   '#f97316': { name: 'Arancio', body: '#ef7318', band: '#fbf0d6', ink: '#1d2747' },
   '#06b6d4': { name: 'Celeste', body: '#4fb4d3', band: '#ef7318', ink: '#1d2747' },
-  '#ec4899': { name: 'Rosa', body: '#ea6f9e', band: '#8c1f3f', ink: '#fbf0d6' },
+  '#ec4899': { name: 'Rosa', body: '#ea6f9e', band: '#fbf0d6', ink: '#8c1f3f' },
   '#84cc16': { name: 'Acido', body: '#a2c727', band: '#1d2747', ink: '#fbf0d6' },
   '#14b8a6': { name: 'Petrolio', body: '#12938a', band: '#f0805e', ink: '#fbf0d6' },
 };

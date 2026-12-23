@@ -3,7 +3,7 @@
 // circuit starts with a line already worn into it.
 import { createBuffer, createVertexArray, Program, type GL } from './gl';
 import { INK, mixRgb, rgb } from './look';
-import { LIGHTING, PRECISION } from './shaders';
+import { PRECISION } from './shaders';
 import { createRandom } from './textures';
 
 /** Bytes per corner: x, y, distance along the mark, then side, strength, surface and a seed. */
@@ -211,6 +211,7 @@ export class Rubber {
   /** Wears a line into the road before anyone arrives: `line` is the way round, `load` how hard the tyres work there. */
   wear(line: readonly { x: number; y: number; load: number }[]) {
     this.worn.clear();
+    if (line.length === 0) return;
     const random = createRandom(9);
     const n = line.length;
     const normal = line.map((_, i) => {

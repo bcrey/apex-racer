@@ -12,6 +12,7 @@ import { createDrivetrain, stepDrivetrain } from './drivetrain';
 import { CarEffects } from './effects';
 import type { Light } from './lights';
 import { drawPaper, drawTag, type PaperBit } from './overlay';
+import { Pace } from './pace';
 import { CarRig, type Motion } from './rig';
 import { V3Renderer, type V3Level } from './renderer';
 import { loadApice } from './type/apice';
@@ -73,6 +74,8 @@ const LINE_STEP = 24;
 const TITLE_START = 1420;
 
 const SMALLEST_SCALE = 0.55;
+/** More than this many pixels a frame is wasted on anything but the biggest screens. */
+const MOST_PIXELS = 5.6e6;
 /** Steps the crowd stays on its feet. */
 const CHEER_STEPS = 170;
 
@@ -86,6 +89,7 @@ export class GraphicsV3 {
   private readonly rig = new CarRig();
   private readonly effects: CarEffects;
   private readonly drift = new DriftJudge();
+  private readonly pace = new Pace();
   private readonly remotes = new Map<string, { rig: CarRig; effects: CarEffects }>();
   private drivetrain = createDrivetrain();
   private level: V3Level;
@@ -101,10 +105,9 @@ export class GraphicsV3 {
   private width = 1;
   private height = 1;
 
-  /** Expects the typeface to be loaded. */
-  constructor(canvas: HTMLCanvasElement, level: V3Level) {
+  constructor(renderer: V3Renderer, level: V3Level) {
     this.level = level;
-    this.renderer = new V3Renderer(canvas, level);
+    this.renderer = renderer;
     this.effects = new CarEffects('me', this.renderer);
   }
 
@@ -117,7 +120,13 @@ export class GraphicsV3 {
   resize(width: number, height: number) {
     this.width = width;
     this.height = height;
-    this.renderer.resize(width, height, Math.min(window.devicePixelRatio || 1, 2));
+    this.fit();
+  }
+
+  /** Sets the resolution: sharp, within reason, and lower if this machine cannot keep up. */
+  private fit() {
+    const sharp = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(MOST_PIXELS / (this.width * this.height)));
+    this.renderer.resize(this.width, this.height, sharp * this.pace.scale);
   }
 
   /** The car is on the grid again. */
@@ -142,8 +151,9 @@ export class GraphicsV3 {
     const surface = world.surfaceAt(car.x, car.y, info.isOnTrack);
     const pace = Math.hypot(car.vx, car.vy);
     const motion: Motion = { x: car.x, y: car.y, angle: car.angle, vx: car.vx, vy: car.vy, z, input, onRoad: surface === 'road', ground };
-    const { landed, fall, airborne } = this.rig.step(motion);
-    this.effects.step(motion, surface, fall);
+    const contact = this.rig.step(motion);
+    const { landed, fall, airborne } = contact;
+    this.effects.step(motion, surface, contact);
     if (landed) this.director.thump(clamp01(fall / 12));
 
     const slide = surface === 'road' && !airborne ? clamp01(Math.abs(info.lateralSpeed) / 8) : 0;
@@ -164,7 +174,7 @@ export class GraphicsV3 {
       const onRoad = this.level === 'stunt' || lapPosition(other.x, other.y).off <= 200;
       const theirs = world.surfaceAt(other.x, other.y, onRoad);
       const move: Motion = { x: other.x, y: other.y, angle: other.angle, vx: other.vx, vy: other.vy, z: other.z, onRoad: theirs === 'road', ground };
-      follower.effects.step(move, theirs, follower.rig.step(move).fall);
+      follower.effects.step(move, theirs, follower.rig.step(move));
     }
     for (const id of this.remotes.keys()) if (!present.has(id)) this.remotes.delete(id);
     smoke.step();
@@ -182,11 +192,13 @@ export class GraphicsV3 {
   }
 
   render(frame: V3Frame) {
+    if (this.pace.frame(frame.time)) this.fit();
     const { car } = frame;
     const target = frame.night ? 1 : 0;
     this.night = this.night === null ? target : this.night + Math.sign(target - this.night) * Math.min(Math.abs(target - this.night), frame.frameMs / 2200);
     const viewportScale = Math.min(1, Math.max(SMALLEST_SCALE, Math.min(this.width, this.height) / 820));
-    const view = this.director.update({ ...car, z: car.z ?? 0 }, {
+    const ride = this.rig.pose(frame.alpha);
+    const view = this.director.update({ ...car, z: ride.z }, {
       ms: frame.frameMs, time: frame.time / 1000, width: this.width, height: this.height, viewportScale,
       intro: frame.intro, kerb: this.rig.shake, slip: this.rig.slip, drift: this.drift.quality, bravo: this.drift.bravo, circuit: this.level === 'circuit',
     });
@@ -194,15 +206,15 @@ export class GraphicsV3 {
     const cars: CarPose[] = [];
     const lights: Light[] = [];
     if (!car.destroyed) {
-      const pose: CarPose = { x: car.x, y: car.y, angle: car.angle, color: car.color, initials: car.initials, lamps: car.lights, ...this.rig.pose(frame.alpha) };
+      const pose: CarPose = { x: car.x, y: car.y, angle: car.angle, color: car.color, initials: car.initials, lamps: car.lights, ...ride };
       cars.push(pose);
-      carLights(pose, this.night, lights, true);
+      carLights(pose, this.renderer.world.height(car.x, car.y), this.night, lights, true);
     }
     for (const other of frame.remotes) {
       const rig = this.remotes.get(other.id)?.rig;
       const pose: CarPose = { ...(rig?.pose(frame.alpha) ?? restingPose), x: other.x, y: other.y, angle: other.angle, color: other.color, initials: other.initials, lamps: other.lights };
       cars.push(pose);
-      carLights(pose, this.night, lights, false);
+      carLights(pose, this.renderer.world.height(other.x, other.y), this.night, lights, false);
     }
     if (frame.ghost) {
       const g = frame.ghost;
@@ -249,7 +261,7 @@ export class GraphicsV3 {
     const pose = { ...here, angle: Math.atan2(ahead.y - behind.y, ahead.x - behind.x) };
     const car: CarPose = { ...restingPose, ...pose, color, initials, lamps: lights, ...this.followGhost(pose) };
     const lamps: Light[] = [];
-    carLights(car, this.night, lamps, true);
+    carLights(car, 0, this.night, lamps, true);
     this.renderer.render({
       time: clock, camera: this.director.stroll(here, { time: clock, width: this.width, height: this.height, at, zoom }),
       cars: [car], night: this.night, cheer: 0, focus: here, lights: lamps,
@@ -259,7 +271,7 @@ export class GraphicsV3 {
   /** What V3 still draws flat, over the scene: names and paper. Expects CSS pixel coordinates. */
   drawOverlay(ctx: CanvasRenderingContext2D, remotes: readonly V3Remote[], paper: readonly PaperBit[]) {
     for (const other of remotes) {
-      const p = this.renderer.camera.project(other.x, other.y, (other.z ?? 0) + 26);
+      const p = this.renderer.camera.project(other.x, other.y, (this.remotes.get(other.id)?.rig.pose(1).z ?? other.z ?? 0) + 26);
       if (p.x > -60 && p.x < this.width + 60 && p.y > -20 && p.y < this.height + 60) drawTag(ctx, p.x, p.y, other.initials, other.color);
     }
     if (paper.length > 0) drawPaper(ctx, paper);
@@ -290,16 +302,16 @@ const restingPose = {
   ride: [0, 0, 0, 0] as [number, number, number, number],
 };
 
-/** The lamps a car carries with it. */
-function carLights(pose: CarPose, night: number, into: Light[], own: boolean) {
+/** The lamps a car carries with it. `ground` is how high whatever is under it stands. */
+function carLights(pose: CarPose, ground: number, night: number, into: Light[], own: boolean) {
   const cos = Math.cos(pose.angle), sin = Math.sin(pose.angle);
   const at = (x: number, y: number) => ({ x: pose.x + x * cos - y * sin, y: pose.y + x * sin + y * cos });
   // Off the ground, the beams reach further and thinner
-  const up = 1 / (1 + pose.z / 60);
+  const up = 1 / (1 + Math.max(0, pose.z - ground) / 60);
   if (pose.lamps > 0.01) {
     const k = pose.lamps * (0.34 + 0.96 * night) * up;
     for (const side of [-1, 1]) {
-      into.push({ ...at(20, side * 8), reach: 640, height: 7, color: [1.0 * k, 0.86 * k, 0.55 * k], angle: pose.angle + side * 0.035, spread: 0.46, blocked: true });
+      into.push({ ...at(20, side * 8), reach: 640, height: 7, color: [1.0 * k, 0.86 * k, 0.55 * k], angle: pose.angle + side * 0.035, spread: 0.46, blocked: pose.z < 12 });
     }
     into.push({ ...at(-27, 0), reach: 70, height: 6, color: [0.30 * k, 0.03 * k, 0.03 * k] });
   }
@@ -312,5 +324,5 @@ function carLights(pose: CarPose, night: number, into: Light[], own: boolean) {
 /** Builds V3 on a canvas. Rejects when the browser cannot run it. */
 export async function createGraphicsV3(canvas: HTMLCanvasElement, level: V3Level) {
   await loadApice();
-  return new GraphicsV3(canvas, level);
+  return new GraphicsV3(await V3Renderer.open(canvas, level), level);
 }

@@ -33,6 +33,9 @@ export type SceneFrame = {
   alpha?: number;
 };
 
+/** Lets the page answer clicks and keys before going on. */
+const pause = (ms = 0) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 /** Nothing around the circuit is taller than this. */
 const TALLEST = 330;
 
@@ -47,8 +50,9 @@ export class V3Renderer {
   private readonly signs: WebGLTexture;
   private readonly signRects: SignSheet['signs'];
   private readonly worlds: Partial<Record<V3Level, World>> = {};
+  private readonly built = new Set<World>();
   /** The level being driven. */
-  world: World;
+  world!: World;
   private readonly empty: WebGLVertexArrayObject;
   readonly rubber: Rubber;
   readonly smoke: Smoke;
@@ -58,18 +62,35 @@ export class V3Renderer {
   private readonly shadowRect = new Float32Array(4);
   private mood: Mood = moodAt(0);
   private time = 0;
-  /** The world whose solid things the lights know about, and the area they cover. */
+  /** The world whose solid things the lights know about, and the area each world last asked for. */
   private surveyed: World | null = null;
-  private plan: Rect | null = null;
+  private readonly plans = new Map<World, Rect>();
 
-  /** Expects the typeface to be loaded: signs are painted here. */
-  constructor(readonly canvas: HTMLCanvasElement, level: V3Level = 'circuit') {
+  /** Builds the renderer and one level in short pieces, so the page stays awake, and draws a rehearsal frame. */
+  static async open(canvas: HTMLCanvasElement, level: V3Level) {
+    const grain = createGrain();
+    await pause();
+    const renderer = new V3Renderer(canvas, grain);
+    await pause();
+    const world = renderer.place(level);
+    let since = performance.now();
+    for (const _ of renderer.unbuilt(world)) {
+      if (performance.now() - since < 6) continue;
+      await pause();
+      since = performance.now();
+    }
+    renderer.enter(level);
+    await renderer.rehearse();
+    return renderer;
+  }
+
+  /** Expects the typeface to be loaded: signs are painted here. Call `enter` before drawing. */
+  constructor(readonly canvas: HTMLCanvasElement, grain = createGrain()) {
     const gl = canvas.getContext('webgl2', {
       alpha: false, antialias: true, depth: true, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: false,
     });
     if (!gl) throw new Error('WebGL2 is not available');
     this.gl = gl;
-    const grain = createGrain();
     this.grain = textureFromBytes(gl, grain.size, grain.size, grain.data, { filter: 'mipmap', wrap: 'repeat' });
     this.blank = textureFromBytes(gl, 1, 1, new Uint8Array([0, 0, 0, 0]));
     this.shadow = createShadowTarget(gl, 2048);
@@ -83,18 +104,55 @@ export class V3Renderer {
     this.chips = new Chips(gl);
     this.lights = new Lights(gl);
     this.empty = gl.createVertexArray()!;
-    this.world = this.enter(level);
+  }
+
+  private place(level: V3Level): World {
+    return this.worlds[level] ??= level === 'circuit' ? new CapoWorld(this.gl, this.signRects) : new StuntWorld(this.gl, this.signRects);
+  }
+
+  /** The building steps a level still has to go through. */
+  private unbuilt(world: World) {
+    if (this.built.has(world)) return [];
+    this.built.add(world);
+    return world.build?.() ?? [];
   }
 
   /** Moves to a level, building it the first time. */
   enter(level: V3Level) {
-    const world: World = this.worlds[level] ??= level === 'circuit' ? new CapoWorld(this.gl, this.signRects) : new StuntWorld(this.gl, this.signRects);
+    const world = this.place(level);
+    for (const _ of this.unbuilt(world));
     if (world !== this.world) {
       this.world = world;
       this.surveyed = null;
       this.rubber.wear(world.line ?? []);
     }
     return world;
+  }
+
+  /** Draws one of everything at stamp size: shaders are compiled now and not in the middle of a lap. */
+  private async rehearse() {
+    const programs = [this.car, this.scenery, this.rubber, this.smoke, this.chips, this.lights].flatMap((part) => part.allPrograms);
+    programs.push(...this.world.programs ?? []);
+    while (!programs.every((program) => program.ready)) await pause(8);
+    const pose: CarPose = {
+      x: 0, y: 0, z: 0, angle: 0, roll: 0, pitch: 0, heave: 0, lie: { pitch: 0, roll: 0 }, ride: [0, 0, 0, 0], steer: 0, spinFront: 0, spinRear: 0,
+      blur: 0, droop: 0, brake: 0, flame: 0, lamps: 1, color: '#ef4444', initials: 'V3',
+    };
+    this.resize(64, 64, 1);
+    for (const night of [0, 1]) {
+      this.smoke.puff({ x: 0, y: 0, vx: 0, vy: 0, dense: 1, late: 0 });
+      this.smoke.step();
+      this.chips.add({ x: 0, y: 0, ink: [1, 1, 1] });
+      this.render({
+        time: 0, night, cheer: 0, camera: { x: 0, y: 0, tilt: 0.55, zoom: 1 }, cars: [pose, { ...pose, x: 40, ghost: 0.5 }], focus: { x: 0, y: 0 },
+        lights: [{ x: 0, y: 0, reach: 200, height: 7, color: [1, 1, 1], angle: 0, spread: 0.4, blocked: true }],
+      });
+      await pause();
+    }
+    this.smoke.clear();
+    this.chips.clear();
+    // Nobody should see the practice run: a new size wipes the canvas
+    this.resize(1, 1, 1);
   }
 
   resize(width: number, height: number, pixelRatio: number) {
@@ -112,17 +170,19 @@ export class V3Renderer {
     camera.set(frame.camera, camera.width, camera.height);
     const seen = camera.visibleRect(0);
     const { world } = this;
-    const plan = world.prepare(seen) ?? (this.surveyed === world ? null : this.plan);
+    const plan = world.prepare(seen, frame.cars, frame.time) ?? (this.surveyed === world ? null : this.plans.get(world));
     if (plan) {
-      this.lights.survey(world.patches, plan);
+      this.lights.survey(world.solids ?? world.patches, plan);
       this.surveyed = world;
-      this.plan = plan;
+      this.plans.set(world, plan);
     }
     this.placeShadow(seen);
+    const near = (car: CarPose) => car.x > seen.left - 60 && car.x < seen.right + 60 && car.y > seen.top - 60 && car.y < seen.bottom + 60;
+    const cars = world.parked ? [...frame.cars, ...world.parked.filter(near)] : frame.cars;
     const grainScale = this.grainScale(frame.camera.zoom);
     const uniforms = (program: Program) => this.sceneUniforms(program);
     const shadowUniforms = (program: Program) => this.shadowUniforms(program);
-    const stage = { time: frame.time, cheer: frame.cheer, grainScale, fade: frame.focus ? [frame.focus.x, frame.focus.y, 46] : [0, 0, -1] };
+    const stage = { time: frame.time, cheer: frame.cheer, grainScale, fade: frame.focus && !world.open ? [frame.focus.x, frame.focus.y, 46] : [0, 0, -1] };
 
     // Shadows. The map is laid out in world directions, which mirrors nothing,
     // so faces keep their usual winding there
@@ -134,16 +194,18 @@ export class V3Renderer {
     gl.disable(gl.BLEND);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     this.scenery.drawShadow(world.patches, this.shadowReach(seen), stage, shadowUniforms);
-    this.car.drawShadow(frame.cars, shadowUniforms);
+    this.car.drawShadow(cars, shadowUniforms);
 
     this.bind(0, this.grain);
     const alpha = frame.alpha ?? 1;
-    this.lights.gather([...(frame.lights ?? []), ...(this.mood.night > 0.05 ? world.lamps.map((l) => ({ ...l, color: dimmed(l.color, this.mood.night) })) : [])], seen);
+    this.lights.gather([...(frame.lights ?? []), ...(world.movingLights?.(frame.time, this.mood.night) ?? []), ...(this.mood.night > 0.05 ? world.lamps.map((l) => ({ ...l, color: dimmed(l.color, this.mood.night) })) : [])], seen);
     this.smoke.gather(camera, alpha, uniforms);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.clear(gl.DEPTH_BUFFER_BIT);
+    // Again: the first smoke makes itself a picture, and that takes the grain's place
+    this.bind(0, this.grain);
     this.bind(1, this.shadow.texture);
     this.bind(2, this.lights.on ? this.lights.texture : this.blank);
     this.bind(3, this.signs);
@@ -152,7 +214,7 @@ export class V3Renderer {
     // World y runs down the screen, so front faces come out clockwise
     gl.enable(gl.CULL_FACE);
     gl.frontFace(gl.CW);
-    this.car.draw(frame.cars, uniforms);
+    this.car.draw(cars, uniforms);
     this.scenery.draw(world.patches, camera.visibleRect(TALLEST), stage, uniforms);
     gl.disable(gl.CULL_FACE);
     gl.bindVertexArray(this.empty);

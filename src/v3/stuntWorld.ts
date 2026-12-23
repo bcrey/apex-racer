@@ -1,32 +1,147 @@
-// Stunt Park as a World: an endless lot, built a cell at a time as it comes
-// into view.
+// Stunt Park as a World: the old seaplane station of Capo Apice, where a
+// flying circus has set up its jumps. It has no end, so it is built a cell at a
+// time ahead of the car and taken down again behind it.
+import { rampsInCell, STUNT_CELL } from '../stuntPark';
 import type { Rect } from './camera';
+import type { CarPose } from './car';
 import type { Surface } from './effects';
 import type { GL, Program } from './gl';
-import { Ground } from './ground';
+import { JumpField } from './jumps';
 import type { Light } from './lights';
-import type { StaticMesh } from './mesh';
+import { Lot, type PaintedCell } from './lot';
+import { LotLife } from './lotLife';
+import { LotPainter } from './lotPaint';
+import { MeshBuilder, type StaticMesh } from './mesh';
 import type { SignSheet } from './signs';
+import { cutStencils } from './stencils';
+import { kicker, solidKicker, solidUmbrella, umbrella } from './stuntProps';
+import { createRandom } from './textures';
 import type { World } from './world';
 
-export class StuntWorld implements World {
-  readonly patches: StaticMesh[] = [];
-  readonly lamps: Light[] = [];
-  private readonly ground: Ground;
+type Cell = { i: number; j: number; mesh: StaticMesh | null; solid: StaticMesh | null; paint: PaintedCell; lamps: Light[] };
 
-  constructor(gl: GL, _signs: SignSheet['signs']) {
-    const far = 4000;
-    this.ground = new Ground(gl, [{ layer: 'land', points: [{ x: -far, y: -far }, { x: far, y: -far }, { x: far, y: far }, { x: -far, y: far }] }], { left: -500, top: -500, right: 500, bottom: 500 }, false);
+/** How far a jump, or its shadow, can reach out of its own cell. */
+const OVERHANG = 170;
+/** How far ahead cells are built, and how far behind they are kept. */
+const SOON = OVERHANG + STUNT_CELL;
+const KEEP = SOON + STUNT_CELL * 0.75;
+/** Cells missing from the picture before it counts as somewhere new. */
+const ELSEWHERE = 6;
+
+const grow = (r: Rect, by: number): Rect => ({ left: r.left - by, top: r.top - by, right: r.right + by, bottom: r.bottom + by });
+const holds = (outer: Rect, inner: Rect) => inner.left >= outer.left && inner.right <= outer.right && inner.top >= outer.top && inner.bottom <= outer.bottom;
+const cellsOver = (r: Rect) => {
+  const [i0, i1, j0, j1] = [r.left, r.right, r.top, r.bottom].map((v) => Math.floor(v / STUNT_CELL));
+  const list: [number, number][] = [];
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) list.push([i, j]);
+  return list;
+};
+
+export class StuntWorld implements World {
+  patches: StaticMesh[] = [];
+  solids: StaticMesh[] = [];
+  lamps: Light[] = [];
+  /** Every slope here is gentler than the camera's line of sight, so nothing hides a car. */
+  readonly open = true;
+  private readonly field = new JumpField();
+  private readonly lot: Lot;
+  private readonly painter: LotPainter;
+  private readonly life: LotLife;
+  private readonly cells = new Map<string, Cell>();
+  private order: Cell[] = [];
+  private plan: Rect | null = null;
+
+  constructor(private readonly gl: GL, private readonly signs: SignSheet['signs']) {
+    const sheet = cutStencils(gl);
+    this.lot = new Lot(gl, sheet);
+    this.painter = new LotPainter(this.field, sheet.stencils);
+    this.life = new LotLife(gl, this.field);
   }
 
-  prepare(): Rect | null { return null; }
+  prepare(seen: Rect, cars: readonly CarPose[], time: number): Rect | null {
+    this.lot.watch(cars);
+    const changed = this.stream(seen);
+    this.life.move(grow(seen, KEEP), cars, time);
+    if (changed) {
+      this.order = [...this.cells.values()].sort((a, b) => a.j - b.j || a.i - b.i);
+      this.patches = [...this.order.flatMap((c) => c.mesh ?? []), this.life.mesh];
+      this.solids = this.order.flatMap((c) => c.solid ?? []);
+      this.lamps = this.order.flatMap((c) => c.lamps);
+    }
+    if (!changed && this.plan && holds(this.plan, seen)) return null;
+    // In whole steps, so the plan nearly always keeps its size
+    const step = 320, room = grow(seen, 400);
+    const [left, top] = [room.left, room.top].map((v) => Math.floor(v / step) * step);
+    const [wide, high] = [room.right - room.left, room.bottom - room.top].map((v) => Math.ceil(v / step + 1) * step);
+    this.plan = { left, top, right: left + wide, bottom: top + high };
+    return this.plan;
+  }
+
+  /** Builds what is about to show and frees what is long gone. True if anything changed. */
+  private stream(seen: Rect) {
+    const missing = (rect: Rect) => cellsOver(rect).filter(([i, j]) => !this.cells.has(`${i},${j}`));
+    const near = grow(seen, OVERHANG), soon = grow(seen, SOON);
+    let build = missing(near);
+    if (build.length > ELSEWHERE) build = missing(soon);
+    else if (build.length === 0) {
+      // One at a time, closest first, well before anyone can see them
+      const [x, y] = [(seen.left + seen.right) / 2 / STUNT_CELL - 0.5, (seen.top + seen.bottom) / 2 / STUNT_CELL - 0.5];
+      build = missing(soon).sort(([a, b], [c, d]) => Math.hypot(a - x, b - y) - Math.hypot(c - x, d - y)).slice(0, 1);
+    }
+    for (const [i, j] of build) this.cells.set(`${i},${j}`, this.raise(i, j));
+
+    let freed = false;
+    const keep = grow(seen, KEEP);
+    for (const [key, cell] of this.cells) {
+      const [x, y] = [cell.i * STUNT_CELL, cell.j * STUNT_CELL];
+      if (x < keep.right && x + STUNT_CELL > keep.left && y < keep.bottom && y + STUNT_CELL > keep.top) continue;
+      this.free(cell);
+      this.cells.delete(key);
+      freed = true;
+    }
+    return build.length > 0 || freed;
+  }
+
+  private raise(i: number, j: number): Cell {
+    const random = createRandom(i * 7919 + j * 104729 + 11);
+    const jumps = new MeshBuilder(), solids = new MeshBuilder();
+    const lamps: Light[] = [];
+    for (const ramp of rampsInCell(i, j)) {
+      if (ramp.kind === 'bump') {
+        lamps.push(...umbrella(jumps, ramp, random));
+        solidUmbrella(solids, ramp);
+      } else {
+        lamps.push(...kicker(jumps, ramp, this.signs, random));
+        solidKicker(solids, ramp);
+      }
+    }
+    this.life.settle(i, j);
+    const upload = (b: MeshBuilder) => (b.indexCount > 0 ? b.upload(this.gl) : null);
+    return { i, j, mesh: upload(jumps), solid: upload(solids), paint: this.lot.upload(this.painter.paint(i, j)), lamps };
+  }
+
+  private free({ mesh, solid, paint }: Cell) {
+    for (const built of [mesh, solid]) {
+      if (!built) continue;
+      this.gl.deleteVertexArray(built.vao);
+      for (const buffer of built.buffers) this.gl.deleteBuffer(buffer);
+    }
+    this.lot.discard(paint);
+  }
+
+  get programs() { return this.lot.allPrograms; }
+
+  /** How much is standing right now, for checking that nothing piles up. */
+  get size() { return { cells: this.cells.size, triangles: this.patches.reduce((sum, p) => sum + p.count / 3, 0), marks: this.order.reduce((sum, c) => sum + c.paint.count, 0), ...this.life.size }; }
 
   drawGround(seen: Rect, grainScale: number, smoke: WebGLTexture | null, setUniforms: (program: Program) => void) {
-    this.ground.draw(seen, grainScale, smoke, setUniforms);
+    const close = grow(seen, STUNT_CELL * 0.6);
+    const painted = this.order.filter(({ i, j }) => i * STUNT_CELL < close.right && (i + 1) * STUNT_CELL > close.left && j * STUNT_CELL < close.bottom && (j + 1) * STUNT_CELL > close.top);
+    this.lot.draw(seen, painted.map((c) => c.paint), grainScale, smoke, setUniforms);
   }
 
-  height() { return 0; }
+  height(x: number, y: number) { return this.field.height(x, y); }
   surfaceAt(): Surface { return 'road'; }
   crowd() { return 0; }
-  sea() { return 0; }
+  sea() { return 0.12; }
 }

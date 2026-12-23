@@ -4,7 +4,7 @@ import { createBuffer, createVertexArray, Program, textureFromCanvas, type GL } 
 import { paintLivery, SHEET_NOSE, SHEET_SCALE, SHEET_SIDE, SHEET_SIZE, SHEET_TAIL, SHEET_TOP } from './livery';
 import { liveryFor, rgb } from './look';
 import { APICE } from './type/apice';
-import { LIGHTING, PRECISION, SHADOW_FRAGMENT, SHADOW_POSITION } from './shaders';
+import { LIGHTING, PRECISION, SHADOW_FLOOR, SHADOW_FRAGMENT, SHADOW_POSITION, SHADOW_RANGE } from './shaders';
 
 // Must match scripts/v3/carShape.mjs
 export const AXLE_FRONT = 14.2;
@@ -55,6 +55,26 @@ uniform mat3 uBody;     // car space to world, with the lean of the body
 uniform vec3 uBodyAt;
 `;
 
+/**
+ * How far the whole car is under something else's shadow, looked up above its
+ * roof. A car in the shade is printed lighter than the ground it stands on, or
+ * the darker liveries would sink into it.
+ */
+const COVER = `
+uniform vec2 uShear;
+uniform vec4 uShadowRect;
+uniform sampler2DShadow uShadowMap;
+float cover(vec3 car) {
+  float open = 0.0;
+  for (int i = 0; i < 5; i++) {
+    vec3 p = car + vec3(i == 4 ? vec2(0.0) : vec2((i & 1) * 26 - 13, (i & 2) * 13 - 13), 20.0);
+    open += texture(uShadowMap, vec3((p.xy - uShear * p.z - uShadowRect.xy) * uShadowRect.zw, 1.0 - (p.z + 1.1 + ${SHADOW_FLOOR.toFixed(1)}) / ${SHADOW_RANGE.toFixed(1)}));
+  }
+  return 1.0 - open * 0.2;
+}
+`;
+const LIFT = `color *= mix(vec3(1.0), vec3(1.55, 1.55, 1.2), vCover * (1.0 - sun) * (1.0 - uNight));`;
+
 const BODY_VERTEX = `
 ${PRECISION}
 layout(location = 0) in vec3 aPosition;
@@ -63,6 +83,8 @@ layout(location = 2) in float aOpen;
 layout(location = 3) in float aMaterial;
 uniform mat4 uCamera;
 ${CAR_TRANSFORM}
+${COVER}
+flat out float vCover;
 out vec3 vWorld;
 out vec3 vNormal;
 out vec3 vLocal;
@@ -76,6 +98,7 @@ void main() {
   vNormal = uBody * aNormal;
   vOpen = aOpen;
   vMaterial = int(aMaterial + 0.5);
+  vCover = cover(uBodyAt);
   gl_Position = uCamera * vec4(vWorld, 1.0);
 }
 `;
@@ -84,11 +107,13 @@ const sheetUv = (sheet: { x: number; y: number; left: number; top: number }, u: 
   `vec2(${sheet.x.toFixed(1)} + (${u} - ${sheet.left.toFixed(1)}) * ${SHEET_SCALE.toFixed(1)}, ${sheet.y.toFixed(1)} + ${
     flip ? `(${sheet.top.toFixed(1)} - ${v})` : `(${v} - ${sheet.top.toFixed(1)})`} * ${SHEET_SCALE.toFixed(1)}) / ${SHEET_SIZE.toFixed(1)}`;
 
-/** Last lines of both car shaders. A ghost is a pale proof of the car, printed in one ink. */
+/** Last lines of both car shaders. A ghost is a pale proof of the car, printed in one ink: cream by day, moonlight by night. */
 const GHOST_INK = `
   if (uGhost > 0.0) {
     float tone = dot(color, vec3(0.35, 0.5, 0.15)) / mix(1.0, 0.42, uNight);
-    color = mix(vec3(0.27, 0.33, 0.55), vec3(0.985, 0.945, 0.845), smoothstep(0.16, 0.66, tone + grain * 0.3)) * mix(1.0, 0.72, uNight);
+    vec3 ink = mix(vec3(0.27, 0.33, 0.55), vec3(0.13, 0.20, 0.47), uNight);
+    vec3 paper = mix(vec3(0.985, 0.945, 0.845), vec3(0.86, 0.97, 1.0), uNight);
+    color = mix(ink, paper, smoothstep(0.16, 0.66, tone + grain * 0.3));
     outColor = vec4(color, uGhost);
   } else {
     outColor = vec4(color, 1.0);
@@ -106,6 +131,7 @@ in vec3 vNormal;
 in vec3 vLocal;
 in vec3 vLocalNormal;
 in float vOpen;
+flat in float vCover;
 flat in int vMaterial;
 uniform sampler2D uSheet1;
 uniform sampler2D uSheet2;
@@ -194,6 +220,9 @@ void main() {
   vec3 red = mix(vec3(0.66, 0.09, 0.10) * (0.55 + 0.45 * sun), vec3(1.0, 0.22, 0.12) * 1.25, clamp(uBrake + uLamps * 0.4, 0.0, 1.0));
   color = mix(color, red, tailLamp);
 
+  ${LIFT}
+  // Moonlight is blue and would turn a yellow car olive: a little warmth keeps each driver's colour
+  color += base * vec3(0.26, 0.17, 0.05) * uNight * (1.0 - m1.b) * (0.4 + 0.6 * vOpen) * (0.75 + 0.25 * n.z);
   color += base * lamps(vWorld, n) * (1.0 - m2.r) * (0.55 + 0.45 * vOpen);
   if (vMaterial == ${MATERIAL.well}) color = BLACK * mix(uInkShade + 0.18, vec3(0.75), sun * 0.5) * 0.62;
   ${GHOST_INK}
@@ -231,7 +260,9 @@ vec3 wheelPoint(int i) {
 const WHEEL_VERTEX = `
 ${PRECISION}
 ${WHEEL_TRANSFORM}
+${COVER}
 uniform mat4 uCamera;
+flat out float vCover;
 out vec3 vWorld;
 out vec3 vNormal;
 out vec3 vLocal;
@@ -245,6 +276,7 @@ void main() {
   vWorld = wheelPoint(i);
   vNormal = uCar * turnWheel(aNormal, sign(uWheel[i].y), uWheel[i].w);
   vSpin = (i < 2 ? uSpin.x : uSpin.y) * sign(uWheel[i].y);
+  vCover = cover(uCarAt);
   gl_Position = uCamera * vec4(vWorld, 1.0);
 }
 `;
@@ -256,6 +288,7 @@ in vec3 vWorld;
 in vec3 vNormal;
 in vec3 vLocal;
 flat in int vPart;
+flat in float vCover;
 flat in float vSpin;
 uniform float uBlur;
 uniform vec3 uRim;
@@ -286,6 +319,7 @@ void main() {
     open = 0.55 + 0.45 * on;
   }
   vec3 color = printInk(base, n, sun, grain, open);
+  ${LIFT}
   color += base * lamps(vWorld, n) * 0.8;
   ${GHOST_INK}
 }

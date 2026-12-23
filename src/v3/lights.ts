@@ -2,10 +2,10 @@
 // picture of the ground around the camera, which every surface then reads, so
 // a hundred lamps cost the same as one. Walls, tyres and tree trunks cut the
 // headlight beams: a second picture remembers where solid things stand.
-import { createBuffer, createColorTarget, createVertexArray, Program, type GL, type Target } from './gl';
+import { createBuffer, createColorTarget, createVertexArray, disposeTarget, Program, type GL, type Target } from './gl';
 import type { Rect } from './camera';
 import type { StaticMesh } from './mesh';
-import { LIGHTING, PRECISION } from './shaders';
+import { PRECISION } from './shaders';
 
 export type Light = {
   x: number;
@@ -78,6 +78,8 @@ void main() {
     float cone = 1.0 - smoothstep(vBeam.y * 0.62, vBeam.y, off);
     float heart = 1.0 - smoothstep(0.0, vBeam.y * 0.75, off);
     light = cone * (0.62 + 0.55 * heart) * window / (1.0 + pow(r / (vPlace.z * 0.36), 1.7));
+    // A lamp on a tower leaves the ground at its foot dark
+    if (h > 40.0) light *= smoothstep(h * 0.8, h * 3.2, r);
   } else {
     light = window * pow(h * h / (h * h + r * r), 1.25);
   }
@@ -85,10 +87,11 @@ void main() {
   if (vBeam.z > 0.5) {
     // Walk from the lamp to here and see whether something solid is in the way
     vec2 to = vPlace.xy + vAt;
-    float jitter = texture(uGrain, to * 0.031).a;
+    // The sharp grain: a blurred one is the same everywhere, and the steps show as teeth
+    float jitter = textureLod(uGrain, to * 0.031, 0.0).a;
     float open = 1.0;
-    for (int i = 0; i < 18; i++) {
-      float t = (float(i) + jitter) / 18.0;
+    for (int i = 0; i < 40; i++) {
+      float t = (float(i) + jitter) / 40.0;
       vec2 at = mix(vPlace.xy, to, t * 0.985);
       open = min(open, 1.0 - texture(uBlock, (at - uBlockRect.xy) * uBlockRect.zw).r * smoothstep(6.0, 16.0, r * t));
     }
@@ -125,6 +128,7 @@ export class Lights {
   private readonly vao: WebGLVertexArrayObject;
   private readonly target: Target;
   private block: Target | null = null;
+  private plan: Program | null = null;
   private readonly blockRect = new Float32Array([0, 0, 1, 1]);
   /** Min corner and 1 / size of the lit picture, for the shaders. */
   readonly rect = new Float32Array([0, 0, 1, 1]);
@@ -149,12 +153,15 @@ export class Lights {
   get allPrograms() { return [this.program]; }
   get texture() { return this.target.texture; }
 
-  /** Draws the plan of everything solid at bumper height, once. */
+  /** Draws the plan of everything solid at bumper height. */
   survey(patches: StaticMesh[], map: Rect) {
     const { gl } = this;
     const width = Math.ceil((map.right - map.left) / BLOCK_TEXEL), height = Math.ceil((map.bottom - map.top) / BLOCK_TEXEL);
-    const plan = new Program(gl, 'plan', BLOCK_VERTEX, BLOCK_FRAGMENT);
-    this.block = createColorTarget(gl, width, height);
+    const plan = (this.plan ??= new Program(gl, 'plan', BLOCK_VERTEX, BLOCK_FRAGMENT));
+    if (this.block?.width !== width || this.block.height !== height) {
+      disposeTarget(gl, this.block);
+      this.block = createColorTarget(gl, width, height);
+    }
     this.blockRect.set([map.left, map.top, 1 / (map.right - map.left), 1 / (map.bottom - map.top)]);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.block.framebuffer);
     gl.viewport(0, 0, width, height);
@@ -163,13 +170,12 @@ export class Lights {
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);
     plan.use().f4('uBlockRect', this.blockRect);
-    for (const { vao, count } of patches) {
+    for (const { vao, casting } of patches) {
       gl.bindVertexArray(vao);
-      gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, 0);
+      gl.drawElements(gl.TRIANGLES, casting, gl.UNSIGNED_INT, 0);
     }
     gl.bindVertexArray(null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    plan.dispose();
   }
 
   /** Adds up every light that touches `seen`. Leaves its own framebuffer bound. */

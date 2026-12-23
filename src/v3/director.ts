@@ -40,6 +40,9 @@ export function pointOnLap(at: number) {
 
 export type Subject = { x: number; y: number; z: number; vx: number; vy: number; angle: number };
 
+/** How much of a jump the camera goes along with, per unit of height: enough to keep the car on a small screen, not all of it, or it would not seem to rise. */
+const RISE = Math.tan(RACE_TILT) * 0.62;
+
 const clamp = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v));
 const smooth = (t: number) => t * t * (3 - 2 * t);
 
@@ -54,6 +57,7 @@ export class Director {
   private rumble = 0;
   private kick = 0;
   private kickSpeed = 0;
+  private rise = 0;
   private settled = false;
   /** For working out where to stand so that something lands at a given place on screen. */
   private readonly aim = new Camera();
@@ -127,7 +131,6 @@ export class Director {
     this.y += (car.y + leadY - this.y) * ease;
     this.zoom += (targetZoom - this.zoom) * (this.settled ? easeForFrame(0.05, ms) : 1);
     this.roll += (clamp(frame.slip * 0.02, -0.011, 0.011) * pace * (1 + frame.drift * 0.7) - this.roll) * easeForFrame(0.06, ms);
-    this.settled = true;
 
     // Shake: a fine buzz over kerbs, one soft bounce on landing
     this.rumble += (frame.kerb * pace - this.rumble) * easeForFrame(0.25, ms);
@@ -138,14 +141,18 @@ export class Director {
     const shakeX = Math.sin(t * 71) * this.rumble * 0.9;
     const shakeY = Math.sin(t * 83 + 1) * this.rumble * 0.9 + this.kick;
 
+    // Something up high is drawn further up the screen than the ground below it
+    this.rise += (car.z * RISE - this.rise) * (this.settled ? easeForFrame(0.34, ms) : 1);
+
     // On the grid the camera starts low over the car's shoulder and cranes up
     const intro = smooth(clamp(frame.intro, 0, 1));
     const view = this.view;
     view.x = lerpTo(this.x + this.lookX, car.x + 6, intro) + shakeX;
-    view.y = lerpTo(this.y + this.lookY, car.y - 12, intro) + shakeY;
-    view.zoom = Math.exp(lerpTo(Math.log(this.zoom), Math.log(5.2 * viewportScale), intro));
+    view.y = lerpTo(this.y + this.lookY - this.rise, car.y - 12, intro) + shakeY;
+    view.zoom = Math.exp(lerpTo(Math.log(this.zoom), Math.log(5.2 * viewportScale), intro)) * (1 + this.kick * 0.002);
     view.tilt = lerpTo(RACE_TILT, 1.02, intro);
     view.roll = this.roll * (1 - intro);
+    this.settled = true;
     return view;
   }
 }
