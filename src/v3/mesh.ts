@@ -25,7 +25,21 @@ export const SURFACE = {
 } as const;
 export type Surface = (typeof SURFACE)[keyof typeof SURFACE];
 
-const STRIDE = 24;
+/** Bytes per vertex: position, normal and openness, ink and surface, atlas coordinates. */
+export const STRIDE = 24;
+
+export function meshArray(gl: GL, vertices: WebGLBuffer, indices: WebGLBuffer) {
+  return createVertexArray(gl, [{
+    buffer: vertices,
+    stride: STRIDE,
+    attributes: [
+      { location: 0, size: 3, type: gl.FLOAT, offset: 0 },
+      { location: 1, size: 4, type: gl.BYTE, normalized: true, offset: 12 },
+      { location: 2, size: 4, type: gl.UNSIGNED_BYTE, offset: 16 },
+      { location: 3, size: 2, type: gl.UNSIGNED_SHORT, normalized: true, offset: 20 },
+    ],
+  }], indices);
+}
 
 /** A round shape with 42 points, reused for leaves, rocks and heads. */
 const SPHERE = (() => {
@@ -221,16 +235,7 @@ export class MeshBuilder {
   upload(gl: GL): StaticMesh {
     const vertices = createBuffer(gl, gl.ARRAY_BUFFER, this.u8.subarray(0, this.vertexCount * STRIDE), gl.STATIC_DRAW);
     const indices = createBuffer(gl, gl.ELEMENT_ARRAY_BUFFER, this.index.subarray(0, this.indexCount), gl.STATIC_DRAW);
-    const vao = createVertexArray(gl, [{
-      buffer: vertices,
-      stride: STRIDE,
-      attributes: [
-        { location: 0, size: 3, type: gl.FLOAT, offset: 0 },
-        { location: 1, size: 4, type: gl.BYTE, normalized: true, offset: 12 },
-        { location: 2, size: 4, type: gl.UNSIGNED_BYTE, offset: 16 },
-        { location: 3, size: 2, type: gl.UNSIGNED_SHORT, normalized: true, offset: 20 },
-      ],
-    }], indices);
+    const vao = meshArray(gl, vertices, indices);
     const box = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity, height: 0 };
     for (let i = 0; i < this.vertexCount; i++) {
       const o = i * (STRIDE / 4);

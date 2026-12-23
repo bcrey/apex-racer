@@ -85,7 +85,8 @@ void main() {
   if (vBeam.z > 0.5) {
     // Walk from the lamp to here and see whether something solid is in the way
     vec2 to = vPlace.xy + vAt;
-    float jitter = texture(uGrain, to * 0.031).a;
+    // The sharp grain: a blurred one is the same everywhere, and the steps show as teeth
+    float jitter = textureLod(uGrain, to * 0.031, 0.0).a;
     float open = 1.0;
     for (int i = 0; i < 18; i++) {
       float t = (float(i) + jitter) / 18.0;
