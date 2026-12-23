@@ -41,6 +41,13 @@ function trap(number: number, before: number, after: number, width: number, open
   return [...inner, ...far.reverse()];
 }
 
+/** The gravel outside each corner, in lap order. */
+export const gravelTraps = () => [
+  trap(1, 260, 353.6, 190, 0), trap(2, 353.6, 260, 190, 1), trap(3, 330, 330, 195), trap(4, 160, 330, 150), trap(5, 330, 200, 150),
+  trap(6, 260, 260, 195), trap(7, 220, 330, 185), trap(8, 330, 240, 190), trap(9, 300, 330, 190), trap(10, 300, 330, 185),
+  trap(11, 330, 260, 185), trap(12, 260, 260, 180), trap(13, 260, 260, 150),
+];
+
 export function capoGround(): GroundShape[] {
   const shapes: GroundShape[] = [];
   const add = (layer: Layer, list: Point[], width?: number) => shapes.push({ layer, points: list, width });
@@ -51,19 +58,7 @@ export function capoGround(): GroundShape[] {
   add('land', points(MOLE));
 
   // Gravel where cars run wide, and the beach
-  add('sand', trap(1, 260, 353.6, 190, 0));
-  add('sand', trap(2, 353.6, 260, 190, 1));
-  add('sand', trap(3, 330, 330, 195));
-  add('sand', trap(4, 160, 330, 150));
-  add('sand', trap(5, 330, 200, 150));
-  add('sand', trap(6, 260, 260, 195));
-  add('sand', trap(7, 220, 330, 185));
-  add('sand', trap(8, 330, 240, 190));
-  add('sand', trap(9, 300, 330, 190));
-  add('sand', trap(10, 300, 330, 185));
-  add('sand', trap(11, 330, 260, 185));
-  add('sand', trap(12, 260, 260, 180));
-  add('sand', trap(13, 260, 260, 150));
+  for (const gravel of gravelTraps()) add('sand', gravel);
   add('sand', round([[1660, 4286], [1300, 4282], [900, 4286], [500, 4282], [330, 4300], [380, 4420], [700, 4560], [1300, 4560], [1700, 4440]]));
 
   // Paddock and pit lane, the quays, the mole, the promenade, the square in town

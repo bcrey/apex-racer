@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { HALF_TRACK_WIDTH } from '../track';
-import { capoGround } from './capo';
+import { capoGround, gravelTraps } from './capo';
 import { lapPosition, RACE_TILT } from './director';
 import { Scenery } from './mesh';
 import type { Paint } from './paint';
@@ -34,6 +34,16 @@ function culprits(isBad: (x: number, y: number, z: number) => boolean, gantryFro
 describe('Capo Apice', () => {
   it('keeps the tarmac clear: nothing solid stands where there is grip', () => {
     assert.deepEqual(culprits((x, y, z) => z > 0.3 && lapPosition(x, y).off < HALF_TRACK_WIDTH - 0.5), {});
+  });
+
+  it('leaves the gravel free for cars that run wide', () => {
+    const gravel = new GroundPlan(gravelTraps().map((points) => ({ layer: 'sand', points })));
+    // From the back of the kerb to well short of the tyre wall
+    const runOff = (x: number, y: number) => {
+      const past = lapPosition(x, y).off - HALF_TRACK_WIDTH;
+      return past > 30 && past < 110 && gravel.inside('sand', x, y);
+    };
+    assert.deepEqual(culprits((x, y, z) => z > 1 && runOff(x, y)), {});
   });
 
   it('never hides the edge of the tarmac behind something tall', () => {

@@ -147,7 +147,7 @@ function roadworks({ paint, random }: Site) {
 /** A numbered hut before every corner, and painted bars counting down to the three slow ones. */
 function marshals(site: Site) {
   // Clear of the gravel, the kerbs and each other: how long before the corner, how far from the middle of the road
-  const special: Partial<Record<number, Pair>> = { 2: [150, 468], 6: [252, 262], 8: [362, 246], 11: [372, 246] };
+  const special: Partial<Record<number, Pair>> = { 2: [150, 468], 5: [354, 246], 6: [252, 262], 8: [362, 246], 11: [372, 246] };
   CORNERS.forEach((c, i) => {
     const sharp = Math.abs(c.turn) > 1;
     const [before, far] = special[i + 1] ?? [sharp ? 372 : 300, 246];
@@ -430,7 +430,7 @@ function vineyard(site: Site) {
   paint.word(signs.paintRondine, 900, 2748, 330, 0, INK.cream, 0.16);
   house(land, 1010, 2950, 0.1, random, { length: 46, width: 38, floors: 1, wall: INK.cream, roof: 'gable', shutter: INK.teal });
   boardRow(site, 700, 1150, 2262);
-  for (const x of [600, 660, 1130, 1210, 1262]) bush(land, x, 2752 + random() * 14, random, 0.7, INK.cream);
+  for (const x of [1130, 1210, 1262]) bush(land, x, 2752 + random() * 14, random, 0.7, INK.cream);
 }
 
 /** Boats hauled out behind Turn 7. */
@@ -550,7 +550,7 @@ function beach(site: Site) {
 /** Olives between the beach and Turn 11. */
 function groves(site: Site) {
   const { land, random } = site;
-  site.grid([-700, 2700, 440, 3742], [82, 80], 0.42, 18, { radius: 24, height: 48, avoid: ['path', 'garden', 'straw'], verge: 40 }, (x, y) => olive(land, x, y, random, 1.05));
+  site.grid([-700, 2700, 440, 3742], [82, 80], 0.42, 18, { radius: 24, height: 48, avoid: ['path', 'garden', 'straw', 'sand'], verge: 40 }, (x, y) => olive(land, x, y, random, 1.05));
   stoneWall(land, 152, 3752, 440, 3752, 9, 6, INK.concrete);
   site.scatter(26, [-560, 2960, 400, 3750], { radius: 9, height: 10, verge: 26 }, (x, y) => rock(land, x, y, random, 0.7));
 }
@@ -604,7 +604,7 @@ function pineWood(site: Site) {
   site.scatter(60, [-1300, -200, -300, 760], { radius: 12, height: 12, verge: 34 }, (x, y) => bush(land, x, y, random, 0.8));
   // Straw stooks in the field on the inside
   site.grid([-720, 420, -40, 1100], [76, 66], 0.78, 12, { radius: 14, height: 20, only: 'straw', verge: 60 }, (x, y) => stook(land, x, y, random));
-  site.scatter(16, [-560, 560, 240, 1500], { radius: 26, height: 48, avoid: ['straw', 'path', 'paved'], verge: 70 }, (x, y) => olive(land, x, y, random));
+  site.scatter(16, [-560, 560, 240, 1500], { radius: 26, height: 48, avoid: ['straw', 'path', 'paved', 'sand'], verge: 70 }, (x, y) => olive(land, x, y, random));
 }
 
 /** The old town above the last corner. */
