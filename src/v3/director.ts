@@ -70,7 +70,7 @@ export class Director {
 
   /** A knock from below: a landing. `strength` 0 to 1. */
   thump(strength: number) {
-    this.kickSpeed += 1.5 + strength * 4;
+    this.kickSpeed += Math.min(1, strength * 5) * 1.5 + strength * 4;
   }
 
   /**

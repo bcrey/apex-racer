@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { CarState } from '../physics';
+import { createAirState, rampsInRect, stepStuntCar, type Ramp } from '../stuntPark';
+import { JumpField, jumpHeight, KICKER } from './jumps';
+import { CarRig } from './rig';
+import { createRandom } from './textures';
+
+const field = new JumpField();
+const ground = (x: number, y: number) => field.height(x, y);
+const jumps = rampsInRect(-9000, -9000, 9000, 9000);
+
+type Step = { z: number; pitch: number; arc: number; ground: number; sink: number; landed: boolean; fall: number; impact: number | null };
+
+/** Drives at a jump on full gas and notes, step by step, what the physics did and what was drawn. */
+function drive(from: { x: number; y: number }, angle: number, speed: number, steer = 0, steps = 200): Step[] {
+  const car: CarState = { ...from, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, angle };
+  const air = createAirState(), rig = new CarRig();
+  return Array.from({ length: steps }, () => {
+    const input = { gas: true, brake: false, steer: air.z > 0 ? steer : 0 };
+    const { event } = stepStuntCar(car, air, input);
+    const { landed, fall } = rig.step({ ...car, z: air.z, input, onRoad: true, ground });
+    const { z, lie, droop } = rig.pose(1);
+    const flat = Math.cos(lie.pitch);
+    const sink = [15, -15].map((a) => ground(car.x + a * Math.cos(car.angle) * flat, car.y + a * Math.sin(car.angle) * flat) - (z + a * Math.sin(lie.pitch) - droop));
+    return { z, pitch: lie.pitch, arc: air.z, ground: ground(car.x, car.y), sink: Math.max(...sink), landed, fall, impact: event?.type === 'land' ? event.impact : null };
+  });
+}
+
+const longest = (steps: Step[], when: (s: Step) => boolean) => {
+  let run = 0, most = 0;
+  for (const s of steps) most = Math.max(most, (run = when(s) ? run + 1 : 0));
+  return most;
+};
+
+test('every jump starts and ends on the ground, where the physics says it does', () => {
+  for (const jump of jumps.slice(0, 120)) {
+    const c = Math.cos(jump.angle), s = Math.sin(jump.angle);
+    const at = (u: number, v: number) => jumpHeight(jump, jump.x + u * c - v * s, jump.y + u * s + v * c);
+    const rim: [number, number][] = jump.kind === 'bump'
+      ? Array.from({ length: 24 }, (_, i) => [Math.cos(i / 24 * 2 * Math.PI) * jump.halfWidth, Math.sin(i / 24 * 2 * Math.PI) * jump.halfWidth])
+      : [-0.9, -0.4, 0, 0.6, 0.9].flatMap((k): [number, number][] => [
+        [-jump.halfLength, k * jump.halfWidth], [jump.halfLength, k * jump.halfWidth], [k * jump.halfLength, -jump.halfWidth], [k * jump.halfLength, jump.halfWidth],
+      ]);
+    for (const [u, v] of rim) {
+      assert.equal(at(u * 1.001, v * 1.001), 0);
+      assert.ok(at(u * 0.99, v * 0.99) < 4, `${jump.kind} ${jump.id} has a wall at its edge`);
+    }
+    assert.ok(at(jump.kind === 'bump' ? 0 : KICKER.lip, 0) > 25);
+  }
+});
+
+test('hit head-on, a kicker throws the drawn car onto the arc of the physics and both land together', () => {
+  /** Nothing else to land on for a long way ahead. */
+  const alone = (jump: Ramp) => Math.hypot(jump.x, jump.y) < 7000 && jumps.every((other) => {
+    const dx = other.x - jump.x, dy = other.y - jump.y, c = Math.cos(jump.angle), s = Math.sin(jump.angle);
+    const ahead = dx * c + dy * s;
+    return other === jump || ahead < -300 || ahead > 1700 || Math.abs(dy * c - dx * s) > 330;
+  });
+  const clear = jumps.filter((jump) => jump.kind === 'kicker' && alone(jump)).slice(0, 12);
+  assert.ok(clear.length > 3);
+  for (const jump of clear) {
+    for (const speed of [9, 13, 17, 19]) {
+      const from = { x: jump.x - Math.cos(jump.angle) * 190, y: jump.y - Math.sin(jump.angle) * 190 };
+      const steps = drive(from, jump.angle, speed, 0, 130);
+      const down = steps.findIndex((s) => s.impact !== null), seen = steps.findIndex((s) => s.landed);
+      assert.equal(seen, down, `jump ${jump.id} at ${speed}`);
+      assert.ok(Math.abs(Math.max(...steps.map((s) => s.z)) - Math.max(...steps.map((s) => s.arc))) < 6);
+      assert.ok(Math.abs(steps[seen].fall - steps[down].impact!) < 1.5, 'it lands as hard as it falls');
+    }
+  }
+});
+
+test('whatever a car hits, from wherever, it is never drawn snapping, stuck in timber or left hanging', () => {
+  const random = createRandom(5);
+  let sunk = 0, count = 0;
+  for (let n = 0; n < 500; n++) {
+    const jump = jumps[Math.floor(random() * jumps.length)];
+    const angle = random() * Math.PI * 2, speed = 3 + random() * 16, off = (random() - 0.5) * 260;
+    const from = { x: jump.x - Math.cos(angle) * 420 - Math.sin(angle) * off, y: jump.y - Math.sin(angle) * 420 + Math.cos(angle) * off };
+    const steer = random() < 0.6 ? 0 : random() < 0.5 ? -1 : 1;
+    // On clear ground, or the first step is a leap onto a jump
+    if ([-40, 0, 40].some((a) => ground(from.x + a * Math.cos(angle), from.y + a * Math.sin(angle)) > 0)) continue;
+    const steps = drive(from, angle, speed, steer);
+    const name = `run ${n}, ${jump.kind} ${jump.id}`;
+    steps.forEach((s, i) => assert.ok(i === 0 || s.z - steps[i - 1].z > -16, `${name} drops at step ${i}`));
+    assert.ok(longest(steps, (s) => s.sink > 5) <= 5, `${name} sinks`);
+    assert.ok(longest(steps, (s) => s.arc === 0 && s.ground === 0 && s.z > 6) <= 10, `${name} hangs in the air`);
+    assert.ok(longest(steps, (s) => Math.abs(s.pitch) > 0.95) <= 5, `${name} stands on end`);
+    sunk += steps.filter((s) => s.sink > 5).length;
+    count += steps.length;
+  }
+  assert.ok(sunk / count < 0.002, `${sunk} of ${count} steps inside a surface`);
+});
