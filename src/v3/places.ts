@@ -291,7 +291,7 @@ function eastStraight(site: Site) {
   boardRow(site, 1345, 1740, 1262);
   onlookers(land, 1350, 1246, 1720, 1246, SOUTH, 30, random, 14);
   // Pines along the fence, to throw their shade across the road
-  for (const y of [884, 1016, 1072, 1186]) pine(land, 1744, y, random, 0.95);
+  for (const y of [884, 1016, 1072, 1186]) pine(land, 1734, y, random, 0.92);
 
   // Seaward: a path along the cliff and a few umbrella pines
   for (const [x, y] of [[2296, 790], [2322, 930], [2286, 1010], [2330, 1136]]) { pine(land, x, y, random, 0.95); site.claim(x, y, 40); }

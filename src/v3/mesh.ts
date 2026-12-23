@@ -245,6 +245,14 @@ export class MeshBuilder {
     for (const [a, b, c] of shape.faces) this.triangle(first + a, first + b, first + c);
   }
 
+  /** Visits every point built so far, for checks. */
+  each(visit: (x: number, y: number, z: number) => void) {
+    for (let i = 0; i < this.vertexCount; i++) {
+      const o = i * (STRIDE / 4);
+      visit(this.f32[o], this.f32[o + 1], this.f32[o + 2]);
+    }
+  }
+
   /** Loads the finished mesh onto the GPU. */
   upload(gl: GL): StaticMesh {
     const vertices = createBuffer(gl, gl.ARRAY_BUFFER, this.u8.subarray(0, this.vertexCount * STRIDE), gl.STATIC_DRAW);
@@ -304,6 +312,11 @@ export class Scenery {
     let patch = this.patches.get(ROAMING);
     if (!patch) this.patches.set(ROAMING, patch = new MeshBuilder());
     return patch;
+  }
+
+  /** Visits every point that stays put. */
+  each(visit: (x: number, y: number, z: number) => void) {
+    for (const [key, patch] of this.patches) if (key !== ROAMING) patch.each(visit);
   }
 
   upload(gl: GL) {
