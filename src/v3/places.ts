@@ -33,6 +33,7 @@ export type Dressing = {
 
 /** Builds everything, a stretch at a time, so a page that is loading can breathe in between. */
 export function* dressCapo(site: Site): Generator<void, Dressing> {
+  nextSponsor = 0;
   for (const run of KERBS) kerb(site.land, run);
   roadworks(site);
   marshals(site);
@@ -71,7 +72,9 @@ export function* dressCapo(site: Site): Generator<void, Dressing> {
 
 // ------------------------------------------------------------------- helpers
 
+/** The sponsors take turns, in the same order every time the place is built. */
 let nextSponsor = 0;
+
 /** Boards along a line, each facing the road. The ones whose back is to the camera are left out. */
 function boards(site: Site, line: readonly EdgePoint[], from = 64, to = Infinity) {
   for (const p of spaced(line, 129, from, to)) {

@@ -769,25 +769,47 @@ export default function App() {
   useEffect(() => {
     const canvas = v3CanvasRef.current;
     if (!canvas) return;
-    let cancelled = false;
-    void Promise.all([import('./v3'), import('./v3/hud')])
-      .then(async ([{ createGraphicsV3 }, look]) => {
-        if (cancelled) return;
-        const graphics = await createGraphicsV3(canvas, loadLevel());
-        if (cancelled) {
-          graphics.dispose();
-          return;
-        }
-        v3Ref.current = graphics;
-        v3LookRef.current = look;
-        setV3Look(look);
-        resizeCanvasRef.current?.();
-      })
-      .catch((error) => console.warn('V3 graphics are not available here:', error));
-    return () => {
-      cancelled = true;
+    // Counts up whenever the build in progress is no longer wanted
+    let turn = 0;
+    // Kept from one build to the next: only a tap can wake a new one
+    let sound: GraphicsV3['sound'] | undefined;
+    const build = () => {
+      const mine = ++turn;
+      void Promise.all([import('./v3'), import('./v3/hud')])
+        .then(async ([{ createGraphicsV3 }, look]) => {
+          if (mine !== turn) return;
+          const graphics = await createGraphicsV3(canvas, loadLevel(), sound);
+          if (mine !== turn) {
+            graphics.dispose();
+            return;
+          }
+          sound = graphics.sound;
+          v3Ref.current = graphics;
+          v3LookRef.current = look;
+          setV3Look(look);
+          resizeCanvasRef.current?.();
+        })
+        .catch((error) => console.warn('V3 graphics are not available here:', error));
+    };
+    const drop = () => {
+      turn++;
       v3Ref.current?.dispose();
       v3Ref.current = null;
+    };
+    // Phones take the graphics memory back from a page left in the background.
+    // V2 stands in until the browser returns it, then V3 is built again
+    const lose = (event: Event) => {
+      event.preventDefault();
+      drop();
+      setV3Look(null);
+    };
+    canvas.addEventListener('webglcontextlost', lose);
+    canvas.addEventListener('webglcontextrestored', build);
+    build();
+    return () => {
+      canvas.removeEventListener('webglcontextlost', lose);
+      canvas.removeEventListener('webglcontextrestored', build);
+      drop();
     };
   }, []);
 
