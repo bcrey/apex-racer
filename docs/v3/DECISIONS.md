@@ -1,0 +1,51 @@
+# V3 decisions
+
+Calls made while building V3, and why. Change any of them; most are one number or one file.
+
+## Art direction
+
+**V3 is a vintage Riviera racing poster.** Flat inks, a hard low sun, violet shade, and crayon grain only where two tones meet. No outlines, no glow, no blur. The circuit is a made-up headland called Capo Apice.
+
+Turn 1 was mocked up in four styles (`style-mockups.jpg`):
+
+| Style | Why it lost, or won |
+| --- | --- |
+| **Lithograph poster** | Won. The car reads at any size, it suits racing, and it does not look like art of rally or Absolute Drift. |
+| Marker sketch | The strokes muddy the car and would swim when it moves. |
+| Table-top model | The blur hides the road you need to see. |
+| Colour film | A filter rather than a style, and the closest to art of rally. |
+
+**One box of inks.** Every colour comes from `INK` in `src/v3/look.ts`. That is what keeps the car, road, trees and signs in one picture.
+
+**All art is made by code in this repo**: models, textures, signs, the typeface (Apice) and sounds. Nothing was downloaded. Downloads need your own OK and you were asleep, and paid image generation would have spent your money.
+
+## Camera and road
+
+- **The camera is tilted, not straight down.** You see the sides of cars, trees and buildings. The ground is still drawn exactly where the physics says it is: the tarmac edge on screen is where the grip ends. A test checks that nothing tall ever hides that edge.
+- **The camera always looks north**, as in V1 and V2. Turning it with the car would change how the game drives.
+- **Barriers are scenery.** The physics has no collisions, and I was not to change it, so you can drive through a tyre wall. Everything solid stands well clear of the road and gravel to make that rare.
+- **The coast was drawn close to the road** so the sea and harbour are on screen while you race. The layout is untouched.
+
+## Modes
+
+- **New players start in V3.** Anyone who has already picked V1 or V2 keeps it.
+- **V2 stands in while V3 loads**, and stays if the browser cannot run V3 (it needs WebGL 2).
+- **V3 is a separate download** of about 325 kB, so it does not slow down V1 or V2.
+- **Night belongs to V3.** V1 and V2 have no night, and they had to stay as they are. Turning night on also turns on the headlights.
+
+## The car
+
+- **Each driver colour became a livery**, with its own stripe colour. The colour you pick is still your identity on the map and in the HUD.
+- **Cars are printed lighter than the ground when they are in shade**, and keep a little warm light at night. Without that, the purple car vanished under trees and the yellow one turned olive.
+- **Rubber stays on the road** instead of fading. In a very long race the oldest marks go first.
+
+## Speed
+
+- V3 watches its own frame rate and lowers its resolution when frames come late. If that does not help, as on a phone in battery-saving mode, it goes back to full resolution.
+- It never draws more than 5.6 million pixels a frame, so very large screens are slightly softer than they could be.
+
+## Sound
+
+- **The engine is a model, not a recording**: six cylinders firing into modelled pipes. A recording would have been a download, and a model can follow the throttle exactly. Nobody has listened to it yet: it was checked by measurement only.
+- **V1 stays silent and V2 keeps its sound.** The mute button covers all three.
+- Every sound and its licence is in `SOUNDS.md`.

@@ -151,6 +151,8 @@ export class V3Renderer {
     }
     this.smoke.clear();
     this.chips.clear();
+    // Nobody should see the practice run: a new size wipes the canvas
+    this.resize(1, 1, 1);
   }
 
   resize(width: number, height: number, pixelRatio: number) {
