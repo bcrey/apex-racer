@@ -51,6 +51,28 @@ export type V3Frame = {
   intro: number;
 };
 
+/** What the title shows: nobody has joined, so there is no race behind it. */
+export type V3Title = {
+  time: number;
+  frameMs: number;
+  color: string;
+  initials: string;
+  lights: number;
+  night: boolean;
+  /** Nothing moves, for people who asked for less motion. */
+  still: boolean;
+  /** Where on screen the car belongs, in CSS pixels, and how close to stand. */
+  at: { x: number; y: number };
+  zoom: number;
+};
+
+/** On the title the car rolls along at this many units a second. */
+const STROLL = 62;
+/** Points on the racing line are this far apart, near enough. */
+const LINE_STEP = 24;
+/** Where along the line the title opens: coming up to the first corner, between the cypresses and the gravel. */
+const TITLE_START = 1420;
+
 const SMALLEST_SCALE = 0.55;
 /** More than this many pixels a frame is wasted on anything but the biggest screens. */
 const MOST_PIXELS = 5.6e6;
@@ -78,6 +100,8 @@ export class GraphicsV3 {
     input: { gas: false, brake: false, steer: 0 }, slide: 0, pace: 0, surface: 'road', airborne: false,
   };
   private cheering = 0;
+  /** How far the car has rolled along the line on the title. */
+  private strolled = TITLE_START;
   private width = 1;
   private height = 1;
 
@@ -213,6 +237,34 @@ export class GraphicsV3 {
       slide, drift: this.drift.quality, kerb: this.rig.kerb, airborne, night: this.night, running: !car.destroyed,
       grass: airborne || surface === 'road' || surface === 'water' ? 0 : clamp01(pace / 3), water: surface === 'water' && !airborne ? clamp01(pace / 3) : 0,
       crowd: world.crowd(car.x, car.y), cheer: this.cheering > 0, sea: world.sea(car.x, car.y),
+    });
+  }
+
+  /**
+   * The picture on the title: the car on a lap of honour and the camera
+   * strolling along with it. Only draws: nothing is heard, timed or sent.
+   */
+  title({ time, frameMs, color, initials, lights, night, still, at, zoom }: V3Title) {
+    const { line } = this.renderer.enter('circuit');
+    if (!line) return;
+    this.level = 'circuit';
+    const target = night ? 1 : 0;
+    this.night = this.night === null || still ? target : this.night + Math.sign(target - this.night) * Math.min(Math.abs(target - this.night), frameMs / 2200);
+    if (!still) this.strolled += (STROLL * frameMs) / 1000;
+    const clock = still ? 0 : time / 1000;
+    const pointAt = (distance: number) => {
+      const i = distance / LINE_STEP, whole = Math.floor(i);
+      const a = line[whole % line.length], b = line[(whole + 1) % line.length];
+      return { x: a.x + (b.x - a.x) * (i - whole), y: a.y + (b.y - a.y) * (i - whole) };
+    };
+    const here = pointAt(this.strolled), behind = pointAt(this.strolled + line.length * LINE_STEP - 30), ahead = pointAt(this.strolled + 30);
+    const pose = { ...here, angle: Math.atan2(ahead.y - behind.y, ahead.x - behind.x) };
+    const car: CarPose = { ...restingPose, ...pose, color, initials, lamps: lights, ...this.followGhost(pose) };
+    const lamps: Light[] = [];
+    carLights(car, this.night, lamps, true);
+    this.renderer.render({
+      time: clock, camera: this.director.stroll(here, { time: clock, width: this.width, height: this.height, at, zoom }),
+      cars: [car], night: this.night, cheer: 0, focus: here, lights: lamps,
     });
   }
 
