@@ -53,11 +53,20 @@ const GRAVITY = 0.45;
 const JUMP = 3;
 /** The most a wheel is thrown up by whatever it hits, per step. */
 const HARDEST_KICK = 26;
+/** The most one end is thrown up on its own (it has the rest of the car to lift), or the whole car while the physics still drives it. */
+const HOP = 2.2;
+/** Pull on whatever is up there without the physics: it should not be for long. */
+const HEAVY = 1;
 /** How quickly the drawn car settles onto the arc the physics flies, in radians per step. */
 const JOIN = 0.2;
 /** The physics starts its bounce a hair above the ground: that counts as down. */
 const TOUCH = 0.05;
-/** Most the tail can hang below the belly when the car rests across a ridge. */
+/** Share of the bounce after a landing that shows, once the springs have had theirs, and the steps they take over it. */
+const REBOUND = 0.55;
+const SQUASH = 6;
+/** Anything lower is a kerb or a ripple, not a jump. */
+const ALOFT = 1.2;
+/** How far a ridge can come up between the wheels before the car rests on it. */
 const CLEARANCE = 2.5;
 
 /** One end of the car: its height, how fast that changes, and whether its tyres touch anything. */
@@ -87,6 +96,11 @@ export class CarRig {
   private climb = 0;
   /** True once no wheel touches anything. */
   private flying = false;
+  /** The highest it has been above the ground since then, and the steps since it last came down. */
+  private highest = 0;
+  private settled = Infinity;
+  /** In the hop after a hard landing. */
+  private bounce = false;
   /** How far the drawn car is above the arc of the physics, and the height of that arc a step ago. */
   private gap = 0;
   private gapSpeed = 0;
@@ -107,6 +121,9 @@ export class CarRig {
     this.before = still();
     this.z = this.climb = this.shake = this.slip = this.kerb = this.gap = this.gapSpeed = this.arc = 0;
     this.flying = false;
+    this.highest = 0;
+    this.settled = Infinity;
+    this.bounce = false;
   }
 
   /** A flame out of the exhaust, 0 to 1. */
@@ -126,10 +143,12 @@ export class CarRig {
     let yaw = m.angle - last.angle;
     yaw -= Math.round(yaw / (Math.PI * 2)) * Math.PI * 2;
 
-    const wasFlying = this.flying && this.z > last.ground + 1.2;
+    const jumped = this.flying && this.highest > ALOFT;
     const { ground, lie, fall } = this.stand(m, under, cos, sin, yaw);
-    const airborne = this.flying && this.z > ground + 1.2;
-    const landed = wasFlying && !this.flying;
+    const airborne = this.flying && this.z > ground + ALOFT;
+    const landed = jumped && !this.flying;
+    this.settled = landed ? 0 : this.settled + 1;
+    this.highest = this.flying ? Math.max(this.highest, this.z - ground) : 0;
 
     const steering = m.input ? m.input.steer : clamp(yaw / 0.045, -1, 1);
     const braking = m.input ? m.input.brake : push < -0.35;
@@ -207,7 +226,9 @@ export class CarRig {
    */
   private stand(m: Motion, under: Ride, cos: number, sin: number, yaw: number) {
     const [front, rear] = this.axles;
-    const floor = [(under[0] + under[1]) / 2, (under[2] + under[3]) / 2];
+    // An axle stands on its two tyres, or on the belly between them when it straddles a ridge
+    const floor = [AXLE_FRONT, AXLE_REAR].map((x, i) =>
+      Math.max((under[i * 2] + under[i * 2 + 1]) / 2, (m.ground?.(m.x + x * cos, m.y + x * sin) ?? 0) - CLEARANCE));
     const ground = (floor[0] + floor[1]) / 2;
     const middle = m.ground?.(m.x, m.y) ?? 0;
     const flat = Math.max(...under, middle) < JUMP;
@@ -217,16 +238,27 @@ export class CarRig {
     let fall = 0;
 
     // On level ground the car is up as soon as the physics says so
-    if (!this.flying && thrown && flat && m.z > this.z + 0.5) this.letGo(m, arcClimb);
+    if (!this.flying && thrown && flat && arcClimb > 0 && m.z > this.z + 0.5) {
+      this.letGo(m, arcClimb);
+      this.gapSpeed = 0;
+      this.bounce = this.settled < SQUASH;
+    }
 
     if (this.flying) {
-      if (thrown) {
+      const drop = this.z + this.climb - (this.z < JUMP ? GRAVITY : HEAVY);
+      if (thrown && this.bounce) {
+        const up = clamp((this.settled + 1) / SQUASH, 0, 1);
+        this.z = m.z * REBOUND * up * up * (3 - 2 * up);
+        this.gap = this.z - m.z;
+      } else if (thrown) {
         this.gapSpeed -= this.gap * JOIN * JOIN + this.gapSpeed * 2 * JOIN;
         this.gap += this.gapSpeed;
-        // Both arcs have to come down on the same step
-        this.z = m.z + this.gap * (arcClimb < 0 ? clamp(m.z / 14, 0, 1) : 1);
+        this.z = m.z + this.gap;
+        // Both arcs should come down on the same step, but a car that is still far up falls, it does not snap
+        if (arcClimb < 0) this.z = Math.max(m.z + this.gap * clamp(m.z / 14, 0, 1), Math.min(this.z, drop));
       } else {
-        this.z += this.climb - GRAVITY;
+        this.z = this.gap = drop;
+        this.gapSpeed = drop - before;
       }
       const climb = this.z - before;
       this.steerInAir(m, climb, yaw);
@@ -246,19 +278,25 @@ export class CarRig {
       }
       this.climb = climb;
     } else {
+      const together = front.down === rear.down;
       this.axles.forEach((axle, i) => {
-        const free = axle.height + axle.climb - GRAVITY;
+        const pull = axle.height < JUMP || (thrown && together) ? GRAVITY : HEAVY;
+        const free = axle.height + axle.climb - pull;
         axle.down = free <= floor[i];
         if (axle.down) {
           const rise = Math.min(floor[i] - axle.height, HARDEST_KICK);
           // Springs swallow a kerb; a ramp throws the whole car
-          axle.climb = floor[i] < JUMP ? 0 : Math.min(rise, thrown ? arcClimb + 6 : rise);
+          axle.climb = floor[i] < JUMP ? 0 : Math.min(rise, Math.max(HOP, thrown ? arcClimb * 1.4 : 0));
           axle.height += rise;
         } else {
-          axle.climb -= GRAVITY;
+          axle.climb -= pull;
           axle.height = free;
         }
       });
+      if (front.down !== rear.down) {
+        const [up, held] = front.down ? [rear, front] : [front, rear];
+        up.climb = Math.min(up.climb, Math.max(0, held.climb) + HOP);
+      }
     }
 
     if (!this.flying) {
@@ -270,7 +308,10 @@ export class CarRig {
         rear.height += lift;
       }
       this.climb = this.z - before;
-      if (!front.down && !rear.down) this.letGo(m, arcClimb);
+      if (!front.down && !rear.down) {
+        this.climb = Math.min(this.climb, (front.climb + rear.climb) / 2);
+        this.letGo(m, arcClimb);
+      }
     }
     this.arc = m.z;
 
@@ -295,6 +336,7 @@ export class CarRig {
   /** The last wheel leaves the ground. */
   private letGo(m: Motion, arcClimb: number) {
     this.flying = true;
+    this.bounce = false;
     this.gap = this.z - m.z;
     this.gapSpeed = this.climb - arcClimb;
   }

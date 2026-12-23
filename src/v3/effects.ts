@@ -72,9 +72,11 @@ export class CarEffects {
       if (height <= 3) WHEELS.forEach((w, i) => {
         rubber.mark(`${this.id}${i}`, m.x + w.x * cos - w.y * sin, m.y + w.x * sin + w.y * cos, clamp01(w.front ? front : rear), w.half, MARK.rubber);
       });
-      const burn = clamp01((slide - 3.4) / 6) * (handbrake ? 1.2 : 0.85) + spinning * 0.8 + locked * 0.2;
-      // Tyres take a moment to heat up, and a moment to stop smoking
-      this.heat += (clamp01(burn) - this.heat) * (burn > this.heat ? 0.16 : 0.10);
+      // The handbrake answers at once; the plume grows with the angle
+      const bite = handbrake ? 0.44 * clamp01((pace - 3) / 8) : 0;
+      const burn = bite + clamp01((slide - 3.4) / 6) * (handbrake ? 1.0 : 0.85) + spinning * 0.8 + locked * 0.2;
+      // Tyres take a moment to heat up, and longer to stop smoking
+      this.heat += (clamp01(burn) - this.heat) * (burn > this.heat ? 0.36 : 0.09);
       if (this.heat > 0.10) this.smoke(m, cos, sin, this.heat, pace, height);
       return;
     }
@@ -110,7 +112,7 @@ export class CarEffects {
 
   private smoke(m: Motion, cos: number, sin: number, burn: number, pace: number, z: number) {
     // Thick enough to follow the wheels without gaps at any speed
-    this.owed += 0.7 + burn * 1.3 + (pace / 19) * 1.1;
+    this.owed += 0.8 + burn * 0.9 + (pace / 19) * 2.0;
     while (this.owed > 0) {
       this.owed--;
       const side = Math.random() < 0.5 ? -1 : 1;

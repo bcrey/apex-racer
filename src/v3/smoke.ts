@@ -202,9 +202,9 @@ export class Smoke {
       right = Math.max(right, u + ru);
       bottom = Math.min(bottom, v - rv);
       top = Math.max(top, v + rv);
-      // Blooms a moment after it leaves the tyre, rather than popping up beside it
-      const bloom = Math.min(1, (age + 1) / 9);
-      const fade = bloom * bloom * (3 - 2 * bloom) * (1 - t) ** 1.2;
+      // Already there as it leaves the tyre, at full strength a car's length later
+      const bloom = Math.min(1, (age + 2) / 5);
+      const fade = bloom * (1 - t) ** 1.2;
       data.set([x, y, z, radius, p.dense * fade, p.dust, Math.max(0, 1 - age / 40)], n * FLOATS);
       n++;
     }

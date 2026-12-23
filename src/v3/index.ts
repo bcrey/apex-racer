@@ -82,8 +82,6 @@ const CHEER_STEPS = 170;
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
 export class GraphicsV3 {
-  /** V3's own sound. Silent until it is enabled. */
-  readonly sound = new RaceSoundV3();
   private readonly renderer: V3Renderer;
   private readonly director = new Director();
   private readonly rig = new CarRig();
@@ -105,7 +103,8 @@ export class GraphicsV3 {
   private width = 1;
   private height = 1;
 
-  constructor(renderer: V3Renderer, level: V3Level) {
+  /** `sound` is V3's own, silent until it is enabled. */
+  constructor(renderer: V3Renderer, level: V3Level, readonly sound = new RaceSoundV3()) {
     this.level = level;
     this.renderer = renderer;
     this.effects = new CarEffects('me', this.renderer);
@@ -325,8 +324,8 @@ function carLights(pose: CarPose, ground: number, night: number, into: Light[], 
   if (pose.flame > 0.05) into.push({ ...at(-32, 0), reach: 130, height: 10, color: [pose.flame * (0.3 + night), pose.flame * 0.5 * (0.3 + night), 0.1 * pose.flame] });
 }
 
-/** Builds V3 on a canvas. Rejects when the browser cannot run it. */
-export async function createGraphicsV3(canvas: HTMLCanvasElement, level: V3Level) {
+/** Builds V3 on a canvas. Rejects when the browser cannot run it. Pass the `sound` of an earlier build to carry on with it. */
+export async function createGraphicsV3(canvas: HTMLCanvasElement, level: V3Level, sound?: RaceSoundV3) {
   await loadApice();
-  return new GraphicsV3(await V3Renderer.open(canvas, level), level);
+  return new GraphicsV3(await V3Renderer.open(canvas, level), level, sound);
 }

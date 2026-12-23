@@ -270,7 +270,7 @@ export class LotPainter {
       put({ kind: 'bar', long: 2.2, wide: ramp.halfWidth + 13, ink: ink.cream, wear: 0.3 }, side * (ramp.halfLength + 11), 0);
     }
     if (style === 'carpet') {
-      put({ kind: 'chevrons', long: 92, wide: half - 12, ink: first, wear: 0.22, a: 61.5, b: 0.42 }, foot - 114, 0);
+      put({ kind: 'chevrons', long: 92, wide: half - 12, ink: first, wear: 0.22, a: 61.5, b: 0.42 }, foot - 68, 0);
       for (const side of [-1, 1]) put({ kind: 'bar', long: length / 2 - 8, wide: 2.6, ink: ink.cream, wear: 0.24 }, foot - length / 2 - 8, side * half);
       const words: readonly Word[] = ['decollo', 'coraggio', 'volare', 'salto'];
       const word = this.stencils[words[Math.floor(random() * words.length)]];
