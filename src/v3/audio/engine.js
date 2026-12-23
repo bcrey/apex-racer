@@ -28,8 +28,12 @@ const HEADER = [0.64, 0.655, 0.677, 0.646, 0.662, 0.683];
  * distinct even on one speaker: without it the 1.5 and 4.5 orders cancel out.
  */
 const TAIL = [1.12, 1.5];
-/** Intake valve to the mouth of each trumpet. */
-const TRUMPET = [0.291, 0.292, 0.294, 0.29, 0.293, 0.295];
+/**
+ * Intake valve to the mouth of each trumpet, short on the front bank and long on
+ * the rear. Six alike ring on one note, and near the top of every gear the howl
+ * thins out to a whistle; six different ones put the engine out of tune.
+ */
+const TRUMPET = [0.236, 0.237, 0.238, 0.31, 0.312, 0.314];
 /** How strongly each cylinder fires. */
 const STRENGTH = [1, 0.95, 1.04, 0.97, 1.05, 0.93];
 /** The intake valve opens this many degrees after the exhaust valve. */
@@ -158,7 +162,7 @@ export class EngineKernel {
       valve: pole(sampleRate, 7600),
       mouth: pole(sampleRate, 2600),
       radiate: pole(sampleRate, 1150),
-      trumpet: pole(sampleRate, 4200),
+      trumpet: pole(sampleRate, 2400),
       intakeRadiate: pole(sampleRate, 640),
       jet: pole(sampleRate, 1500),
       click: decay(sampleRate, 0.0011),
