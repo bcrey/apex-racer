@@ -49,6 +49,8 @@ export type V3Frame = {
   night: boolean;
   /** 1 when the countdown starts, 0 at GO. */
   intro: number;
+  /** No shakes or swings, for people who asked for less motion. */
+  calm: boolean;
 };
 
 /** What the title shows: nobody has joined, so there is no race behind it. */
@@ -199,7 +201,7 @@ export class GraphicsV3 {
     const ride = this.rig.pose(frame.alpha);
     const view = this.director.update({ ...car, z: ride.z }, {
       ms: frame.frameMs, time: frame.time / 1000, width: this.width, height: this.height, viewportScale,
-      intro: frame.intro, kerb: this.rig.shake, slip: this.rig.slip, drift: this.drift.quality, bravo: this.drift.bravo, circuit: this.level === 'circuit',
+      intro: frame.intro, kerb: this.rig.shake, slip: this.rig.slip, drift: this.drift.quality, bravo: this.drift.bravo, circuit: this.level === 'circuit', calm: frame.calm,
     });
 
     const cars: CarPose[] = [];

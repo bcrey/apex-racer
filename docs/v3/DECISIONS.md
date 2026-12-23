@@ -26,12 +26,27 @@ Turn 1 was mocked up in four styles (`style-mockups.jpg`):
 - **Barriers are scenery.** The physics has no collisions, and I was not to change it, so you can drive through a tyre wall. Everything solid stands well clear of the road and gravel to make that rare.
 - **The coast was drawn close to the road** so the sea and harbour are on screen while you race. The layout is untouched.
 
+## Stunt Park
+
+- **It became Capo Apice's old seaplane station**, now home to a flying circus. That gives a flat, open car park a reason to be painted concrete by the sea, and the jumps a reason to be timber.
+- **The ramps are drawn exactly where the physics has them**, and the wheels follow the same height as the planks. The bounce after a landing is drawn at about half size, so the car feels heavy; how it drives is untouched.
+- **A flying car trails green, cream and red**, so a spin can be read from above.
+- **Gulls and beach balls are decoration.** They react to your car, slow nothing down, and other players do not see yours.
+
+## HUD and title
+
+- **V3 has its own printed HUD**: a race programme, a rev counter with the gear, and a postage stamp for the map. V1 and V2 keep the old one.
+- **The touch buttons are in the same places and the same size in all three looks**, so switching never moves the pedals.
+- **The title is a poster with the real circuit rolling by**, in the colour you are about to drive. It opens above the harbour, the prettiest stretch.
+
 ## Modes
 
 - **New players start in V3.** Anyone who has already picked V1 or V2 keeps it.
 - **V2 stands in while V3 loads**, and stays if the browser cannot run V3 (it needs WebGL 2).
 - **V3 is a separate download** of about 325 kB, so it does not slow down V1 or V2.
 - **Night belongs to V3.** V1 and V2 have no night, and they had to stay as they are. Turning night on also turns on the headlights.
+- **If a phone takes the graphics memory back** from a page left in the background, V2 stands in and V3 rebuilds itself. The lap carries on.
+- **People who ask their device for less motion** get a camera that follows and nothing else: no shake, no sway.
 
 ## The car
 
@@ -47,5 +62,6 @@ Turn 1 was mocked up in four styles (`style-mockups.jpg`):
 ## Sound
 
 - **The engine is a model, not a recording**: six cylinders firing into modelled pipes. A recording would have been a download, and a model can follow the throttle exactly. Nobody has listened to it yet: it was checked by measurement only.
+- **The two banks breathe through trumpets of different lengths.** With six alike, one tone held 76% of what you hear near the redline, closer to a whistle than a howl. It is now 38% at most.
 - **V1 stays silent and V2 keeps its sound.** The mute button covers all three.
 - Every sound and its licence is in `SOUNDS.md`.

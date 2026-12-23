@@ -1350,6 +1350,7 @@ export default function App() {
     resizeCanvasRef.current = resize;
     resize();
 
+    const lessMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let animationId: number;
     let cameraX = viewWidth / 2 - c.x;
     let cameraY = viewHeight / 2 - c.y;
@@ -1696,6 +1697,7 @@ export default function App() {
           remotes,
           night: isNightRef.current,
           intro: isStunt ? 0 : Math.max(0, 1 - (tick + alpha) / countdownSteps),
+          calm: lessMotion.matches,
         });
         ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
         ctx.clearRect(0, 0, viewWidth, viewHeight);
