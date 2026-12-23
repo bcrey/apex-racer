@@ -317,12 +317,13 @@ export class LotLife {
         if (flyer.links.length >= LINKS) flyer.links.pop();
       }
     }
-    if (flyer.links.length > 0 || flyer.shown) this.writeTrail(i, head && flyer.links[0] !== head ? [head, ...flyer.links] : flyer.links);
+    if (flyer.links.length > 0 || flyer.shown) this.writeTrail(i, head && flyer.links[0] !== head ? [head, ...flyer.links] : flyer.links, head !== null);
     flyer.shown = flyer.links.length > 0;
     return thud;
   }
 
-  private writeTrail(slot: number, links: readonly Link[]) {
+  /** Ribbons that are still being drawn start at the wing; after that their ends run out thin. */
+  private writeTrail(slot: number, links: readonly Link[], drawing: boolean) {
     const { from, shape } = this.kinds[2];
     const base = from + slot * shape.points;
     for (let r = 0; r < RIBBONS; r++) {
@@ -337,10 +338,9 @@ export class LotLife {
         const old = link.age / HANG;
         // Starts thin at the wing, spreads, and tears into shreds at the end
         const shred = 1 - clamp((old - 0.45) / 0.55, 0, 1) * (0.55 + 0.45 * Math.sin(link.x * 0.11 + link.y * 0.13 + r * 2.1));
-        const half = (0.9 + Math.min(1, link.age / 7) * 2.5) * Math.max(0, 1 - old ** 2.2) * shred;
+        const half = (0.9 + Math.min(1, link.age / 7) * 2.5) * Math.max(0, 1 - old ** 2.2) * shred * (drawing ? 1 : Math.min(1, (k + 0.15) / 3));
         const out = (r - 1) * (10.5 + link.age * 0.10);
         const z = link.z - link.age * 0.12 + Math.sin(link.age * 0.3 + r * 2) * link.age * 0.05;
-        // Along the wing, but never edge-on to the way it was going
         this.put(v, link.x + link.sx * (out - half), link.y + link.sy * (out - half), z, 0, 0, 1);
         this.put(v + 1, link.x + link.sx * (out + half), link.y + link.sy * (out + half), z, 0, 0, 1);
       }
