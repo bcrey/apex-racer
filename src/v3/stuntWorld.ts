@@ -9,6 +9,7 @@ import type { GL, Program } from './gl';
 import { JumpField } from './jumps';
 import type { Light } from './lights';
 import { Lot, type PaintedCell } from './lot';
+import { LotLife } from './lotLife';
 import { LotPainter } from './lotPaint';
 import { MeshBuilder, type StaticMesh } from './mesh';
 import type { SignSheet } from './signs';
@@ -21,6 +22,9 @@ type Cell = { i: number; j: number; mesh: StaticMesh | null; solid: StaticMesh |
 
 /** How far a jump, or its shadow, can reach out of its own cell. */
 const OVERHANG = 170;
+/** How far ahead cells are built, and how far behind they are kept. */
+const SOON = OVERHANG + STUNT_CELL;
+const KEEP = SOON + STUNT_CELL * 0.75;
 /** Cells missing from the picture before it counts as somewhere new. */
 const ELSEWHERE = 6;
 
@@ -42,6 +46,7 @@ export class StuntWorld implements World {
   private readonly field = new JumpField();
   private readonly lot: Lot;
   private readonly painter: LotPainter;
+  private readonly life: LotLife;
   private readonly cells = new Map<string, Cell>();
   private order: Cell[] = [];
   private plan: Rect | null = null;
@@ -50,14 +55,16 @@ export class StuntWorld implements World {
     const sheet = cutStencils(gl);
     this.lot = new Lot(gl, sheet);
     this.painter = new LotPainter(this.field, sheet.stencils);
+    this.life = new LotLife(gl, this.field);
   }
 
-  prepare(seen: Rect, cars: readonly CarPose[]): Rect | null {
+  prepare(seen: Rect, cars: readonly CarPose[], time: number): Rect | null {
     this.lot.watch(cars);
     const changed = this.stream(seen);
+    this.life.move(grow(seen, KEEP), cars, time);
     if (changed) {
       this.order = [...this.cells.values()].sort((a, b) => a.j - b.j || a.i - b.i);
-      this.patches = this.order.flatMap((c) => c.mesh ?? []);
+      this.patches = [...this.order.flatMap((c) => c.mesh ?? []), this.life.mesh];
       this.solids = this.order.flatMap((c) => c.solid ?? []);
       this.lamps = this.order.flatMap((c) => c.lamps);
     }
@@ -73,7 +80,7 @@ export class StuntWorld implements World {
   /** Builds what is about to show and frees what is long gone. True if anything changed. */
   private stream(seen: Rect) {
     const missing = (rect: Rect) => cellsOver(rect).filter(([i, j]) => !this.cells.has(`${i},${j}`));
-    const near = grow(seen, OVERHANG), soon = grow(near, STUNT_CELL);
+    const near = grow(seen, OVERHANG), soon = grow(seen, SOON);
     let build = missing(near);
     if (build.length > ELSEWHERE) build = missing(soon);
     else if (build.length === 0) {
@@ -84,7 +91,7 @@ export class StuntWorld implements World {
     for (const [i, j] of build) this.cells.set(`${i},${j}`, this.raise(i, j));
 
     let freed = false;
-    const keep = grow(soon, STUNT_CELL * 0.75);
+    const keep = grow(seen, KEEP);
     for (const [key, cell] of this.cells) {
       const [x, y] = [cell.i * STUNT_CELL, cell.j * STUNT_CELL];
       if (x < keep.right && x + STUNT_CELL > keep.left && y < keep.bottom && y + STUNT_CELL > keep.top) continue;
@@ -108,6 +115,7 @@ export class StuntWorld implements World {
         solidKicker(solids, ramp);
       }
     }
+    this.life.settle(i, j);
     const upload = (b: MeshBuilder) => (b.indexCount > 0 ? b.upload(this.gl) : null);
     return { i, j, mesh: upload(jumps), solid: upload(solids), paint: this.lot.upload(this.painter.paint(i, j)), lamps };
   }
@@ -124,7 +132,7 @@ export class StuntWorld implements World {
   get programs() { return this.lot.allPrograms; }
 
   /** How much is standing right now, for checking that nothing piles up. */
-  get size() { return { cells: this.cells.size, triangles: this.patches.reduce((sum, p) => sum + p.count / 3, 0), marks: this.order.reduce((sum, c) => sum + c.paint.count, 0) }; }
+  get size() { return { cells: this.cells.size, triangles: this.patches.reduce((sum, p) => sum + p.count / 3, 0), marks: this.order.reduce((sum, c) => sum + c.paint.count, 0), ...this.life.size }; }
 
   drawGround(seen: Rect, grainScale: number, smoke: WebGLTexture | null, setUniforms: (program: Program) => void) {
     const close = grow(seen, STUNT_CELL * 0.6);

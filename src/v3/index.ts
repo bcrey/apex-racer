@@ -261,7 +261,7 @@ export class GraphicsV3 {
     const pose = { ...here, angle: Math.atan2(ahead.y - behind.y, ahead.x - behind.x) };
     const car: CarPose = { ...restingPose, ...pose, color, initials, lamps: lights, ...this.followGhost(pose) };
     const lamps: Light[] = [];
-    carLights(car, this.night, lamps, true);
+    carLights(car, 0, this.night, lamps, true);
     this.renderer.render({
       time: clock, camera: this.director.stroll(here, { time: clock, width: this.width, height: this.height, at, zoom }),
       cars: [car], night: this.night, cheer: 0, focus: here, lights: lamps,

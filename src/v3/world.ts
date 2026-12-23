@@ -28,9 +28,9 @@ export interface World {
   /**
    * Called before every frame with the ground in view and the cars as they will
    * be drawn. Returns a rectangle when the plan of solid things, which
-   * headlights stop at, has to be drawn again.
+   * headlights stop at, has to be drawn again. `time` is in seconds.
    */
-  prepare(seen: Rect, cars: readonly CarPose[]): Rect | null;
+  prepare(seen: Rect, cars: readonly CarPose[], time: number): Rect | null;
   /** Draws the ground plane, with an empty vertex array bound. */
   drawGround(seen: Rect, grainScale: number, smoke: WebGLTexture | null, setUniforms: (program: Program) => void): void;
   /** Lights that move by themselves, by the second. `night` is 0 to 1. */
