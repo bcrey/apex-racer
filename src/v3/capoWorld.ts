@@ -21,31 +21,37 @@ import type { World } from './world';
 const BEACON_TURN = 9;
 
 export class CapoWorld implements World {
-  readonly patches: StaticMesh[];
-  readonly lamps: Light[];
-  readonly parked: CarPose[];
+  readonly patches: StaticMesh[] = [];
+  readonly lamps: Light[] = [];
+  readonly parked: CarPose[] = [];
   readonly line = racingLine();
   private readonly ground: Ground;
   private readonly paint: Paint;
   private readonly shapes: GroundShape[];
   private readonly plan: GroundPlan;
-  private readonly beacon: { x: number; y: number; height: number };
+  private beacon = { x: 0, y: 0, height: 0 };
   private surveyed = false;
 
-  constructor(gl: GL, signs: SignSheet['signs']) {
+  constructor(private readonly gl: GL, private readonly signs: SignSheet['signs']) {
     this.shapes = capoGround();
     this.plan = new GroundPlan(this.shapes);
     this.ground = new Ground(gl, this.shapes, CAPO_MAP);
     this.paint = new Paint(gl);
+  }
+
+  get programs() { return [...this.ground.allPrograms, ...this.paint.allPrograms]; }
+
+  *build() {
     const land = new Scenery();
-    const site = new Site(land, this.plan, signs, this.paint, createRandom(56));
-    const { beacon, parked } = dressCapo(site);
+    const site = new Site(land, this.plan, this.signs, this.paint, createRandom(56));
+    const { beacon, parked } = yield* dressCapo(site);
     this.beacon = beacon;
-    this.parked = parked;
-    this.lamps = site.lamps.map(({ x, y, reach, height, warm, strength = 1 }) => ({
+    this.parked.push(...parked);
+    this.lamps.push(...site.lamps.map(({ x, y, reach, height, warm, strength = 1 }) => ({
       x, y, reach, height, color: [1.15 * strength, (0.80 + 0.18 * (1 - warm)) * strength, (0.42 + 0.45 * (1 - warm)) * strength] as const,
-    }));
-    this.patches = land.upload(gl);
+    })));
+    yield;
+    this.patches.push(...land.upload(this.gl));
   }
 
   prepare(): Rect | null {

@@ -9,6 +9,10 @@ import type { StaticMesh } from './mesh';
 import type { RacingPoint } from './line';
 
 export interface World {
+  /** Puts everything up. Each step is a short piece of work, so that a loading page can breathe in between. */
+  build?(): Generator<void, void>;
+  /** Its own shaders, to be compiled before they are needed. */
+  readonly programs?: Program[];
   /** Everything built so far. The renderer only draws the patches in view. */
   readonly patches: StaticMesh[];
   /** Fixed lamps, only lit at night. */

@@ -15,6 +15,7 @@ import { loadApice } from './type/apice';
 await loadApice();
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const renderer = new V3Renderer(canvas);
+renderer.enter('circuit');
 
 export function restingCar(over: Partial<CarPose> = {}): CarPose {
   return {

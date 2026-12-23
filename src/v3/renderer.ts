@@ -33,6 +33,9 @@ export type SceneFrame = {
   alpha?: number;
 };
 
+/** Lets the page answer clicks and keys before going on. */
+const pause = (ms = 0) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 /** Nothing around the circuit is taller than this. */
 const TALLEST = 330;
 
@@ -47,8 +50,9 @@ export class V3Renderer {
   private readonly signs: WebGLTexture;
   private readonly signRects: SignSheet['signs'];
   private readonly worlds: Partial<Record<V3Level, World>> = {};
+  private readonly built = new Set<World>();
   /** The level being driven. */
-  world: World;
+  world!: World;
   private readonly empty: WebGLVertexArrayObject;
   readonly rubber: Rubber;
   readonly smoke: Smoke;
@@ -62,14 +66,31 @@ export class V3Renderer {
   private surveyed: World | null = null;
   private plan: Rect | null = null;
 
-  /** Expects the typeface to be loaded: signs are painted here. */
-  constructor(readonly canvas: HTMLCanvasElement, level: V3Level = 'circuit') {
+  /** Builds the renderer and one level in short pieces, so the page stays awake, and draws a rehearsal frame. */
+  static async open(canvas: HTMLCanvasElement, level: V3Level) {
+    const grain = createGrain();
+    await pause();
+    const renderer = new V3Renderer(canvas, grain);
+    await pause();
+    const world = renderer.place(level);
+    let since = performance.now();
+    for (const _ of renderer.unbuilt(world)) {
+      if (performance.now() - since < 6) continue;
+      await pause();
+      since = performance.now();
+    }
+    renderer.enter(level);
+    await renderer.rehearse();
+    return renderer;
+  }
+
+  /** Expects the typeface to be loaded: signs are painted here. Call `enter` before drawing. */
+  constructor(readonly canvas: HTMLCanvasElement, grain = createGrain()) {
     const gl = canvas.getContext('webgl2', {
       alpha: false, antialias: true, depth: true, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: false,
     });
     if (!gl) throw new Error('WebGL2 is not available');
     this.gl = gl;
-    const grain = createGrain();
     this.grain = textureFromBytes(gl, grain.size, grain.size, grain.data, { filter: 'mipmap', wrap: 'repeat' });
     this.blank = textureFromBytes(gl, 1, 1, new Uint8Array([0, 0, 0, 0]));
     this.shadow = createShadowTarget(gl, 2048);
@@ -83,18 +104,53 @@ export class V3Renderer {
     this.chips = new Chips(gl);
     this.lights = new Lights(gl);
     this.empty = gl.createVertexArray()!;
-    this.world = this.enter(level);
+  }
+
+  private place(level: V3Level): World {
+    return this.worlds[level] ??= level === 'circuit' ? new CapoWorld(this.gl, this.signRects) : new StuntWorld(this.gl, this.signRects);
+  }
+
+  /** The building steps a level still has to go through. */
+  private unbuilt(world: World) {
+    if (this.built.has(world)) return [];
+    this.built.add(world);
+    return world.build?.() ?? [];
   }
 
   /** Moves to a level, building it the first time. */
   enter(level: V3Level) {
-    const world: World = this.worlds[level] ??= level === 'circuit' ? new CapoWorld(this.gl, this.signRects) : new StuntWorld(this.gl, this.signRects);
+    const world = this.place(level);
+    for (const _ of this.unbuilt(world));
     if (world !== this.world) {
       this.world = world;
       this.surveyed = null;
       this.rubber.wear(world.line ?? []);
     }
     return world;
+  }
+
+  /** Draws one of everything at stamp size: shaders are compiled now and not in the middle of a lap. */
+  private async rehearse() {
+    const programs = [this.car, this.scenery, this.rubber, this.smoke, this.chips, this.lights].flatMap((part) => part.allPrograms);
+    programs.push(...this.world.programs ?? []);
+    while (!programs.every((program) => program.ready)) await pause(8);
+    const pose: CarPose = {
+      x: 0, y: 0, z: 0, angle: 0, roll: 0, pitch: 0, heave: 0, lie: { pitch: 0, roll: 0 }, ride: [0, 0, 0, 0], steer: 0, spinFront: 0, spinRear: 0,
+      blur: 0, droop: 0, brake: 0, flame: 0, lamps: 1, color: '#ef4444', initials: 'V3',
+    };
+    this.resize(64, 64, 1);
+    for (const night of [0, 1]) {
+      this.smoke.puff({ x: 0, y: 0, vx: 0, vy: 0, dense: 1, late: 0 });
+      this.smoke.step();
+      this.chips.add({ x: 0, y: 0, ink: [1, 1, 1] });
+      this.render({
+        time: 0, night, cheer: 0, camera: { x: 0, y: 0, tilt: 0.55, zoom: 1 }, cars: [pose, { ...pose, x: 40, ghost: 0.5 }], focus: { x: 0, y: 0 },
+        lights: [{ x: 0, y: 0, reach: 200, height: 7, color: [1, 1, 1], angle: 0, spread: 0.4, blocked: true }],
+      });
+      await pause();
+    }
+    this.smoke.clear();
+    this.chips.clear();
   }
 
   resize(width: number, height: number, pixelRatio: number) {

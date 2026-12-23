@@ -31,26 +31,38 @@ export type Dressing = {
   parked: CarPose[];
 };
 
-export function dressCapo(site: Site): Dressing {
+/** Builds everything, a stretch at a time, so a page that is loading can breathe in between. */
+export function* dressCapo(site: Site): Generator<void, Dressing> {
   for (const run of KERBS) kerb(site.land, run);
   roadworks(site);
   marshals(site);
+  yield;
   startStraight(site);
+  yield;
   const parked = pits(site);
+  yield;
   turnOneAndTwo(site);
+  yield;
   eastStraight(site);
+  yield;
   harbour(site);
   village(site);
+  yield;
   fields(site);
   vineyard(site);
+  yield;
   boatyard(site);
   corniche(site);
   villa(site);
+  yield;
   beach(site);
+  yield;
   groves(site);
   const beacon = point(site);
+  yield;
   westCliffs(site);
   pineWood(site);
+  yield;
   town(site);
   shoreline(site);
   gulls(site.land, 900, 1900, 11, site.random);

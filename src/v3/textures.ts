@@ -16,32 +16,41 @@ export function createRandom(seed: number) {
 
 /** Wrapping blur with separate widths across and along. */
 function blur(source: Float32Array, sigmaX: number, sigmaY: number) {
-  const pass = (input: Float32Array, sigma: number, dx: number, dy: number) => {
+  const pass = (input: Float32Array, sigma: number, across: boolean) => {
     if (sigma <= 0) return input;
     const radius = Math.ceil(sigma * 3);
-    const weights = Array.from({ length: radius * 2 + 1 }, (_, i) => Math.exp(-((i - radius) ** 2) / (2 * sigma * sigma)));
+    const weights = Float64Array.from({ length: radius * 2 + 1 }, (_, i) => Math.exp(-((i - radius) ** 2) / (2 * sigma * sigma)));
     const total = weights.reduce((sum, w) => sum + w, 0);
     const out = new Float32Array(input.length);
-    for (let y = 0; y < SIZE; y++) {
-      for (let x = 0; x < SIZE; x++) {
+    // One line at a time, copied out with its ends wrapped round
+    const line = new Float32Array(SIZE + radius * 2);
+    for (let l = 0; l < SIZE; l++) {
+      const at = (i: number) => (across ? l * SIZE + i : i * SIZE + l);
+      for (let i = 0; i < line.length; i++) line[i] = input[at((i - radius + SIZE * 4) % SIZE)];
+      for (let i = 0; i < SIZE; i++) {
         let sum = 0;
-        for (let k = -radius; k <= radius; k++) {
-          sum += input[((y + dy * k + SIZE * 4) % SIZE) * SIZE + ((x + dx * k + SIZE * 4) % SIZE)] * weights[k + radius];
-        }
-        out[y * SIZE + x] = sum / total;
+        for (let k = 0; k < weights.length; k++) sum += line[i + k] * weights[k];
+        out[at(i)] = sum / total;
       }
     }
     return out;
   };
-  return pass(pass(source, sigmaX, 1, 0), sigmaY, 0, 1);
+  return pass(pass(source, sigmaX, true), sigmaY, false);
 }
 
 /** Spreads values evenly over 0..255 by rank. */
 function even(values: Float32Array) {
-  const order = Array.from(values.keys()).sort((a, b) => values[a] - values[b]);
-  const out = new Uint8Array(values.length);
-  order.forEach((index, rank) => {
-    out[index] = Math.floor((rank / values.length) * 256);
+  let low = Infinity, high = -Infinity;
+  for (const v of values) {
+    if (v < low) low = v;
+    if (v > high) high = v;
+  }
+  // Each value with its place packed underneath, so plain numbers can be sorted
+  const count = values.length, fine = 2 ** 34 / (high - low);
+  const order = Float64Array.from(values, (v, i) => Math.floor((v - low) * fine) * count + i).sort();
+  const out = new Uint8Array(count);
+  order.forEach((packed, rank) => {
+    out[packed % count] = Math.floor((rank / count) * 256);
   });
   return out;
 }

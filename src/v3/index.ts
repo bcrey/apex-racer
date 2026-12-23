@@ -12,6 +12,7 @@ import { createDrivetrain, stepDrivetrain } from './drivetrain';
 import { CarEffects } from './effects';
 import type { Light } from './lights';
 import { drawPaper, drawTag, type PaperBit } from './overlay';
+import { Pace } from './pace';
 import { CarRig, type Motion } from './rig';
 import { V3Renderer, type V3Level } from './renderer';
 import { loadApice } from './type/apice';
@@ -51,6 +52,8 @@ export type V3Frame = {
 };
 
 const SMALLEST_SCALE = 0.55;
+/** More than this many pixels a frame is wasted on anything but the biggest screens. */
+const MOST_PIXELS = 5.6e6;
 /** Steps the crowd stays on its feet. */
 const CHEER_STEPS = 170;
 
@@ -64,6 +67,7 @@ export class GraphicsV3 {
   private readonly rig = new CarRig();
   private readonly effects: CarEffects;
   private readonly drift = new DriftJudge();
+  private readonly pace = new Pace();
   private readonly remotes = new Map<string, { rig: CarRig; effects: CarEffects }>();
   private drivetrain = createDrivetrain();
   private level: V3Level;
@@ -77,10 +81,9 @@ export class GraphicsV3 {
   private width = 1;
   private height = 1;
 
-  /** Expects the typeface to be loaded. */
-  constructor(canvas: HTMLCanvasElement, level: V3Level) {
+  constructor(renderer: V3Renderer, level: V3Level) {
     this.level = level;
-    this.renderer = new V3Renderer(canvas, level);
+    this.renderer = renderer;
     this.effects = new CarEffects('me', this.renderer);
   }
 
@@ -93,7 +96,13 @@ export class GraphicsV3 {
   resize(width: number, height: number) {
     this.width = width;
     this.height = height;
-    this.renderer.resize(width, height, Math.min(window.devicePixelRatio || 1, 2));
+    this.fit();
+  }
+
+  /** Sets the resolution: sharp, within reason, and lower if this machine cannot keep up. */
+  private fit() {
+    const sharp = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(MOST_PIXELS / (this.width * this.height)));
+    this.renderer.resize(this.width, this.height, sharp * this.pace.scale);
   }
 
   /** The car is on the grid again. */
@@ -158,6 +167,7 @@ export class GraphicsV3 {
   }
 
   render(frame: V3Frame) {
+    if (this.pace.frame(frame.time)) this.fit();
     const { car } = frame;
     const target = frame.night ? 1 : 0;
     this.night = this.night === null ? target : this.night + Math.sign(target - this.night) * Math.min(Math.abs(target - this.night), frame.frameMs / 2200);
@@ -260,5 +270,5 @@ function carLights(pose: CarPose, night: number, into: Light[], own: boolean) {
 /** Builds V3 on a canvas. Rejects when the browser cannot run it. */
 export async function createGraphicsV3(canvas: HTMLCanvasElement, level: V3Level) {
   await loadApice();
-  return new GraphicsV3(canvas, level);
+  return new GraphicsV3(await V3Renderer.open(canvas, level), level);
 }
