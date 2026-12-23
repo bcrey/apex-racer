@@ -1,20 +1,26 @@
-// V3 graphics: the way in. The game tells this what happened on every physics
-// step and asks for a frame when V3 is on screen. Steps are followed in every
-// mode, so switching to V3 in the middle of a lap finds the car already
-// leaning, the tyre marks where they were laid, and nothing starting afresh.
+// V3: the way in. The game tells this what happened on every physics step and
+// asks for a frame when V3 is on screen. Steps are followed in every mode, so
+// switching to V3 in the middle of a lap finds the car already leaning, the
+// tyre marks where they were laid, and nothing starting afresh.
+import { V2_TOP_SPEED } from '../graphicsV2';
 import type { CarState, DriveInput, StepInfo } from '../physics';
+import { RaceSoundV3 } from './audio/raceSound';
 import type { CarPose } from './car';
 import { Director, lapPosition } from './director';
-import { CarEffects, type Surface } from './effects';
-import { kerbHeight } from './kerbs';
+import { DriftJudge } from './drift';
+import { createDrivetrain, stepDrivetrain } from './drivetrain';
+import { CarEffects } from './effects';
 import type { Light } from './lights';
+import { drawPaper, drawTag, type PaperBit } from './overlay';
 import { CarRig, type Motion } from './rig';
-import { V3Renderer } from './renderer';
+import { V3Renderer, type V3Level } from './renderer';
+import { loadApice } from './type/apice';
 
-export type V3Level = 'circuit' | 'stunt';
+export type { V3Level } from './renderer';
 
 export type V3Pose = { x: number; y: number; angle: number; z?: number };
 
+/** Another driver, as drawn this frame. */
 export type V3Remote = V3Pose & { id: string; initials: string; color: string; lights: number };
 
 export type V3Step = {
@@ -24,8 +30,10 @@ export type V3Step = {
   info: StepInfo;
   /** What the driver is doing. Before GO the car is held on the brakes. */
   input: DriveInput;
-  /** False until GO. */
+  /** False until GO, and after a crash. */
   racing: boolean;
+  /** The other cars after the same step. */
+  remotes: Iterable<{ id: string; x: number; y: number; angle: number; vx: number; vy: number; z: number }>;
 };
 
 export type V3Frame = {
@@ -43,23 +51,44 @@ export type V3Frame = {
 };
 
 const SMALLEST_SCALE = 0.55;
+/** Steps the crowd stays on its feet. */
+const CHEER_STEPS = 170;
+
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
 export class GraphicsV3 {
+  /** V3's own sound. Silent until it is enabled. */
+  readonly sound = new RaceSoundV3();
   private readonly renderer: V3Renderer;
   private readonly director = new Director();
   private readonly rig = new CarRig();
   private readonly effects: CarEffects;
+  private readonly drift = new DriftJudge();
   private readonly remotes = new Map<string, { rig: CarRig; effects: CarEffects }>();
-  private level: V3Level = 'circuit';
+  private drivetrain = createDrivetrain();
+  private level: V3Level;
   private night: number | null = null;
   private ghostAt: (V3Pose & { steer: number; spin: number; roll: number }) | null = null;
+  /** The last step, for whatever only runs once a frame. */
+  private last: { input: DriveInput; slide: number; pace: number; surface: 'road' | 'grass' | 'sand' | 'water'; airborne: boolean } = {
+    input: { gas: false, brake: false, steer: 0 }, slide: 0, pace: 0, surface: 'road', airborne: false,
+  };
+  private cheering = 0;
   private width = 1;
   private height = 1;
 
-  constructor(canvas: HTMLCanvasElement) {
-    this.renderer = new V3Renderer(canvas);
+  /** Expects the typeface to be loaded. */
+  constructor(canvas: HTMLCanvasElement, level: V3Level) {
+    this.level = level;
+    this.renderer = new V3Renderer(canvas, level);
     this.effects = new CarEffects('me', this.renderer);
   }
+
+  /** What the rev counter shows. */
+  get engine() { return this.drivetrain; }
+
+  /** 0 to 1: how well the current drift is going. */
+  get driftQuality() { return this.drift.quality; }
 
   resize(width: number, height: number) {
     this.width = width;
@@ -70,32 +99,63 @@ export class GraphicsV3 {
   /** The car is on the grid again. */
   start(level: V3Level) {
     this.level = level;
+    this.renderer.enter(level);
     this.rig.reset();
+    this.drift.reset();
+    this.drivetrain = createDrivetrain();
     this.remotes.clear();
     this.renderer.rubber.clear();
     this.renderer.smoke.clear();
     this.renderer.chips.clear();
+    this.cheering = 0;
     this.director.cut();
   }
 
-  private readonly groundHeight = (x: number, y: number) => (this.level === 'circuit' ? kerbHeight(x, y, lapPosition(x, y).off) : 0);
-
-  private surfaceAt(x: number, y: number, onRoad: boolean): Surface {
-    return onRoad ? 'road' : 'grass';
-  }
-
   /** Follows one physics step. */
-  step({ car, z, info, input }: V3Step) {
-    const motion: Motion = { x: car.x, y: car.y, angle: car.angle, vx: car.vx, vy: car.vy, z, input, onRoad: info.isOnTrack, ground: this.groundHeight };
-    const { landed, fall } = this.rig.step(motion);
-    this.effects.step(motion, this.surfaceAt(car.x, car.y, info.isOnTrack), fall);
-    if (landed) this.director.thump(Math.min(1, fall / 12));
-    this.renderer.smoke.step();
-    this.renderer.chips.step();
+  step({ car, z, info, input, racing, remotes }: V3Step) {
+    const { world, smoke, chips } = this.renderer;
+    const ground = (x: number, y: number) => world.height(x, y);
+    const surface = world.surfaceAt(car.x, car.y, info.isOnTrack);
+    const pace = Math.hypot(car.vx, car.vy);
+    const motion: Motion = { x: car.x, y: car.y, angle: car.angle, vx: car.vx, vy: car.vy, z, input, onRoad: surface === 'road', ground };
+    const { landed, fall, airborne } = this.rig.step(motion);
+    this.effects.step(motion, surface, fall);
+    if (landed) this.director.thump(clamp01(fall / 12));
+
+    const slide = surface === 'road' && !airborne ? clamp01(Math.abs(info.lateralSpeed) / 8) : 0;
+    stepDrivetrain(this.drivetrain, { speedRatio: pace / V2_TOP_SPEED, throttle: input.gas, brake: racing && input.brake, held: !racing, airborne, slide });
+    if (this.drivetrain.overrunPop) {
+      this.rig.pop(0.4 + this.drivetrain.popStrength * 0.6);
+      this.effects.flame(motion, this.drivetrain.popStrength);
+    }
+    if (this.drift.step(info, this.rig.slip, airborne)) this.cheer();
+    this.cheering = Math.max(0, this.cheering - 1);
+    this.last = { input, slide, pace, surface, airborne };
+
+    const present = new Set<string>();
+    for (const other of remotes) {
+      present.add(other.id);
+      let follower = this.remotes.get(other.id);
+      if (!follower) this.remotes.set(other.id, follower = { rig: new CarRig(), effects: new CarEffects(other.id, this.renderer) });
+      const onRoad = this.level === 'stunt' || lapPosition(other.x, other.y).off <= 200;
+      const theirs = world.surfaceAt(other.x, other.y, onRoad);
+      const move: Motion = { x: other.x, y: other.y, angle: other.angle, vx: other.vx, vy: other.vy, z: other.z, onRoad: theirs === 'road', ground };
+      follower.effects.step(move, theirs, follower.rig.step(move).fall);
+    }
+    for (const id of this.remotes.keys()) if (!present.has(id)) this.remotes.delete(id);
+    smoke.step();
+    chips.step();
   }
 
-  /** A jump ended. `impact` is the falling speed. */
-  land(_impact: number) {}
+  /** Gets the crowd on its feet. */
+  cheer() {
+    this.cheering = CHEER_STEPS;
+  }
+
+  /** The car goes up in smoke. */
+  crash(x: number, y: number) {
+    this.effects.explode(x, y);
+  }
 
   render(frame: V3Frame) {
     const { car } = frame;
@@ -104,7 +164,7 @@ export class GraphicsV3 {
     const viewportScale = Math.min(1, Math.max(SMALLEST_SCALE, Math.min(this.width, this.height) / 820));
     const view = this.director.update({ ...car, z: car.z ?? 0 }, {
       ms: frame.frameMs, time: frame.time / 1000, width: this.width, height: this.height, viewportScale,
-      intro: frame.intro, kerb: this.rig.shake, slip: this.rig.slip, circuit: this.level === 'circuit',
+      intro: frame.intro, kerb: this.rig.shake, slip: this.rig.slip, drift: this.drift.quality, bravo: this.drift.bravo, circuit: this.level === 'circuit',
     });
 
     const cars: CarPose[] = [];
@@ -112,21 +172,45 @@ export class GraphicsV3 {
     if (!car.destroyed) {
       const pose: CarPose = { x: car.x, y: car.y, angle: car.angle, color: car.color, initials: car.initials, lamps: car.lights, ...this.rig.pose(frame.alpha) };
       cars.push(pose);
-      carLights(pose, this.night, lights);
+      carLights(pose, this.night, lights, true);
+    }
+    for (const other of frame.remotes) {
+      const rig = this.remotes.get(other.id)?.rig;
+      const pose: CarPose = { ...(rig?.pose(frame.alpha) ?? restingPose), x: other.x, y: other.y, angle: other.angle, color: other.color, initials: other.initials, lamps: other.lights };
+      cars.push(pose);
+      carLights(pose, this.night, lights, false);
     }
     if (frame.ghost) {
       const g = frame.ghost;
       const d = Math.hypot(g.x - car.x, g.y - car.y);
-      // Fades out when it is right on top of the real car
+      // Fades when it is right on top of the real car
       const ghost = 0.62 * Math.min(1, Math.max(0.25, (d - 20) / 70));
       cars.push({ ...restingPose, x: g.x, y: g.y, angle: g.angle, color: GHOST_COLOR, lamps: 0, ghost, ...this.followGhost(g) });
     } else {
       this.ghostAt = null;
     }
     this.renderer.render({
-      time: frame.time / 1000, camera: view, cars, night: this.night, cheer: 0,
+      time: frame.time / 1000, camera: view, cars, night: this.night, cheer: clamp01(this.cheering / 60),
       focus: car.destroyed ? undefined : { x: car.x, y: car.y }, lights, alpha: frame.alpha,
     });
+
+    const { world } = this.renderer;
+    const { input, slide, pace, surface, airborne } = this.last;
+    this.sound.update({
+      drivetrain: this.drivetrain, speedRatio: pace / V2_TOP_SPEED, throttle: input.gas, brake: input.brake,
+      slide, drift: this.drift.quality, kerb: this.rig.kerb, airborne, night: this.night, running: !car.destroyed,
+      grass: airborne || surface === 'road' || surface === 'water' ? 0 : clamp01(pace / 3), water: surface === 'water' && !airborne ? clamp01(pace / 3) : 0,
+      crowd: world.crowd(car.x, car.y), cheer: this.cheering > 0, sea: world.sea(car.x, car.y),
+    });
+  }
+
+  /** What V3 still draws flat, over the scene: names and paper. Expects CSS pixel coordinates. */
+  drawOverlay(ctx: CanvasRenderingContext2D, remotes: readonly V3Remote[], paper: readonly PaperBit[]) {
+    for (const other of remotes) {
+      const p = this.renderer.camera.project(other.x, other.y, (other.z ?? 0) + 26);
+      if (p.x > -60 && p.x < this.width + 60 && p.y > -20 && p.y < this.height + 60) drawTag(ctx, p.x, p.y, other.initials, other.color);
+    }
+    if (paper.length > 0) drawPaper(ctx, paper);
   }
 
   /** Wheels and lean for the ghost, worked out from how it moved since the last frame. */
@@ -143,6 +227,7 @@ export class GraphicsV3 {
   }
 
   dispose() {
+    this.sound.setEnabled(false);
     this.remotes.clear();
   }
 }
@@ -154,23 +239,26 @@ const restingPose = {
 };
 
 /** The lamps a car carries with it. */
-function carLights(pose: CarPose, night: number, into: Light[]) {
+function carLights(pose: CarPose, night: number, into: Light[], own: boolean) {
   const cos = Math.cos(pose.angle), sin = Math.sin(pose.angle);
   const at = (x: number, y: number) => ({ x: pose.x + x * cos - y * sin, y: pose.y + x * sin + y * cos });
+  // Off the ground, the beams reach further and thinner
+  const up = 1 / (1 + pose.z / 60);
   if (pose.lamps > 0.01) {
-    const k = pose.lamps * (0.34 + 0.96 * night);
+    const k = pose.lamps * (0.34 + 0.96 * night) * up;
     for (const side of [-1, 1]) {
       into.push({ ...at(20, side * 8), reach: 640, height: 7, color: [1.0 * k, 0.86 * k, 0.55 * k], angle: pose.angle + side * 0.035, spread: 0.46, blocked: true });
     }
     into.push({ ...at(-27, 0), reach: 70, height: 6, color: [0.30 * k, 0.03 * k, 0.03 * k] });
   }
-  // Enough light from the stands to see your own car by
-  if (night > 0.02) into.push({ ...at(0, 0), reach: 210, height: 78, color: [0.27 * night, 0.31 * night, 0.42 * night] });
-  if (pose.brake > 0.5) into.push({ ...at(-29, 0), reach: 120, height: 9, color: [0.55 * (0.25 + night), 0.06, 0.04] });
+  // Enough light to see your own car by
+  if (own && night > 0.02) into.push({ ...at(0, 0), reach: 210, height: 78, color: [0.27 * night, 0.31 * night, 0.42 * night] });
+  if (pose.brake > 0.5) into.push({ ...at(-29, 0), reach: 120, height: 9, color: [0.55 * (0.25 + night) * up, 0.06 * up, 0.04 * up] });
   if (pose.flame > 0.05) into.push({ ...at(-32, 0), reach: 130, height: 10, color: [pose.flame * (0.3 + night), pose.flame * 0.5 * (0.3 + night), 0.1 * pose.flame] });
 }
 
 /** Builds V3 on a canvas. Rejects when the browser cannot run it. */
-export async function createGraphicsV3(canvas: HTMLCanvasElement) {
-  return new GraphicsV3(canvas);
+export async function createGraphicsV3(canvas: HTMLCanvasElement, level: V3Level) {
+  await loadApice();
+  return new GraphicsV3(canvas, level);
 }

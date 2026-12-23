@@ -632,6 +632,12 @@ export default function App() {
   const [isV3Ready, setIsV3Ready] = useState(false);
   const isNightRef = useRef(isNight);
   const [sound] = useState(() => new RaceSound());
+  // V3 brings its own sound. Every cue goes to both; whichever look is on
+  // screen decides which of them can be heard
+  const playSound = useCallback((play: (target: RaceSound | GraphicsV3['sound']) => void) => {
+    play(sound);
+    if (v3Ref.current) play(v3Ref.current.sound);
+  }, [sound]);
   const [muted, setMuted] = useState(sound.muted);
   const [level, setLevel] = useState<LevelId>(loadLevel);
   const [stuntStats, setStuntStats] = useState<StuntStats>(EMPTY_STUNT_STATS);
@@ -729,8 +735,9 @@ export default function App() {
     if (!canvas) return;
     let cancelled = false;
     void import('./v3')
-      .then(({ createGraphicsV3 }) => createGraphicsV3(canvas))
+      .then(({ createGraphicsV3 }) => (cancelled ? null : createGraphicsV3(canvas, loadLevel())))
       .then((graphics) => {
+        if (!graphics) return;
         if (cancelled) {
           graphics.dispose();
           return;
@@ -757,7 +764,6 @@ export default function App() {
 
   useEffect(() => {
     graphicsModeRef.current = graphicsMode;
-    sound.setEnabled(graphicsMode === 'v2');
     resizeCanvasRef.current?.();
     try {
       window.localStorage.setItem(GRAPHICS_MODE_STORAGE_KEY, graphicsMode);
@@ -770,6 +776,12 @@ export default function App() {
       return () => window.clearTimeout(timeoutId);
     }
   }, [graphicsMode]);
+
+  // V1 is silent, and V2 stands in for V3 until V3 is ready
+  useEffect(() => {
+    sound.setEnabled(graphicsMode === 'v2' || (graphicsMode === 'v3' && !isV3Ready));
+    v3Ref.current?.sound.setEnabled(graphicsMode === 'v3');
+  }, [graphicsMode, isV3Ready, sound]);
 
   // Runs a leaderboard request and shows its result (or the error state)
   const updateLeaderboard = useCallback(async (request: () => Promise<LeaderboardData>) => {
@@ -811,9 +823,9 @@ export default function App() {
 
   const toggleMute = useCallback(() => {
     const next = !sound.muted;
-    sound.setMuted(next);
+    playSound((target) => target.setMuted(next));
     setMuted(next);
-  }, [sound]);
+  }, [sound, playSound]);
 
   useEffect(() => {
     if (!playerInitials) {
@@ -1162,7 +1174,7 @@ export default function App() {
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (isTypingTarget(e.target)) return;
-      sound.unlock();
+      playSound((target) => target.unlock());
       if (!e.repeat) {
         const key = e.key.toLowerCase();
         if (key === 'l') setHeadlightsOn((on) => !on);
@@ -1185,7 +1197,7 @@ export default function App() {
     // so forget everything held when focus or visibility is lost
     const handleVisibilityChange = () => {
       if (document.hidden) clearHeldKeys();
-      sound.setPageVisible(!document.hidden);
+      playSound((target) => target.setPageVisible(!document.hidden));
     };
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
@@ -1252,7 +1264,7 @@ export default function App() {
       if (value !== shownCountdown) {
         shownCountdown = value;
         setCountdown(value);
-        if (value) sound.countdownBeep(value === 'GO!');
+        if (value) playSound((target) => target.countdownBeep(value === 'GO!'));
       }
     };
     updateCountdown();
@@ -1286,7 +1298,8 @@ export default function App() {
         lapState = createLapState();
         recording = null;
         lapToken = null;
-        sound.crash();
+        playSound((target) => target.crash());
+        v3Ref.current?.crash(c.x, c.y);
         setLapCelebrationMessage(null);
         setSpeedMph(0);
         setLapTime(lapMs);
@@ -1299,7 +1312,7 @@ export default function App() {
 
       if (event.interrupted) {
         flash('Lap not counted', 'warn');
-        sound.invalidLap();
+        playSound((target) => target.invalidLap());
         setLapCelebrationMessage(null);
         return;
       }
@@ -1320,7 +1333,8 @@ export default function App() {
         setBestLap(lapMs);
       }
       setLastLap(lapMs);
-      sound.lapChime(isPersonalBest);
+      playSound((target) => target.lapChime(isPersonalBest));
+      if (isPersonalBest) v3Ref.current?.cheer();
       void saveLapTime(Math.round(lapMs), finishedToken);
 
       const placement = getBestLeaderboardPlacement(lapMs, leaderboardRef.current);
@@ -1338,11 +1352,11 @@ export default function App() {
 
     const handleStuntEvent = (event: StuntEvent) => {
       if (event.type === 'launch') {
-        sound.jump();
+        playSound((target) => target.jump());
         return;
       }
 
-      sound.land(event.impact / 12);
+      playSound((target) => target.land(event.impact / 12));
       // A puff of dust where the tyres hit
       for (let i = 0; i < 6; i++) {
         spawnSmoke(smokeParticles.current, c.x, c.y, c.vx * 0.3, c.vy * 0.3);
@@ -1415,7 +1429,6 @@ export default function App() {
         const result = stepStuntCar(c, air, input);
         step = result.step;
         if (result.event) handleStuntEvent(result.event);
-        if (result.event?.type === 'land') v3?.land(result.event.impact);
       } else {
         step = stepCar(c, input);
       }
@@ -1423,8 +1436,6 @@ export default function App() {
       lastStep = step;
       lastInput = input;
       updateCountdown();
-      v3?.step({ car: c, z: air.z, info: step, input: racing ? input : { ...liveInput, brake: true }, racing });
-
       // Tyre effects are always simulated; each renderer picks what to draw
       const groundSpeed = Math.hypot(c.vx, c.vy);
       isSkidding = Math.abs(step.lateralSpeed) > (step.isDrifting ? 1.5 : 3) && step.isOnTrack && !isAirborne(air);
@@ -1471,6 +1482,9 @@ export default function App() {
       updateExplosion();
       updateConfetti();
       remotePlayers.current.forEach(stepRemoteCar);
+      v3?.step({
+        car: c, z: air.z, info: step, input: racing ? input : { ...liveInput, brake: true }, racing, remotes: remotePlayers.current.values(),
+      });
 
       const event = isStunt ? null : updateLap(lapState, prevCar, c, tick);
       if (event) {
@@ -1553,20 +1567,24 @@ export default function App() {
       const v3 = graphicsModeRef.current === 'v3' ? v3Ref.current : null;
       if (v3) {
         zoom = 1;
+        const remotes = Array.from(remotePlayers.current.values(), (player: RemoteCar) => ({
+          ...remoteDrawState(player, alpha), id: player.id, initials: player.initials, color: player.color, lights: remoteLightStrength(player),
+        }));
         v3.render({
           time,
           frameMs,
           alpha,
           car: { ...pose, vx: c.vx, vy: c.vy, color: myColorRef.current, initials: playerInitials, lights: headlightsOnRef.current ? 1 : 0, destroyed: isDestroyed },
           ghost: ghostPose,
-          remotes: Array.from(remotePlayers.current.values(), (player: RemoteCar) => ({
-            ...remoteDrawState(player, alpha), id: player.id, initials: player.initials, color: player.color, lights: remoteLightStrength(player),
-          })),
+          remotes,
           night: isNightRef.current,
           intro: isStunt ? 0 : Math.max(0, 1 - (tick + alpha) / countdownSteps),
         });
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+        ctx.clearRect(0, 0, viewWidth, viewHeight);
+        v3.drawOverlay(ctx, remotes, confettiParticles.current);
+        const minimap = minimapRef.current;
+        if (minimap && !isStunt) drawMinimap(minimap, { ...pose, color: myColorRef.current }, remotes, ghostPose);
       } else if (graphicsModeRef.current !== 'classic') {
         const speedRatio = Math.min(1, groundSpeed / V2_TOP_SPEED);
         // Pull back a little while airborne so the landing stays in view
@@ -1918,7 +1936,7 @@ export default function App() {
     }
 
     // Submitting the form is a user gesture, which browsers require before audio can play
-    sound.unlock();
+    playSound((target) => target.unlock());
     setPlayerInitials(nextInitials);
   };
 
@@ -2093,7 +2111,11 @@ export default function App() {
               graphicsMode === id ? 'text-white' : 'text-white/50 hover:text-white/80'
             }`}
             key={id}
-            onClick={() => setGraphicsMode(id)}
+            onClick={() => {
+              // A tap may be the first gesture since this look's sound was loaded
+              playSound((target) => target.unlock());
+              setGraphicsMode(id);
+            }}
             role="radio"
             type="button"
           >
@@ -2202,7 +2224,7 @@ export default function App() {
           muted ? 'border-white/10 bg-white/5 text-white/50 hover:text-white/80' : 'border-orange-300/30 bg-orange-400/15 text-orange-100'
         }`}
         onClick={() => {
-          sound.unlock();
+          playSound((target) => target.unlock());
           toggleMute();
         }}
         title="Sound (M)"

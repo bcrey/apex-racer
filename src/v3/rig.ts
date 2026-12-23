@@ -71,6 +71,8 @@ export class CarRig {
   slip = 0;
   /** How rough the ride is right now, 0 to 1. */
   shake = 0;
+  /** 1 with wheels on a kerb, easing off after. */
+  kerb = 0;
 
   /** Forget everything: the car was picked up and put somewhere else. */
   reset() {
@@ -78,7 +80,7 @@ export class CarRig {
     this.last = null;
     this.now = still();
     this.before = still();
-    this.z = this.climb = this.shake = this.slip = 0;
+    this.z = this.climb = this.shake = this.slip = this.kerb = 0;
   }
 
   /** A flame out of the exhaust, 0 to 1. */
@@ -138,6 +140,7 @@ export class CarRig {
       this.heave.pull(1.5, 0.16, 0.7, 2.6);
       this.droop.pull(2.0, 0.3, 0.9);
       this.shake = 0;
+      this.kerb = 0;
     } else {
       this.nose.value = layPitch;
       this.nose.speed = 0;
@@ -149,6 +152,7 @@ export class CarRig {
       // The surface comes up through the springs
       this.phase += pace * (m.onRoad ? 0.9 : 1.7);
       const onKerb = m.onRoad && Math.max(...under) - Math.min(...under) > 0.3;
+      this.kerb += ((onKerb ? 1 : 0) - this.kerb) * 0.4;
       const rough = m.onRoad ? (onKerb ? 0.4 : 0.05) : 0.55;
       const bump = Math.sin(this.phase * 1.7) * 0.6 + Math.sin(this.phase * 3.1 + 1) * 0.4;
       this.heave.pull(bump * rough * pace - Math.abs(this.roll.value) * 1.5, 0.42, 0.32, 2.2);

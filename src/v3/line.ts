@@ -3,7 +3,7 @@
 // Wide in, clip the apex, wide out. Used to wear rubber into the road.
 import { HALF_TRACK_WIDTH, trackPoints } from '../track';
 
-export type LinePoint = {
+export type RacingPoint = {
   x: number;
   y: number;
   /** 0 on a straight to 1 where the tyres work hardest. */
@@ -14,7 +14,7 @@ const STEP = 24;
 /** How close to the edge the line may run. */
 const MARGIN = 40;
 
-export function racingLine(): LinePoint[] {
+export function racingLine(): RacingPoint[] {
   const centre: { x: number; y: number }[] = [];
   for (let i = 0; i + 1 < trackPoints.length; i++) {
     const a = trackPoints[i], b = trackPoints[i + 1];

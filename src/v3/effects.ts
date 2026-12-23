@@ -133,6 +133,23 @@ export class CarEffects {
     }
   }
 
+  /** The end of the car: a bang, a column of smoke and a rain of parts. */
+  explode(x: number, y: number) {
+    const { smoke, chips } = this.stage;
+    for (let i = 0; i < 70; i++) {
+      const a = Math.random() * Math.PI * 2, out = Math.random() ** 0.6;
+      smoke.puff({ x: x + Math.cos(a) * 18 * out, y: y + Math.sin(a) * 18 * out, z: 4 + Math.random() * 14, vx: Math.cos(a) * out * 6, vy: Math.sin(a) * out * 6, size: 0.9 + Math.random() * 0.8, dense: 0.55, dust: Math.random() < 0.3 ? 0.8 : 0, life: 1.2 + Math.random() * 1.2, rise: 0.5 });
+    }
+    for (let i = 0; i < 90; i++) {
+      const a = Math.random() * Math.PI * 2, v = 1.5 + Math.random() * 7;
+      chips.add({ x, y, z: 8, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 2 + Math.random() * 6, size: 1.2 + Math.random() * 2.6, stretch: 1 + Math.random(), ink: chipInk.paper(), life: 90 + Math.random() * 90 });
+    }
+    for (let i = 0; i < 60; i++) {
+      const a = Math.random() * Math.PI * 2, v = 3 + Math.random() * 8;
+      chips.add({ x, y, z: 7, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 1 + Math.random() * 4, size: 0.8 + Math.random() * 1.6, stretch: 3.4, ink: chipInk.spark(), glow: 1, life: 14 + Math.random() * 22, heavy: 0.12, bounce: 0.5 });
+    }
+  }
+
   /** Unburnt fuel going off in the pipes. */
   flame(m: Motion, strength: number) {
     const cos = Math.cos(m.angle), sin = Math.sin(m.angle);

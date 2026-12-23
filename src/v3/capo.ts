@@ -8,6 +8,7 @@ import { INK } from './look';
 import { KERBS } from './kerbs';
 import type { Scenery } from './mesh';
 import { armco, board, bush, cypress, flag, grandstand, kerb, lampPost, olive, parasol, pine, rock, tyreWall } from './props';
+import { SPONSORS, type SignSheet } from './signs';
 import { createRandom } from './textures';
 
 export const CAPO_MAP = { left: -2200, top: -1300, right: 3200, bottom: 5000 };
@@ -100,26 +101,28 @@ export function capoGround(): GroundShape[] {
 /** A lamp standing somewhere, for the night's light map. */
 export type Lamp = Point & { height: number; reach: number; warm: number };
 
-export function buildCapo(land: Scenery): Lamp[] {
+/** Where people watch from, and how many: 1 is the main stand. */
+export const CROWDS = [{ x: 800, y: -330, size: 1 }, { x: 1840, y: -190, size: 0.7 }];
+
+export function buildCapo(land: Scenery, signs: SignSheet['signs']): Lamp[] {
   const random = createRandom(56);
   const lamps: Lamp[] = [];
   for (const run of KERBS) kerb(land, run);
-  firstCorner(land, random, lamps);
+  firstCorner(land, random, lamps, signs);
   return lamps;
 }
 
-function firstCorner(land: Scenery, random: () => number, lamps: Lamp[]) {
+function firstCorner(land: Scenery, random: () => number, lamps: Lamp[], signs: SignSheet['signs']) {
   const t1 = corner(1), t2 = corner(2);
   const wall = (d: number, c = t1, before = 170, after = 340) => alongCorner(c, 'outside', d, before, after);
   tyreWall(land, wall(406), random);
   tyreWall(land, wall(406, t2, 352, 190), random);
 
   // Boards along the tyre wall, all the way round
-  const inks = [INK.teal, INK.mustard, INK.vermilion, INK.cream, INK.navy, INK.coral, INK.turquoise];
   let k = 0;
   const line: EdgePoint[] = [...wall(440), ...wall(440, t2, 345, 190)];
   for (const part of [line.slice(0, wall(440).length), line.slice(wall(440).length)]) {
-    for (const p of spaced(part, 129, 64)) board(land, p.x, p.y, Math.atan2(-p.ny, -p.nx), null, inks[k++ % inks.length]);
+    for (const p of spaced(part, 129, 64)) board(land, p.x, p.y, Math.atan2(-p.ny, -p.nx), signs[SPONSORS[k++ % SPONSORS.length]], INK.cream);
   }
 
   // The stand on the outside, with the sea behind it

@@ -1,0 +1,30 @@
+// What the renderer needs from a level: something to stand on, things standing
+// on it, and what it is like to be at any given spot.
+import type { Rect } from './camera';
+import type { Surface } from './effects';
+import type { Program } from './gl';
+import type { Light } from './lights';
+import type { StaticMesh } from './mesh';
+import type { RacingPoint } from './line';
+
+export interface World {
+  /** Everything built so far. The renderer only draws the patches in view. */
+  readonly patches: StaticMesh[];
+  /** Fixed lamps, only lit at night. */
+  readonly lamps: Light[];
+  /** Rubber already worn into the road, if there is a line to follow. */
+  readonly line?: RacingPoint[];
+  /**
+   * Called before every frame with the ground in view. Returns a rectangle when
+   * the plan of solid things, which headlights stop at, has to be drawn again.
+   */
+  prepare(seen: Rect): Rect | null;
+  /** Draws the ground plane, with an empty vertex array bound. */
+  drawGround(seen: Rect, grainScale: number, smoke: WebGLTexture | null, setUniforms: (program: Program) => void): void;
+  /** Height of whatever the wheels stand on. */
+  height(x: number, y: number): number;
+  surfaceAt(x: number, y: number, onRoad: boolean): Surface;
+  /** 0 to 1: how loud the crowd, and the sea, are from here. */
+  crowd(x: number, y: number): number;
+  sea(x: number, y: number): number;
+}

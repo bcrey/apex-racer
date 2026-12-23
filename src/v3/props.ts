@@ -216,10 +216,9 @@ export function board(land: Scenery, x: number, y: number, angle: number, sign: 
   const b = land.at(x, y, 0, angle - Math.PI / 2);
   const lean = height * 0.24;
   const [w, z0, z1] = [length / 2, raised, raised + height];
-  // The face looks along +y here
-  // Seen from the front, +x is on the left
+  // The face looks along +y here, which puts +x on the right for whoever reads it
   const face = [[w, 0, z0], [-w, 0, z0], [-w, -lean, z1], [w, -lean, z1]];
-  if (sign) b.ink('#ffffff', SURFACE.sign).face(face, 1, [[sign.u0, sign.v1], [sign.u1, sign.v1], [sign.u1, sign.v0], [sign.u0, sign.v0]]);
+  if (sign) b.ink('#ffffff', SURFACE.sign).face(face, 1, [[sign.u1, sign.v1], [sign.u0, sign.v1], [sign.u0, sign.v0], [sign.u1, sign.v0]]);
   else b.ink(plain).face(face);
   b.ink(INK.cream).face([[-w, -lean - 2, z1], [w, -lean - 2, z1], [w, -lean, z1], [-w, -lean, z1]]);
   b.ink(INK.navy).face([[-w, -2, z0], [w, -2, z0], [w, -lean - 2, z1], [-w, -lean - 2, z1]], 0.8);

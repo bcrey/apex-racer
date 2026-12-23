@@ -69,16 +69,19 @@ export class Director {
 
   /**
    * `intro` runs from 1 at the start of the countdown to 0 at GO. `kerb` is
-   * 0 to 1, `slip` is how sideways the car is, in radians.
+   * 0 to 1, `slip` is how sideways the car is, in radians. `drift` is how well
+   * a slide is going, and `bravo` falls from 1 once a great one is finished.
    */
-  update(car: Subject, frame: { ms: number; time: number; width: number; height: number; viewportScale: number; intro: number; kerb: number; slip: number; circuit: boolean }) {
+  update(car: Subject, frame: { ms: number; time: number; width: number; height: number; viewportScale: number; intro: number; kerb: number; slip: number; drift: number; bravo: number; circuit: boolean }) {
     const { ms, width, height, viewportScale } = frame;
     const speed = Math.hypot(car.vx, car.vy);
     const pace = Math.min(1, speed / TOP_SPEED);
     // Large monitors get a slightly closer look rather than a smaller car
     const big = clamp(Math.min(width / 1500, height / 900), 1, 1.3);
     const pullBack = 1 - Math.min(0.2, car.z / 900);
-    const targetZoom = (ZOOM_AT_REST + (ZOOM_AT_SPEED - ZOOM_AT_REST) * pace) * viewportScale * big * pullBack;
+    // Moves in on a good slide, and lets go when the car drives out of it
+    const closeness = 1 + 0.055 * smooth(clamp(frame.drift, 0, 1)) - 0.05 * frame.bravo;
+    const targetZoom = (ZOOM_AT_REST + (ZOOM_AT_SPEED - ZOOM_AT_REST) * pace) * viewportScale * big * pullBack * closeness;
 
     // Lead the car along its path, but never push it to the edge of a narrow screen
     const leadX = clamp(car.vx * 15, -(width / this.zoom) * 0.35, (width / this.zoom) * 0.35);
@@ -105,7 +108,7 @@ export class Director {
     this.x += (car.x + leadX - this.x) * ease;
     this.y += (car.y + leadY - this.y) * ease;
     this.zoom += (targetZoom - this.zoom) * (this.settled ? easeForFrame(0.05, ms) : 1);
-    this.roll += (clamp(frame.slip * 0.02, -0.011, 0.011) * pace - this.roll) * easeForFrame(0.06, ms);
+    this.roll += (clamp(frame.slip * 0.02, -0.011, 0.011) * pace * (1 + frame.drift * 0.7) - this.roll) * easeForFrame(0.06, ms);
     this.settled = true;
 
     // Shake: a fine buzz over kerbs, one soft bounce on landing

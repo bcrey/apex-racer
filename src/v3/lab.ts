@@ -2,7 +2,9 @@
 // real renderer with hand-set scenes: window.lab.show({...}).
 import type { CarPose } from './car';
 import { V3Renderer, type SceneFrame } from './renderer';
+import { loadApice } from './type/apice';
 
+await loadApice();
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const renderer = new V3Renderer(canvas);
 
