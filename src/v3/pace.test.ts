@@ -34,10 +34,25 @@ describe('pace', () => {
     assert.ok(pace.scale < 1);
   });
 
-  it('never goes below the safest step', () => {
+  it('goes straight to the safest step on a very slow machine, and stays there', () => {
     const pace = new Pace();
-    run(pace, { now: 0 }, 5000, () => 60);
+    const clock = { now: 0 };
+    const chip = () => 20 + 70 * pace.scale ** 2;
+    assert.equal(run(pace, clock, 30, chip), 1);
     assert.equal(pace.scale, SCALES[SCALES.length - 1]);
+    assert.equal(run(pace, clock, 5000, chip), 0);
+  });
+
+  it('stays sharp when the phone is saving battery and shows 30 frames a second whatever is drawn', () => {
+    const pace = new Pace();
+    const clock = { now: 0 };
+    run(pace, clock, 400, () => 33.3);
+    assert.equal(pace.scale, 1);
+    assert.equal(run(pace, clock, 5000, () => 33.3), 0);
+    // Back on the charger, it watches out for late frames again
+    run(pace, clock, 200, () => 16.7);
+    run(pace, clock, 60, () => 33.3);
+    assert.ok(pace.scale < 1);
   });
 
   it('tries a sharper picture later, and gives up on one that was too much', () => {
