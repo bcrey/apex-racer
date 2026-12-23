@@ -211,6 +211,7 @@ export class Rubber {
   /** Wears a line into the road before anyone arrives: `line` is the way round, `load` how hard the tyres work there. */
   wear(line: readonly { x: number; y: number; load: number }[]) {
     this.worn.clear();
+    if (line.length === 0) return;
     const random = createRandom(9);
     const n = line.length;
     const normal = line.map((_, i) => {

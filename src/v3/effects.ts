@@ -11,6 +11,9 @@ export type Surface = 'road' | 'grass' | 'sand' | 'water';
 
 export type Stage = { rubber: Rubber; smoke: Smoke; chips: Chips };
 
+/** Where the rig put the car: off the ground or on it, how hard it came down, how high it is drawn. */
+export type Contact = { airborne: boolean; landed: boolean; fall: number; height: number };
+
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const jitter = (by: number) => (Math.random() - 0.5) * by;
 
@@ -23,6 +26,9 @@ const WHEELS = [
 
 export class CarEffects {
   private wasAirborne = false;
+  /** Steps of scrubbing left while the tyres come up to speed after a landing, and how hard. */
+  private chirp = 0;
+  private bite = 0;
   private owed = 0;
   private heat = 0;
 
@@ -34,20 +40,21 @@ export class CarEffects {
   }
 
   /** After each physics step. `drive` is how sure we are of the pedals: 1 for the local car. */
-  step(m: Motion, surface: Surface, fall: number) {
+  step(m: Motion, surface: Surface, { airborne, landed, fall, height }: Contact) {
     const { rubber, smoke, chips } = this.stage;
     const cos = Math.cos(m.angle), sin = Math.sin(m.angle);
     const speed = m.vx * cos + m.vy * sin;
     const lateral = -m.vx * sin + m.vy * cos;
     const pace = Math.hypot(m.vx, m.vy);
-    const airborne = m.z > 0;
     if (airborne) {
-      if (!this.wasAirborne) this.lift();
+      if (!this.wasAirborne) this.takeOff(m, height);
       this.wasAirborne = true;
       return;
     }
-    if (this.wasAirborne) this.touchDown(m, fall);
+    if (landed) this.touchDown(m, fall, height);
     this.wasAirborne = false;
+    // Marks are left on the ground, not on the timber above it
+    if (height > 3) this.lift();
 
     const steer = m.input?.steer ?? 0;
     const gas = m.input?.gas ?? false;
@@ -58,15 +65,17 @@ export class CarEffects {
     const locked = brake && !handbrake ? clamp01((pace - 5) / 9) : 0;
 
     if (surface === 'road') {
-      const rear = clamp01((slide - (handbrake ? 0.8 : 2.0)) / 5.5) + (handbrake ? 0.30 : 0) + spinning * 0.85 + locked * 0.35;
-      const front = clamp01((slide - 5) / 9) * 0.6 + locked * 0.7;
-      WHEELS.forEach((w, i) => {
+      const chirp = this.chirp > 0 ? this.bite * Math.min(1, this.chirp / 4) : 0;
+      this.chirp--;
+      const rear = clamp01((slide - (handbrake ? 0.8 : 2.0)) / 5.5) + (handbrake ? 0.30 : 0) + spinning * 0.85 + locked * 0.35 + chirp;
+      const front = clamp01((slide - 5) / 9) * 0.6 + locked * 0.7 + chirp;
+      if (height <= 3) WHEELS.forEach((w, i) => {
         rubber.mark(`${this.id}${i}`, m.x + w.x * cos - w.y * sin, m.y + w.x * sin + w.y * cos, clamp01(w.front ? front : rear), w.half, MARK.rubber);
       });
       const burn = clamp01((slide - 3.4) / 6) * (handbrake ? 1.2 : 0.85) + spinning * 0.8 + locked * 0.2;
       // Tyres take a moment to heat up, and a moment to stop smoking
       this.heat += (clamp01(burn) - this.heat) * (burn > this.heat ? 0.16 : 0.10);
-      if (this.heat > 0.10) this.smoke(m, cos, sin, this.heat, pace);
+      if (this.heat > 0.10) this.smoke(m, cos, sin, this.heat, pace, height);
       return;
     }
 
@@ -99,7 +108,7 @@ export class CarEffects {
     }
   }
 
-  private smoke(m: Motion, cos: number, sin: number, burn: number, pace: number) {
+  private smoke(m: Motion, cos: number, sin: number, burn: number, pace: number, z: number) {
     // Thick enough to follow the wheels without gaps at any speed
     this.owed += 0.7 + burn * 1.3 + (pace / 19) * 1.1;
     while (this.owed > 0) {
@@ -110,26 +119,78 @@ export class CarEffects {
       const y = m.y + AXLE_REAR * sin + side * TRACK_REAR * cos - m.vy * (1 - late);
       const carry = 0.13 + Math.random() * 0.13;
       this.stage.smoke.puff({
-        x: x + jitter(3), y: y + jitter(3), vx: m.vx * carry + jitter(0.9), vy: m.vy * carry + jitter(0.9),
+        x: x + jitter(3), y: y + jitter(3), z, vx: m.vx * carry + jitter(0.9), vy: m.vy * carry + jitter(0.9),
         size: 0.75 + burn * 0.42, dense: 0.13 + burn * 0.50, life: 0.55 + burn * 0.9, late,
       });
     }
   }
 
-  private touchDown(m: Motion, fall: number) {
+  /** The wheels let go. Off a ramp they take some of the dust and a few splinters with them. */
+  private takeOff(m: Motion, height: number) {
+    this.lift();
+    this.chirp = 0;
+    const pace = clamp01(Math.hypot(m.vx, m.vy) / 19);
+    if (height < 25 || pace < 0.2) return;
     const { smoke, chips } = this.stage;
-    const hard = clamp01(fall / 12);
-    const count = 14 + Math.round(hard * 18);
-    for (let i = 0; i < count; i++) {
-      const a = (i / count) * Math.PI * 2 + jitter(0.3);
-      const out = 1.6 + hard * 3.4 + Math.random();
-      smoke.puff({ x: m.x + Math.cos(a) * 14, y: m.y + Math.sin(a) * 12, vx: m.vx * 0.35 + Math.cos(a) * out, vy: m.vy * 0.35 + Math.sin(a) * out, size: 0.7 + hard * 0.4, dense: 0.24 + hard * 0.25, dust: 0.45, life: 0.55, rise: 0.08 });
+    for (let i = 0; i < 16; i++) {
+      const back = Math.random();
+      smoke.puff({ x: m.x - m.vx * (0.4 + back * 1.6) + jitter(26), y: m.y - m.vy * (0.4 + back * 1.6) + jitter(26), z: height - 8 * back, vx: m.vx * 0.3 * (1 - back) + jitter(1), vy: m.vy * 0.3 * (1 - back) + jitter(1), size: 0.35 + pace * 0.25, dense: 0.07 + pace * 0.05, dust: 1, life: 0.5, rise: 0.05 });
     }
-    // The floor kisses the tarmac
+    for (let i = 0; i < 4 + pace * 8; i++) {
+      chips.add({ x: m.x - m.vx * 0.8 + jitter(22), y: m.y - m.vy * 0.8 + jitter(22), z: height - 4, vx: m.vx * (0.35 + Math.random() * 0.4) + jitter(2.4), vy: m.vy * (0.35 + Math.random() * 0.4) + jitter(2.4), vz: 1 + Math.random() * 3.4, size: 0.5 + Math.random() * 0.8, stretch: 1.4 + Math.random() * 1.6, ink: chipInk.stone(), life: 34 + Math.random() * 26 });
+    }
+  }
+
+  /** All that weight arriving at once: dust driven out in a ring, four tyres chirping, grit, and sparks if the floor hits. */
+  private touchDown(m: Motion, fall: number, height: number) {
+    const { rubber, smoke, chips } = this.stage;
+    const hard = clamp01(fall / 12);
+    const cos = Math.cos(m.angle), sin = Math.sin(m.angle);
+    this.chirp = 4 + Math.round(hard * 6);
+    this.bite = 0.35 + hard * 0.75;
+    if (hard < 0.12) return;
+
+    // Each tyre is dragged up to speed: a dab of rubber and a puff, even if the car bounces off again at once
+    WHEELS.forEach((w, i) => {
+      const x = m.x + w.x * cos - w.y * sin, y = m.y + w.x * sin + w.y * cos;
+      if (height <= 3) {
+        const drag = 0.9 + hard * 1.3;
+        rubber.mark(`${this.id}${i}`, x - m.vx * drag, y - m.vy * drag, 0.3, w.half, MARK.rubber);
+        rubber.mark(`${this.id}${i}`, x - m.vx * drag * 0.6, y - m.vy * drag * 0.6, this.bite, w.half * 1.15, MARK.rubber);
+        rubber.mark(`${this.id}${i}`, x, y, this.bite * 0.8, w.half, MARK.rubber);
+      }
+      for (let n = 0; n < 1 + hard * 3; n++) {
+        smoke.puff({ x: x + jitter(3), y: y + jitter(3), z: height, vx: m.vx * (0.1 + Math.random() * 0.25) + jitter(1), vy: m.vy * (0.1 + Math.random() * 0.25) + jitter(1), size: 0.6 + hard * 0.3, dense: 0.26 + hard * 0.3, life: 0.5 + hard * 0.4 });
+      }
+    });
+
+    // Dust driven out from under the car, low and fast, with a clean front
+    const count = 16 + Math.round(hard * 52);
+    const [a3, a7] = [Math.random() * 6.28, Math.random() * 6.28];
+    for (let i = 0; i < count; i++) {
+      const a = ((i + Math.random() * 0.9) / count) * Math.PI * 2;
+      const [x, y] = [Math.cos(a) * 25, Math.sin(a) * 15];
+      // Never a perfect circle: it bulges and tears where the ground lets it
+      const tongue = 1 + 0.17 * Math.sin(a * 3 + a3) + 0.11 * Math.sin(a * 7 + a7);
+      const straggler = Math.random() < 0.22 ? 0.35 + Math.random() * 0.4 : 1;
+      const out = (1.6 + hard * 5.2) * tongue * straggler * (0.9 + Math.random() * 0.16);
+      const [dx, dy] = [Math.cos(a) * 0.86, Math.sin(a)];
+      smoke.puff({
+        x: m.x + x * cos - y * sin, y: m.y + x * sin + y * cos, z: height + 1,
+        vx: m.vx * 0.34 + (dx * cos - dy * sin) * out, vy: m.vy * 0.34 + (dx * sin + dy * cos) * out,
+        size: (0.40 + hard * 0.26) * (0.8 + tongue * 0.25), dense: (0.26 + hard * 0.32) * (1.3 - tongue * 0.35), dust: 0.85, life: 0.26 + hard * 0.2 + Math.random() * 0.1, rise: 0.04,
+      });
+    }
     for (let i = 0; i < hard * 26; i++) {
-      const a = Math.atan2(m.vy, m.vx) + Math.PI + jitter(1.3);
-      const v = 2 + Math.random() * 5;
-      chips.add({ x: m.x + jitter(22), y: m.y + jitter(16), z: 1.5, vx: m.vx * 0.7 + Math.cos(a) * v, vy: m.vy * 0.7 + Math.sin(a) * v, vz: 1 + Math.random() * 2.2, size: 0.55, stretch: 5, ink: chipInk.spark(), glow: 1, life: 12 + Math.random() * 16, heavy: 0.14, bounce: 0.5 });
+      const a = Math.random() * Math.PI * 2, v = 1.5 + Math.random() * 5 * hard;
+      chips.add({ x: m.x + Math.cos(a) * 20, y: m.y + Math.sin(a) * 15, z: height + 1, vx: m.vx * 0.5 + Math.cos(a) * v, vy: m.vy * 0.5 + Math.sin(a) * v, vz: 1.4 + Math.random() * 3.6 * hard, size: 0.6 + Math.random() * 1.1, stretch: 1 + Math.random() * 0.6, ink: chipInk.stone(), life: 40 + Math.random() * 40 });
+    }
+    // The floor kisses the ground
+    const scrape = clamp01((hard - 0.42) / 0.4);
+    for (let i = 0; i < scrape * 46; i++) {
+      const a = Math.atan2(m.vy, m.vx) + Math.PI + jitter(1.5);
+      const v = 2 + Math.random() * 7;
+      chips.add({ x: m.x + jitter(26), y: m.y + jitter(18), z: height + 1.5, vx: m.vx * 0.72 + Math.cos(a) * v, vy: m.vy * 0.72 + Math.sin(a) * v, vz: 0.8 + Math.random() * 3, size: 0.6 + Math.random() * 0.4, stretch: 5, ink: chipInk.spark(), glow: 1, life: 14 + Math.random() * 20, heavy: 0.14, bounce: 0.5 });
     }
   }
 
