@@ -187,8 +187,9 @@ function Figure({ label, value, className = '' }: { label: string; value: string
 /** The lap time, large, with the hundredths a size smaller. Or a count, with its unit. */
 function Clock({ label, text, unit }: { label: string; text: string; unit?: string }) {
   const [whole, part] = text.split('.');
+  const length = whole.length + (unit ? 1 : 0);
   return (
-    <div className="v3-figure v3-clock" data-long={whole.length > 5 ? 2 : whole.length > 4 ? 1 : undefined}>
+    <div className="v3-figure v3-clock" data-long={length > 5 ? 2 : length > 4 ? 1 : undefined}>
       <span className="v3-label">{label}</span>
       <span className="v3-value">{whole}{part && <small>.{part}</small>}{unit && <small> {unit}</small>}</span>
     </div>
@@ -312,7 +313,7 @@ function Board({ title, entries, status, format, children }: { title: string; en
     <div className="v3-board">
       <div className="v3-board-head"><span>{title}</span>{children}</div>
       {status === 'loading' ? <p className="v3-loading">Loading top scores...</p> : (
-        <ol>
+        <ol aria-label={title}>
           {Array.from({ length: LEADERBOARD_LIMIT }, (_, i) => {
             const entry = entries[i];
             return (

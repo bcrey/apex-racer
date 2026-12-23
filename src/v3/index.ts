@@ -70,8 +70,8 @@ export type V3Title = {
 const STROLL = 62;
 /** Points on the racing line are this far apart, near enough. */
 const LINE_STEP = 24;
-/** Where along the line the title opens: coming up to the first corner, between the cypresses and the gravel. */
-const TITLE_START = 1420;
+/** Where along the line the title opens: above the harbour promenade, with the village and the church still to come. */
+const TITLE_START = 4000;
 
 const SMALLEST_SCALE = 0.55;
 /** More than this many pixels a frame is wasted on anything but the biggest screens. */
@@ -113,6 +113,9 @@ export class GraphicsV3 {
 
   /** What the rev counter shows. */
   get engine() { return this.drivetrain; }
+
+  /** The quick way round, for the map. Empty where there is no circuit. */
+  get line() { return this.renderer.world.line ?? []; }
 
   /** 0 to 1: how well the current drift is going. */
   get driftQuality() { return this.drift.quality; }
@@ -247,6 +250,7 @@ export class GraphicsV3 {
   title({ time, frameMs, color, initials, lights, night, still, at, zoom }: V3Title) {
     const { line } = this.renderer.enter('circuit');
     if (!line) return;
+    if (this.pace.frame(time)) this.fit();
     this.level = 'circuit';
     const target = night ? 1 : 0;
     this.night = this.night === null || still ? target : this.night + Math.sign(target - this.night) * Math.min(Math.abs(target - this.night), frameMs / 2200);

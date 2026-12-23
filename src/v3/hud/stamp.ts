@@ -4,7 +4,6 @@
 import { HALF_TRACK_WIDTH, START_FINISH_X, START_FINISH_Y, trackPoints, type Point } from '../../track';
 import { capoGround } from '../capo';
 import type { Layer } from '../ground';
-import { racingLine } from '../line';
 import { INK, liveryFor } from '../look';
 import { APICE } from '../type/apice';
 
@@ -42,7 +41,7 @@ function stampShape(c: Ctx) {
   for (let i = 1; i < down; i++) { bite(0, (i / down) * height); bite(width, (i / down) * height); }
 }
 
-function paintStamp(width: number, dpr: number, night: boolean) {
+function paintStamp(line: readonly Point[], width: number, dpr: number, night: boolean) {
   const canvas = document.createElement('canvas');
   const scale = (width * dpr) / (PAPER.width + 6);
   canvas.width = Math.round(width * dpr);
@@ -86,9 +85,9 @@ function paintStamp(width: number, dpr: number, night: boolean) {
   }
   c.fillStyle = INK.grass;
   for (const { points } of coast) { outline(c, points); c.fill(); }
-  for (const { layer, points, width: line } of shapes) {
+  for (const { layer, points, width: stroke } of shapes) {
     const ink = LAND[layer];
-    if (!ink || line) continue;
+    if (!ink || stroke) continue;
     c.fillStyle = ink;
     outline(c, points);
     c.fill();
@@ -108,7 +107,7 @@ function paintStamp(width: number, dpr: number, night: boolean) {
   c.strokeStyle = night ? '#f3d38c' : INK.cream;
   c.lineWidth = HALF_TRACK_WIDTH * 2 * VIEW.scale - 0.6;
   c.stroke();
-  outline(c, racingLine());
+  outline(c, line);
   c.strokeStyle = INK.coral;
   c.lineWidth = 0.9;
   c.stroke();
@@ -138,8 +137,8 @@ export type OnMap = { x: number; y: number; color: string };
 type Stamp = { ctx: Ctx; width: number; dpr: number; night: boolean; base: HTMLCanvasElement };
 const stamps = new WeakMap<HTMLCanvasElement, Stamp>();
 
-/** Draws the map with everyone on it. */
-export function drawMap(canvas: HTMLCanvasElement, you: OnMap & { angle: number }, others: Iterable<OnMap>, ghost: Point | null, night: boolean) {
+/** Draws the map with everyone on it. `line` is the quick way round. */
+export function drawMap(canvas: HTMLCanvasElement, line: readonly Point[], you: OnMap & { angle: number }, others: Iterable<OnMap>, ghost: Point | null, night: boolean) {
   const width = canvas.clientWidth;
   if (width === 0) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 3);
@@ -147,7 +146,7 @@ export function drawMap(canvas: HTMLCanvasElement, you: OnMap & { angle: number 
   if (!stamp || stamp.width !== width || stamp.dpr !== dpr || stamp.night !== night) {
     const ctx = stamp?.ctx ?? canvas.getContext('2d');
     if (!ctx) return;
-    const base = paintStamp(width, dpr, night);
+    const base = paintStamp(line, width, dpr, night);
     canvas.width = base.width;
     canvas.height = base.height;
     stamp = { ctx, width, dpr, night, base };

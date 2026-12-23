@@ -1683,7 +1683,7 @@ export default function App() {
           look.drawDial(v3DialRef.current, v3.engine, isDestroyed ? 0 : toMph(lastStep?.speed ?? 0), isNightRef.current, frameMs);
         }
         if (look && v3MapRef.current) {
-          look.drawMap(v3MapRef.current, { ...pose, color: myColorRef.current }, remotes, ghostPose, isNightRef.current);
+          look.drawMap(v3MapRef.current, v3.line, { ...pose, color: myColorRef.current }, remotes, ghostPose, isNightRef.current);
         }
       } else if (graphicsModeRef.current !== 'classic') {
         const speedRatio = Math.min(1, groundSpeed / V2_TOP_SPEED);
@@ -2362,7 +2362,7 @@ export default function App() {
       <h1 className="mb-1 bg-gradient-to-r from-rose-400 to-orange-400 bg-clip-text text-xl font-black italic tracking-wider text-transparent sm:text-2xl">
         APEX RACER
       </h1>
-      <p className="mb-4 text-xs font-medium text-gray-300 sm:text-sm">WASD or Arrows to drive, L for lights{graphicsMode !== 'classic' && ', M for sound'}{isV3 && ', N for night'}</p>
+      <p className="mb-4 text-xs font-medium text-gray-300 sm:text-sm">WASD or Arrows to drive, L for lights{graphicsMode !== 'classic' && ', M for sound'}</p>
       {levelToggle}
       {colorPicker}
       {graphicsToggle}
@@ -2431,7 +2431,7 @@ export default function App() {
       />
       <canvas ref={canvasRef} className="relative block h-full w-full touch-none" />
 
-      {isV2 && (
+      {(isV2 || (isV3 && !isV3Ready)) && (
         // Vignette as CSS so it is composited once instead of painted every frame
         <div
           aria-hidden="true"

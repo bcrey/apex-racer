@@ -556,7 +556,9 @@
   .v3-ticket[data-tone='trick'] > .v3-paper { font-size: 27px; }
   .v3-ticket[data-long] > .v3-paper { padding-right: 18px; font-size: 22px; }
   .v3-rosette { top: -14px; right: -8px; left: auto; width: 44px; height: 44px; font-size: 27px; }
-  .v3-programme[data-open='true'] ~ .v3-corner .v3-rosette { top: -2px; right: -62px; }
+  /* An open programme reaches under the dial, which stays on top; the medal hangs from it */
+  .v3-dial { position: relative; z-index: 21; }
+  .v3-programme[data-open='true'] ~ .v3-corner .v3-rosette { z-index: 22; top: 18px; right: -62px; }
   .v3-corner[data-podium] .v3-ticket > .v3-paper { padding-left: 16px; }
 
   .v3-poster, .v3-desk { --frame: 10px; --side: 20px; --under: 26px; --form: 435px; }
@@ -574,6 +576,33 @@
   .v3-entry-levels button { padding: 8px 0 6px; gap: 5px 12px; }
   .v3-letters { margin-top: 10px; }
   .v3-entry-go { height: 46px; }
+}
+
+/* The narrowest phones: everything along the top and bottom edges draws in a little so that nothing touches */
+@media (max-width: 371px) {
+  .v3-strip, .v3-corner { width: 222px; }
+  .v3-clock .v3-value { font-size: 39px; }
+  .v3-clock[data-long='1'] .v3-value { font-size: 32px; }
+  .v3-clock[data-long='2'] .v3-value { font-size: 27px; }
+  .v3-programme[data-open='true'] ~ .v3-corner .v3-rosette { right: -72px; }
+  .v3-dial { width: 112px; height: 112px; }
+  .v3-steer { left: 20px; gap: 12px; }
+}
+@media (max-width: 341px) {
+  .v3-programme { --stub: 36px; }
+  .v3-strip, .v3-corner { width: 186px; }
+  .v3-strip .v3-figure { padding-left: 9px; }
+  .v3-lap { width: 38px; }
+  .v3-lap .v3-value { font-size: 25px; }
+  .v3-lap[data-long='1'] .v3-value { font-size: 20px; }
+  .v3-lap[data-long='2'] .v3-value { font-size: 14px; }
+  .v3-clock .v3-value { font-size: 31px; }
+  .v3-clock[data-long='1'] .v3-value { font-size: 26px; }
+  .v3-clock[data-long='2'] .v3-value { font-size: 22px; }
+  .v3-cover-badge { display: none; }
+  .v3-programme[data-open='true'] ~ .v3-corner .v3-rosette { right: -104px; }
+  .v3-steer { left: 10px; gap: 6px; }
+  .v3-pedals { right: 12px; gap: 8px; }
 }
 
 /* Phones on their side */
