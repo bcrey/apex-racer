@@ -184,7 +184,7 @@ const COLOR_STORAGE_KEY = 'apex-racer:color';
 const HUD_UPDATE_INTERVAL_MS = 33;
 const LAP_FLASH_MS = 2500;
 /** How long V3 shows a best lap, and a place on the leaderboard. */
-const LAP_MOMENT_MS = { best: 3600, record: 4200 };
+const LAP_MOMENT_MS = { best: 3000, record: 3400 };
 const GHOST_COLOR = '#e2e8f0';
 const GHOST_ALPHA = 0.35;
 /** Steps of "3, 2, 1" before the car is released, then how long "GO!" stays up. */

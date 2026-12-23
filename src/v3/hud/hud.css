@@ -259,7 +259,7 @@
 }
 .v3-corner { --hide: -104%, 0; --over: 8px, 0; }
 
-.v3-bestlap { --stock: var(--teal); --print: var(--cream); animation-duration: 3.6s; }
+.v3-bestlap { --stock: var(--teal); --print: var(--cream); animation-duration: 3s; }
 .v3-bestlap > .v3-paper { display: grid; grid-template-columns: auto auto; align-items: end; gap: 11px 14px; padding-block: 13px 15px; }
 .v3-bestlap .v3-label { grid-column: 1 / -1; font-size: 12px; }
 .v3-bestlap em { color: var(--mustard); font-size: 0.6em; font-style: normal; line-height: 0.7em; }
@@ -277,7 +277,7 @@
 .v3-corner[data-podium] .v3-ticket > .v3-paper { padding-left: 82px; }
 @keyframes v3-pin { from { transform: scale(1.5) rotate(-14deg); opacity: 0; } }
 
-.v3-victory { --size: 150px; position: absolute; z-index: 30; top: var(--top); left: 50%; width: calc(var(--size) * 1.78); translate: -50% 0; color: var(--navy); pointer-events: none; animation: v3-victory 4.2s both; }
+.v3-victory { --size: 150px; position: absolute; z-index: 30; top: var(--top); left: 50%; width: calc(var(--size) * 1.78); translate: -50% 0; color: var(--navy); pointer-events: none; animation: v3-victory 3.4s both; }
 .v3-disc { position: relative; display: grid; place-items: center; width: var(--size); height: var(--size); margin: 0 auto; font-size: calc(var(--size) * 0.5); }
 .v3-disc::before, .v3-disc::after { content: ''; position: absolute; inset: 0; border-radius: 50%; }
 .v3-disc::before { background: var(--cast); mask: var(--crayon) 0 0 / 96px; transform: translate(9px, 6px); }
@@ -495,7 +495,7 @@
 /* ------------------------------------------------- phones, tablets, touch */
 
 @media (max-width: 767px), (max-height: 499px), (pointer: coarse) {
-  .v3-programme { --strip: 78px; --stub: 44px; --pad: 13px; --control: 144px; --upper: 237px; }
+  .v3-programme { --strip: 78px; --stub: 44px; --pad: 13px; --control: 144px; --upper: 216px; }
   .v3-strip { width: 232px; flex-direction: row-reverse; }
   .v3-fold::before, .v3-spine::before { inset: 0 -1.5px 0 auto; }
   .v3-strip .v3-figure { padding: 13px 0 14px 12px; }
@@ -545,9 +545,9 @@
 /* Phones held upright: tickets drop out from under the card instead */
 @media (max-width: 639px) {
   .v3-hud { --edge: 16px; }
-  .v3-programme { --upper: 224px; }
+  .v3-programme { --upper: 208px; }
   .v3-lower { gap: 11px; padding-top: 11px; }
-  .v3-start { --wide: 96px; }
+  .v3-start { --wide: 96px; left: 47%; }
   .v3-victory { --size: 100px; left: 46%; }
   .v3-corner { --hide: 0, -110%; --over: 0, 6px; top: calc(var(--top) + 78px); left: var(--left); width: 232px; }
   .v3-slot { z-index: 21; margin: 0; clip-path: inset(0 -20px -30px -20px); }
@@ -578,7 +578,7 @@
 
 /* Phones on their side */
 @media (max-height: 499px) {
-  .v3-programme { --strip: 64px; --page: 306px; }
+  .v3-programme { --strip: 64px; --page: 286px; }
   .v3-strip { width: 222px; }
   .v3-strip .v3-figure { padding: 10px 0 11px 11px; }
   .v3-lap::after { inset: 10px 0 11px auto; }
