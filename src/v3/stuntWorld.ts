@@ -81,7 +81,7 @@ export class StuntWorld implements World {
       const [x, y] = [(seen.left + seen.right) / 2 / STUNT_CELL - 0.5, (seen.top + seen.bottom) / 2 / STUNT_CELL - 0.5];
       build = missing(soon).sort(([a, b], [c, d]) => Math.hypot(a - x, b - y) - Math.hypot(c - x, d - y)).slice(0, 1);
     }
-    for (const [i, j] of build) this.cells.set(`${i},${j}`, this.build(i, j));
+    for (const [i, j] of build) this.cells.set(`${i},${j}`, this.raise(i, j));
 
     let freed = false;
     const keep = grow(soon, STUNT_CELL * 0.75);
@@ -95,7 +95,7 @@ export class StuntWorld implements World {
     return build.length > 0 || freed;
   }
 
-  private build(i: number, j: number): Cell {
+  private raise(i: number, j: number): Cell {
     const random = createRandom(i * 7919 + j * 104729 + 11);
     const jumps = new MeshBuilder(), solids = new MeshBuilder();
     const lamps: Light[] = [];
@@ -120,6 +120,8 @@ export class StuntWorld implements World {
     }
     this.lot.discard(paint);
   }
+
+  get programs() { return this.lot.allPrograms; }
 
   /** How much is standing right now, for checking that nothing piles up. */
   get size() { return { cells: this.cells.size, triangles: this.patches.reduce((sum, p) => sum + p.count / 3, 0), marks: this.order.reduce((sum, c) => sum + c.paint.count, 0) }; }
