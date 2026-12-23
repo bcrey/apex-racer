@@ -1,0 +1,393 @@
+// The V3 HUD: what you would find in your pocket after a race weekend at Capo
+// Apice in 1965. A folded programme with the times and the settings, a postage
+// stamp with the map, number cards for the start, a paper ticket for every
+// split, and one real instrument.
+import './hud.css';
+import { memo, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode, type RefObject } from 'react';
+import { LEADERBOARD_LIMIT, type LeaderboardData, type LeaderboardEntry } from '../../../lib/leaderboardShared';
+import { PLAYER_COLORS } from '../../track';
+import { INK, liveryFor } from '../look';
+import { STAMP_ASPECT } from './stamp';
+import { Apex, Arrow, Fold, Lamp, Laurel, Moon, Sun, Unfold } from './marks';
+import { Poster } from './Poster';
+
+export type LapMoment = {
+  id: number;
+  /** Your own best, or a place on the leaderboard. */
+  kind: 'best' | 'record';
+  time: string;
+  gap: string | null;
+  /** Place on the board, counting from 1. */
+  place: number | null;
+};
+
+export type HudActions = {
+  fold: () => void;
+  level: (id: string) => void;
+  look: (id: string) => void;
+  color: (color: string) => void;
+  night: (night: boolean) => void;
+  sound: () => void;
+  lights: () => void;
+  reset: () => void;
+};
+
+type HoldHandlers = Record<'onPointerDown' | 'onPointerUp' | 'onPointerLeave' | 'onPointerCancel', (event: PointerEvent) => void>;
+
+export type HudProps = {
+  /** The title is up: nobody has joined, so there is no race to report. */
+  waiting: boolean;
+  open: boolean;
+  night: boolean;
+  muted: boolean;
+  lights: boolean;
+  look: string;
+  looks: readonly { id: string; label: string }[];
+  level: string;
+  levels: readonly { id: string; name: string }[];
+  color: string;
+  taken: readonly string[];
+  lap: number;
+  time: string;
+  last: string | null;
+  best: string | null;
+  /** The place this lap is on course for, counting from 0. */
+  podium: { place: number; label: string } | null;
+  /** Set in Stunt Park, where jumps count and laps do not. */
+  stunt: { jumps: number; lastAir: string | null; bestAir: string | null; bestSpin: string | null } | null;
+  boards: LeaderboardData;
+  boardStatus: 'loading' | 'ready' | 'error';
+  format: (ms: number) => string;
+  /** Null unless this browser holds the admin token. */
+  admin: { resetting: boolean } | null;
+  countdown: string | null;
+  flash: { id: number; text: string; tone: 'ahead' | 'behind' | 'warn' | 'trick' } | null;
+  moment: LapMoment | null;
+  act: HudActions;
+  hold: (key: string) => HoldHandlers;
+  dial: RefObject<HTMLCanvasElement | null>;
+  map: RefObject<HTMLCanvasElement | null>;
+};
+
+/** What React adds to any component; the project carries no React types to say so. */
+type Keyed<P> = P & { key?: string | number };
+
+/** The inks, for the stylesheet. */
+export const inks = Object.fromEntries(Object.entries(INK).map(([name, hex]) => [`--${name}`, hex])) as CSSProperties;
+
+/** Medal inks for first, second and third; then the rest of the board. */
+const MEDALS = [INK.mustard, '#c9cfd2', '#cf8451', INK.turquoise, INK.turquoise];
+
+export function Hud(props: HudProps) {
+  const { waiting, open, night, level, stunt, countdown, flash, moment, podium, act, hold, lights } = props;
+  // The time changes thirty times a second and the settings almost never, so
+  // the settings are only drawn again when one of them changes
+  const latest = useRef(act);
+  useEffect(() => { latest.current = act; });
+  const [steady] = useState((): HudActions => ({
+    fold: () => latest.current.fold(),
+    level: (id) => latest.current.level(id),
+    look: (id) => latest.current.look(id),
+    color: (color) => latest.current.color(color),
+    night: (on) => latest.current.night(on),
+    sound: () => latest.current.sound(),
+    lights: () => latest.current.lights(),
+    reset: () => latest.current.reset(),
+  }));
+
+  return (
+    <div className={`v3-print v3-hud ${night ? 'v3-night' : ''}`} style={inks}>
+      <Poster up={waiting} />
+      <section aria-label="Race programme" className="v3-programme" data-open={open} data-waiting={waiting}>
+        <div className="v3-strip">
+          <span aria-hidden="true" className="v3-shade" />
+          <div className="v3-paper">
+            {waiting ? <Cover /> : stunt ? (
+              <Clock label="Stunt Park" text={String(stunt.jumps)} unit={stunt.jumps === 1 ? 'jump' : 'jumps'} />
+            ) : (
+              <>
+                <Figure className="v3-lap" label="Lap" value={String(props.lap)} />
+                <Clock label="Time" text={props.time} />
+              </>
+            )}
+          </div>
+          <button aria-expanded={open} aria-label={open ? 'Collapse race HUD' : 'Expand race HUD'} className="v3-fold" onClick={steady.fold} type="button">
+            {open ? <Fold size={20} /> : <Unfold size={22} />}
+          </button>
+        </div>
+        <Sheet act={steady} boardStatus={props.boardStatus} boards={props.boards} color={props.color} format={props.format} last={props.last}
+          best={props.best} level={level} levels={props.levels} look={props.look} looks={props.looks} muted={props.muted} night={night} open={open}
+          resetting={props.admin ? props.admin.resetting : null} stunt={stunt} taken={props.taken} />
+      </section>
+
+      {!waiting && (
+        <>
+          <div className="v3-corner" data-podium={podium !== null || undefined}>
+            <div aria-live="polite" className="v3-slot">
+              {flash && moment?.kind !== 'best' && <Ticket key={flash.id} text={flash.text} tone={flash.tone} />}
+              {moment?.kind === 'best' && <BestLap key={moment.id} moment={moment} />}
+            </div>
+            {podium && (
+              <span aria-label={`Current lap is on ${podium.label} pace`} className="v3-rosette" role="img" style={{ '--medal': MEDALS[podium.place] } as CSSProperties} title={`Current lap is on ${podium.label} pace`}>
+                <b>{podium.place + 1}</b>
+              </span>
+            )}
+          </div>
+          {moment?.kind === 'record' && <Victory key={moment.id} moment={moment} />}
+          <Countdown value={countdown} />
+
+          <div className="v3-instruments">
+            <canvas aria-label="Rev counter" className="v3-dial" ref={props.dial} role="img" />
+            {!stunt && <canvas aria-label="Track map" className="v3-map" ref={props.map} role="img" style={{ aspectRatio: STAMP_ASPECT }} />}
+          </div>
+
+          <div className="v3-steer v3-touch">
+            <button aria-label="Steer left" className="v3-button" type="button" {...hold('TouchLeft')}><Arrow size={30} to="left" /></button>
+            <button aria-label="Steer right" className="v3-button" type="button" {...hold('TouchRight')}><Arrow size={30} to="right" /></button>
+          </div>
+          <div className="v3-pedals">
+            <button className="v3-button v3-brake v3-touch" type="button" {...hold('TouchBrake')}>Brake</button>
+            <div className="v3-stack">
+              <button
+                aria-label={lights ? 'Turn headlights off (L)' : 'Turn headlights on (L)'} aria-pressed={lights} className="v3-button v3-lamp"
+                onPointerDown={(event) => { event.preventDefault(); act.lights(); }} title="Headlights (L)" type="button"
+              >
+                <Lamp on={lights} size={26} />
+              </button>
+              <button className="v3-button v3-gas v3-touch" type="button" {...hold('TouchGas')}>Gas</button>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Cover() {
+  return (
+    <div className="v3-cover">
+      <Apex className="v3-cover-badge" />
+      <span><b>Capo Apice</b>Race programme</span>
+    </div>
+  );
+}
+
+/** A label over a figure, like a column on a timekeeper's card. */
+function Figure({ label, value, className = '' }: { label: string; value: string; className?: string }) {
+  // A capital S after a number reads as a 5
+  const seconds = value.endsWith('s');
+  return (
+    <div className={`v3-figure ${className}`} data-long={value.length > 1 ? value.length - 1 : undefined}>
+      <span className="v3-label">{label}</span>
+      <span className="v3-value">{seconds ? value.slice(0, -1) : value}{seconds && <small> sec</small>}</span>
+    </div>
+  );
+}
+
+/** The lap time, large, with the hundredths a size smaller. Or a count, with its unit. */
+function Clock({ label, text, unit }: { label: string; text: string; unit?: string }) {
+  const [whole, part] = text.split('.');
+  return (
+    <div className="v3-figure v3-clock" data-long={whole.length > 5 ? 2 : whole.length > 4 ? 1 : undefined}>
+      <span className="v3-label">{label}</span>
+      <span className="v3-value">{whole}{part && <small>.{part}</small>}{unit && <small> {unit}</small>}</span>
+    </div>
+  );
+}
+
+type SheetProps = Pick<HudProps, 'open' | 'night' | 'muted' | 'look' | 'looks' | 'level' | 'levels' | 'color' | 'taken' | 'last' | 'best' | 'stunt' | 'boards' | 'boardStatus' | 'format'>
+  & { act: HudActions; resetting: boolean | null };
+
+/** The part of the programme that folds away: settings and results. */
+const Sheet = memo(function Sheet({ open, night, muted, look, looks, level, levels, color, taken, last, best, stunt, boards, boardStatus, format, act, resetting }: SheetProps) {
+  return (
+    <div className="v3-sheet">
+      <span aria-hidden="true" className="v3-shade" />
+      <div className="v3-paper">
+        <div className="v3-scroll">
+          <div className="v3-upper">
+            <div className="v3-times" data-count={stunt ? 3 : 2}>
+              {stunt ? (
+                <>
+                  <Figure label="Last air" value={stunt.lastAir ?? '--'} />
+                  <Figure label="Best air" value={stunt.bestAir ?? '--'} />
+                  <Figure label="Best spin" value={stunt.bestSpin ?? '--'} />
+                </>
+              ) : (
+                <>
+                  <Figure label="Last lap" value={last ?? '--:--.--'} />
+                  <Figure label="Best lap" value={best ?? '--:--.--'} />
+                </>
+              )}
+            </div>
+            <Row id="v3-level" label="Level">
+              <Choice labelledBy="v3-level" onPick={act.level} options={levels.map(({ id, name }) => ({ id, label: id === 'stunt' ? 'Stunt' : name }))} picked={level} />
+            </Row>
+            <Row id="v3-car" label="Car" note={liveryFor(color).name}>
+              <div aria-labelledby="v3-car" className="v3-paints" role="radiogroup">
+                {PLAYER_COLORS.map((paint) => <Paint color={paint} key={paint} mine={paint === color} onPick={act.color} taken={paint !== color && taken.includes(paint)} />)}
+              </div>
+            </Row>
+          </div>
+          <Row className="v3-looks" id="graphics-mode-label" label="Graphics">
+            <Choice accent labelledBy="graphics-mode-label" onPick={act.look} options={looks} picked={look} />
+          </Row>
+          <div className="v3-lower">
+            <Row id="v3-light" label="Light">
+              <Choice
+                labelledBy="v3-light" onPick={(id) => act.night(id === 'night')} picked={night ? 'night' : 'day'} title="Day or night (N)"
+                options={[{ id: 'day', label: 'Day', mark: <Sun size={13} /> }, { id: 'night', label: 'Night', mark: <Moon size={12} /> }]}
+              />
+            </Row>
+            <Row label="Sound">
+              <button aria-label={muted ? 'Turn sound on (M)' : 'Turn sound off (M)'} aria-pressed={!muted} className="v3-choice" onClick={act.sound} style={{ '--of': 2, '--at': muted ? 1 : 0 } as CSSProperties} title="Sound (M)" type="button">
+                <span aria-hidden="true" className="v3-pick" />
+                <span data-on={!muted || undefined}>On</span>
+                <span data-on={muted || undefined}>Off</span>
+              </button>
+            </Row>
+            {stunt ? <p className="v3-hint">Hit the ramps with speed. Steer in the air to spin.</p> : (
+              <div className="v3-boards">
+                <Board entries={boards.allTime} format={format} status={boardStatus} title={`Top ${LEADERBOARD_LIMIT} all time`} />
+                <Board entries={boards.today} format={format} status={boardStatus} title={`Top ${LEADERBOARD_LIMIT} today`}>
+                  {resetting !== null && (
+                    <button className="v3-reset" disabled={resetting || boardStatus === 'loading'} onClick={act.reset} type="button">{resetting ? 'Wait...' : 'Reset'}</button>
+                  )}
+                </Board>
+                {boardStatus === 'error' && <p className="v3-error">Leaderboard unavailable</p>}
+              </div>
+            )}
+            <p className="v3-keys"><span><b>WASD</b> or <b>arrows</b> to drive</span> <span><b>L</b> for lights</span> <span><b>M</b> for sound</span> <span><b>N</b> for night</span></p>
+          </div>
+        </div>
+      </div>
+      <div className="v3-spine">
+        <h1>Apex Racer</h1>
+        <Apex className="v3-spine-badge" dot={INK.cream} />
+      </div>
+    </div>
+  );
+});
+
+function Row({ id, label, note, className = '', children }: { id?: string; label: string; note?: string; className?: string; children: ReactNode }) {
+  return (
+    <div className={`v3-row ${className}`}>
+      <div>
+        <span className="v3-label" id={id}>{label}</span>
+        {note && <em className="v3-label">{note}</em>}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+type Option = { id: string; label: string; mark?: ReactNode };
+
+/** One of a few, printed as a row of boxes with the chosen one inked in. */
+function Choice({ options, picked, onPick, labelledBy, accent, title }: { options: readonly Option[]; picked: string; onPick: (id: string) => void; labelledBy: string; accent?: boolean; title?: string }) {
+  const at = options.findIndex(({ id }) => id === picked);
+  return (
+    <div aria-labelledby={labelledBy} className="v3-choice" data-accent={accent} role="radiogroup" style={{ '--of': options.length, '--at': at } as CSSProperties} title={title}>
+      <span aria-hidden="true" className="v3-pick" />
+      {options.map(({ id, label, mark }) => (
+        <button aria-checked={id === picked} data-on={id === picked || undefined} key={id} onClick={() => onPick(id)} role="radio" type="button">{mark}{label}</button>
+      ))}
+    </div>
+  );
+}
+
+/** A chip of paint: the body colour with the band that runs over the car. */
+function Paint({ color, mine, taken, onPick }: Keyed<{ color: string; mine: boolean; taken: boolean; onPick: (color: string) => void }>) {
+  const { name, body, band } = liveryFor(color);
+  return (
+    <button
+      aria-checked={mine} aria-label={taken ? `${name} (taken)` : name} className="v3-paint" disabled={taken} onClick={() => onPick(color)} role="radio"
+      style={{ '--body': body, '--band': band } as CSSProperties} title={taken ? 'Taken by another driver' : name} type="button"
+    />
+  );
+}
+
+function Board({ title, entries, status, format, children }: { title: string; entries: LeaderboardEntry[]; status: HudProps['boardStatus']; format: (ms: number) => string; children?: ReactNode }) {
+  return (
+    <div className="v3-board">
+      <div className="v3-board-head"><span>{title}</span>{children}</div>
+      {status === 'loading' ? <p className="v3-loading">Loading top scores...</p> : (
+        <ol>
+          {Array.from({ length: LEADERBOARD_LIMIT }, (_, i) => {
+            const entry = entries[i];
+            return (
+              <li data-none={!entry || undefined} key={i}>
+                <i>{i + 1}</i> <b>{entry?.initials ?? '---'}</b><span aria-hidden="true" className="v3-dots" /><span>{entry ? format(entry.timeMs) : '--:--.--'}</span>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </div>
+  );
+}
+
+/** What just happened, on a ticket pushed out from behind the programme. */
+function Ticket({ text, tone }: Keyed<Omit<NonNullable<HudProps['flash']>, 'id'>>) {
+  const print = text.replace('±', '').replace(/(\d)s$/, '$1 sec');
+  return (
+    <div className="v3-ticket" data-long={print.length > 15 || undefined} data-tone={tone}>
+      <span aria-hidden="true" className="v3-shade" />
+      <span className="v3-paper">{print}</span>
+    </div>
+  );
+}
+
+function BestLap({ moment }: Keyed<{ moment: LapMoment }>) {
+  return (
+    <div className="v3-ticket v3-bestlap">
+      <span aria-hidden="true" className="v3-shade" />
+      <span className="v3-paper">
+        <span className="v3-label">Best lap</span>
+        <strong>{moment.time}</strong>
+        {moment.gap && <em>{moment.gap}</em>}
+      </span>
+    </div>
+  );
+}
+
+/** A place on the leaderboard: the winner's wreath. */
+function Victory({ moment }: Keyed<{ moment: LapMoment }>) {
+  return (
+    <div aria-live="polite" className="v3-victory" style={{ '--medal': MEDALS[(moment.place ?? 1) - 1] } as CSSProperties}>
+      <div className="v3-disc">
+        <Laurel className="v3-laurel" />
+        <b>{moment.place}</b>
+      </div>
+      <div className="v3-ribbon"><span>New record</span><strong>{moment.time}</strong></div>
+    </div>
+  );
+}
+
+const CARDS = ['3', '2', '1', 'GO!'];
+
+/** The starter's cards, slapped down one on top of the other. The pile goes when the cars do. */
+function Countdown({ value }: { value: string | null }) {
+  const at = value === null ? -1 : CARDS.indexOf(value);
+  const [pile, setPile] = useState({ top: at, leaving: false });
+  if (at >= 0 && (pile.top !== at || pile.leaving)) setPile({ top: at, leaving: false });
+  if (at < 0 && pile.top >= 0 && !pile.leaving) setPile({ ...pile, leaving: true });
+  const { leaving } = pile;
+  useEffect(() => {
+    if (!leaving) return;
+    const id = window.setTimeout(() => setPile({ top: -1, leaving: false }), 350);
+    return () => window.clearTimeout(id);
+  }, [leaving]);
+
+  return (
+    <div className="v3-start" data-leaving={leaving || undefined}>
+      <span aria-live="assertive" className="v3-spoken">{value}</span>
+      {CARDS.slice(0, pile.top + 1).map((card, i) => (
+        <div aria-hidden="true" className="v3-card" data-card={i} key={card}>
+          <span className="v3-shade" />
+          <span className="v3-paper"><b>{card === 'GO!' ? <>GO<i>!</i></> : card}</b></span>
+        </div>
+      ))}
+    </div>
+  );
+}

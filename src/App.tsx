@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   getMissingSupabaseRealtimeEnvVars,
   getSupabaseClient,
@@ -54,6 +54,7 @@ import {
   type SmokeParticle,
 } from './graphicsV2';
 import type { GraphicsV3 } from './v3';
+import type { LapMoment } from './v3/hud';
 import {
   advanceClock,
   createFixedClock,
@@ -144,6 +145,9 @@ type ExplosionParticle = {
 /** A short message under the top of the screen: a split gap or a lap that did not count. */
 type LapFlash = { id: number; text: string; tone: 'ahead' | 'behind' | 'warn' | 'trick' };
 
+/** V3's HUD module, loaded with the rest of V3. */
+type V3Look = typeof import('./v3/hud');
+
 type LevelId = 'circuit' | 'stunt';
 const LEVELS: { id: LevelId; name: string; blurb: string }[] = [
   { id: 'circuit', name: 'Circuit', blurb: 'Timed laps and the leaderboard' },
@@ -179,6 +183,8 @@ const ADMIN_TOKEN_STORAGE_KEY = 'apex-racer:admin-token';
 const COLOR_STORAGE_KEY = 'apex-racer:color';
 const HUD_UPDATE_INTERVAL_MS = 33;
 const LAP_FLASH_MS = 2500;
+/** How long V3 shows a best lap, and a place on the leaderboard. */
+const LAP_MOMENT_MS = { best: 3600, record: 4200 };
 const GHOST_COLOR = '#e2e8f0';
 const GHOST_ALPHA = 0.35;
 /** Steps of "3, 2, 1" before the car is released, then how long "GO!" stays up. */
@@ -277,6 +283,11 @@ function forgetAdminToken() {
   } catch {
     // Nothing stored, or storage blocked
   }
+}
+
+/** The V1/V2/V3 switch, in whichever HUD is on screen. */
+function findLookSwitch() {
+  return document.querySelector('[aria-labelledby="graphics-mode-label"]');
 }
 
 function isTypingTarget(target: EventTarget | null) {
@@ -590,6 +601,11 @@ async function requestLapToken() {
   return typeof data.token === 'string' ? data.token : null;
 }
 
+/** What the speedometer says at a speed in units per physics step. */
+function toMph(speed: number) {
+  return Math.abs(Math.round(speed * 3.1));
+}
+
 function remoteLightStrength(player: RemoteCar) {
   return player.lights === false ? 0 : 0.5;
 }
@@ -603,6 +619,11 @@ export default function App() {
   // V3 draws with WebGL on a canvas of its own, underneath the 2D one
   const v3CanvasRef = useRef<HTMLCanvasElement>(null);
   const v3Ref = useRef<GraphicsV3 | null>(null);
+  // V3's HUD, title and instruments, which arrive together with its scene
+  const [v3Look, setV3Look] = useState<V3Look | null>(null);
+  const v3LookRef = useRef<V3Look | null>(null);
+  const v3DialRef = useRef<HTMLCanvasElement>(null);
+  const v3MapRef = useRef<HTMLCanvasElement>(null);
   const [speedMph, setSpeedMph] = useState(0);
   const [lap, setLap] = useState(1);
   const [lapTime, setLapTime] = useState(0);
@@ -617,6 +638,7 @@ export default function App() {
   const [lapReadyToFinish, setLapReadyToFinish] = useState(false);
   const [lapCelebrationMessage, setLapCelebrationMessage] = useState<string | null>(null);
   const [lapFlash, setLapFlash] = useState<LapFlash | null>(null);
+  const [lapMoment, setLapMoment] = useState<LapMoment | null>(null);
   const [countdown, setCountdown] = useState<string | null>(null);
   const [isResettingLeaderboard, setIsResettingLeaderboard] = useState(false);
   const [adminToken, setAdminToken] = useState(loadAdminToken);
@@ -625,11 +647,14 @@ export default function App() {
   const graphicsModeRef = useRef(graphicsMode);
   const resizeCanvasRef = useRef<(() => void) | null>(null);
   const minimapRef = useRef<HTMLCanvasElement>(null);
+  const initialsRef = useRef<HTMLInputElement>(null);
+  /** Where on screen the switch between looks was when it was last pressed. */
+  const switchTop = useRef<number | null>(null);
   // Off at the start of a visit, unless it opens on a V3 night
   const [headlightsOn, setHeadlightsOn] = useState(() => loadGraphicsMode() === 'v3' && loadNight());
   const headlightsOnRef = useRef(headlightsOn);
   const [isNight, setIsNight] = useState(loadNight);
-  const [isV3Ready, setIsV3Ready] = useState(false);
+  const isV3Ready = v3Look !== null;
   const isNightRef = useRef(isNight);
   const [sound] = useState(() => new RaceSound());
   // V3 brings its own sound. Every cue goes to both; whichever look is on
@@ -647,6 +672,8 @@ export default function App() {
   const myIdRef = useRef<string | null>(null);
   const myColorRef = useRef<string>('#06b6d4');
   const [myColor, setMyColorState] = useState(myColorRef.current);
+  /** The colour to ask for on the grid; V3's title already shows the car in it. */
+  const [wantedColor, setWantedColor] = useState(() => pickFreeColor([], loadPreferredColor()));
   /** Colours other drivers in the room have, so the picker can rule them out. */
   const [takenColors, setTakenColors] = useState<string[]>([]);
   const remotePlayers = useRef<Map<string, RemoteCar>>(new Map());
@@ -707,6 +734,15 @@ export default function App() {
   }, [lapFlash]);
 
   useEffect(() => {
+    if (!lapMoment) {
+      return;
+    }
+
+    const timeoutId = window.setTimeout(() => setLapMoment(null), LAP_MOMENT_MS[lapMoment.kind]);
+    return () => window.clearTimeout(timeoutId);
+  }, [lapMoment]);
+
+  useEffect(() => {
     leaderboardRef.current = leaderboard;
   }, [leaderboard]);
 
@@ -734,16 +770,17 @@ export default function App() {
     const canvas = v3CanvasRef.current;
     if (!canvas) return;
     let cancelled = false;
-    void import('./v3')
-      .then(({ createGraphicsV3 }) => (cancelled ? null : createGraphicsV3(canvas, loadLevel())))
-      .then((graphics) => {
-        if (!graphics) return;
+    void Promise.all([import('./v3'), import('./v3/hud')])
+      .then(async ([{ createGraphicsV3 }, look]) => {
+        if (cancelled) return;
+        const graphics = await createGraphicsV3(canvas, loadLevel());
         if (cancelled) {
           graphics.dispose();
           return;
         }
         v3Ref.current = graphics;
-        setIsV3Ready(true);
+        v3LookRef.current = look;
+        setV3Look(look);
         resizeCanvasRef.current?.();
       })
       .catch((error) => console.warn('V3 graphics are not available here:', error));
@@ -812,6 +849,7 @@ export default function App() {
     } catch {
       // Not remembered for next time, but still applies now
     }
+    setWantedColor(color);
     const connection = multiplayerRef.current;
     if (connection) {
       connection.changeColor(color);
@@ -820,6 +858,57 @@ export default function App() {
       setMyColorState(color);
     }
   };
+
+  const chooseLook = (look: GraphicsMode) => {
+    switchTop.current = findLookSwitch()?.getBoundingClientRect().top ?? null;
+    setGraphicsMode(look);
+  };
+
+  // Each look has a HUD of its own, but the switch stays under the finger that
+  // pressed it: a panel that scrolls is scrolled to match
+  useLayoutEffect(() => {
+    const top = switchTop.current;
+    const next = findLookSwitch();
+    switchTop.current = null;
+    if (top === null || !next) return;
+    const panel = next.closest('.overflow-y-auto, .v3-scroll');
+    if (panel) panel.scrollTop += next.getBoundingClientRect().top - top;
+  }, [graphicsMode]);
+
+  // The title: V3's scene goes round the circuit behind the form until someone
+  // joins. It draws, and that is all: no sound, no lap, no connection
+  const isTitle = graphicsMode === 'v3' && isV3Ready && !playerInitials;
+  const titleCar = useRef({ color: wantedColor, initials: initialsInput });
+  useEffect(() => {
+    titleCar.current = { color: wantedColor, initials: initialsInput };
+  }, [wantedColor, initialsInput]);
+  useEffect(() => {
+    const v3 = v3Ref.current;
+    const canvas = v3CanvasRef.current;
+    if (!isTitle || !v3 || !canvas) return;
+    const lessMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const resize = () => v3.resize(canvas.clientWidth, canvas.clientHeight);
+    const resizeObserver = new ResizeObserver(resize);
+    resizeObserver.observe(canvas);
+    resize();
+    let last: number | null = null;
+    const loop = (time: number) => {
+      const stage = v3LookRef.current?.titleStage(canvas);
+      if (stage) {
+        v3.title({
+          ...titleCar.current, ...stage, time, frameMs: last === null ? 0 : Math.min(100, time - last),
+          lights: headlightsOnRef.current ? 1 : 0, night: isNightRef.current, still: lessMotion.matches,
+        });
+      }
+      last = time;
+      animationId = requestAnimationFrame(loop);
+    };
+    let animationId = requestAnimationFrame(loop);
+    return () => {
+      cancelAnimationFrame(animationId);
+      resizeObserver.disconnect();
+    };
+  }, [isTitle]);
 
   const toggleMute = useCallback(() => {
     const next = !sound.muted;
@@ -880,7 +969,7 @@ export default function App() {
       setTakenColors([...remotePlayers.current.values()].map((player) => player.color));
     };
     // Offline, nobody else is driving, so any colour is free
-    setMyColor(pickFreeColor([], loadPreferredColor()));
+    setMyColor(wantedColor);
     setTakenColors([]);
     myIdRef.current = 'local';
     remotePlayers.current.clear();
@@ -894,6 +983,7 @@ export default function App() {
     setLapReadyToFinish(false);
     setLapCelebrationMessage(null);
     setLapFlash(null);
+    setLapMoment(null);
     setCountdown(null);
     setStuntStats(EMPTY_STUNT_STATS);
     // The WebSocket multiplayer server only exists in `npm run dev`
@@ -1086,7 +1176,7 @@ export default function App() {
               const placement = getGridPlacement(slotIndex);
               const color = pickFreeColor(
                 existingPlayers.map((player) => player.color),
-                loadPreferredColor(),
+                wantedColor,
               );
 
               myIdRef.current = playerId;
@@ -1318,9 +1408,11 @@ export default function App() {
       }
 
       const isPersonalBest = !ghost || event.ticks < ghost.ticks;
+      let gap: string | null = null;
       if (ghost) {
         const gapMs = lapMs - ticksToMs(ghost.ticks);
-        flash(formatGap(gapMs), gapMs <= 0 ? 'ahead' : 'behind');
+        gap = formatGap(gapMs);
+        flash(gap, gapMs <= 0 ? 'ahead' : 'behind');
       }
       if (isPersonalBest) {
         ghost = {
@@ -1347,6 +1439,9 @@ export default function App() {
         );
       } else {
         setLapCelebrationMessage(null);
+      }
+      if (placement !== null || isPersonalBest) {
+        setLapMoment({ id: ++flashCount, kind: placement !== null ? 'record' : 'best', time: formatTime(lapMs), gap, place: placement === null ? null : placement + 1 });
       }
     };
 
@@ -1549,7 +1644,7 @@ export default function App() {
         if (isDestroyed) {
           setSpeedMph(0);
         } else {
-          setSpeedMph(Math.abs(Math.round((lastStep?.speed ?? 0) * 3.1)));
+          setSpeedMph(toMph(lastStep?.speed ?? 0));
           setLapTime(lapState.running ? ticksToMs(tick + alpha - lapState.startTick) : 0);
         }
       }
@@ -1583,8 +1678,13 @@ export default function App() {
         ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
         ctx.clearRect(0, 0, viewWidth, viewHeight);
         v3.drawOverlay(ctx, remotes, confettiParticles.current);
-        const minimap = minimapRef.current;
-        if (minimap && !isStunt) drawMinimap(minimap, { ...pose, color: myColorRef.current }, remotes, ghostPose);
+        const look = v3LookRef.current;
+        if (look && v3DialRef.current) {
+          look.drawDial(v3DialRef.current, v3.engine, isDestroyed ? 0 : toMph(lastStep?.speed ?? 0), isNightRef.current, frameMs);
+        }
+        if (look && v3MapRef.current) {
+          look.drawMap(v3MapRef.current, { ...pose, color: myColorRef.current }, remotes, ghostPose, isNightRef.current);
+        }
       } else if (graphicsModeRef.current !== 'classic') {
         const speedRatio = Math.min(1, groundSpeed / V2_TOP_SPEED);
         // Pull back a little while airborne so the landing stays in view
@@ -2090,6 +2190,9 @@ export default function App() {
 
   const isV3 = graphicsMode === 'v3';
   const isV2 = graphicsMode === 'v2';
+  // V3's own frame round the picture. While V3 loads, or where it cannot run,
+  // V2's stays up, as V2's picture does
+  const print = isV3 ? v3Look : null;
   const graphicsIndex = GRAPHICS_MODES.findIndex(({ id }) => id === graphicsMode);
   const graphicsToggle = (
     <div className="mb-4 flex items-center justify-between gap-3">
@@ -2114,7 +2217,7 @@ export default function App() {
             onClick={() => {
               // A tap may be the first gesture since this look's sound was loaded
               playSound((target) => target.unlock());
-              setGraphicsMode(id);
+              chooseLook(id);
             }}
             role="radio"
             type="button"
@@ -2198,6 +2301,11 @@ export default function App() {
     </div>
   );
   const formatAir = (ms: number | null) => (ms === null ? null : `${(ms / 1000).toFixed(1)}s`);
+
+  const stuntCard = useMemo(() => (isStunt ? {
+    jumps: stuntStats.jumps, lastAir: formatAir(stuntStats.lastAirMs), bestAir: formatAir(stuntStats.bestAirMs),
+    bestSpin: stuntStats.bestSpinDeg ? `${stuntStats.bestSpinDeg}°` : null,
+  } : null), [isStunt, stuntStats]);
 
   const stuntDetails = (
     <div className="space-y-2 font-mono">
@@ -2332,155 +2440,214 @@ export default function App() {
         />
       )}
 
-      {/* HUD */}
-      <div className="pointer-events-none absolute top-[max(1rem,env(safe-area-inset-top))] left-[max(1rem,env(safe-area-inset-left))] z-20 flex flex-col gap-3 sm:top-[max(1.5rem,env(safe-area-inset-top))] sm:left-[max(1.5rem,env(safe-area-inset-left))]">
-        {(isCompactHud || !isHudOpen) && compactHud}
-        {isHudOpen && (isCompactHud ? (
-          // Stops short of the driving controls at the bottom of the screen
-          <div className="pointer-events-auto max-h-[min(28rem,calc(100dvh-13rem))] w-[min(18rem,calc(100vw-2rem))] overflow-y-auto rounded-3xl border border-white/10 bg-black/70 p-4 text-white shadow-2xl backdrop-blur-md">
-            {hudDetails}
-          </div>
-        ) : (
-          <div className="pointer-events-auto relative max-h-[calc(100dvh-3rem)] w-72 overflow-y-auto rounded-2xl border border-white/10 bg-black/60 p-5 pr-16 text-white shadow-xl backdrop-blur-md">
-            <div className="absolute right-4 top-4">
-              {hudToggleButton}
-            </div>
-            {hudDetails}
-          </div>
-        ))}
-      </div>
-
-      {/* Lap messages: below the top HUD on phones, at the top otherwise */}
-      <div className="pointer-events-none absolute top-[36%] left-1/2 z-30 flex -translate-x-1/2 flex-col items-center gap-2 px-4 sm:top-6">
-        {lapCelebrationMessage && (
-          <div className="animate-pulse whitespace-nowrap rounded-full border border-amber-200/40 bg-gradient-to-r from-amber-500/85 to-orange-500/85 px-5 py-3 text-center text-xs font-black uppercase tracking-[0.32em] text-white shadow-2xl backdrop-blur-md sm:text-sm">
-            {lapCelebrationMessage}
-          </div>
-        )}
-        {lapFlash && (
-          <div
-            aria-live="polite"
-            className={`whitespace-nowrap rounded-full border px-4 py-2 text-center font-black text-white shadow-xl backdrop-blur-md ${lapFlashClass}`}
-            key={lapFlash.id}
-          >
-            {lapFlash.text}
-          </div>
-        )}
-      </div>
-
-      {countdown && (
-        // Above centre, so the car on the grid stays in view
-        <div aria-live="assertive" className="pointer-events-none absolute inset-0 z-30 flex items-start justify-center pt-[18vh]">
-          <span
-            className={`countdown-pop text-8xl font-black italic tracking-tighter drop-shadow-[0_6px_24px_rgba(0,0,0,0.6)] sm:text-9xl ${
-              countdown === 'GO!' ? 'text-emerald-300' : 'text-white'
-            }`}
-            key={countdown}
-          >
-            {countdown}
-          </span>
-        </div>
-      )}
-
-      {graphicsMode !== 'classic' ? (
-        <div className="pointer-events-none absolute top-[max(1rem,env(safe-area-inset-top))] right-[max(1rem,env(safe-area-inset-right))] flex flex-col items-end gap-3 sm:top-[max(1.5rem,env(safe-area-inset-top))] sm:right-[max(1.5rem,env(safe-area-inset-right))]">
-          <SpeedGauge mph={speedMph} />
-          {!isStunt && <canvas
-            aria-label="Track map"
-            // Height leaves room for the gauge above and the gas/headlight stack
-            // below; width follows from the aspect ratio. Hidden on very short screens.
-            className="h-[min(7.75rem,calc(100dvh-21rem))] w-auto rounded-2xl border border-white/10 bg-black/55 shadow-xl backdrop-blur-md sm:h-[min(11.75rem,calc(100dvh-24rem))] [@media(max-height:30rem)]:hidden"
-            ref={minimapRef}
-            role="img"
-            style={{ aspectRatio: MINIMAP_ASPECT }}
-          />}
-        </div>
+      {print ? (
+        <print.Hud
+          act={{
+            fold: () => setIsHudOpen((open) => !open),
+            level: (id) => setLevel(id as LevelId),
+            look: (id) => {
+              if (playerInitials) playSound((target) => target.unlock());
+              chooseLook(id as GraphicsMode);
+            },
+            color: chooseColor,
+            night: (on) => { if (on !== isNightRef.current) toggleNight(); },
+            sound: () => {
+              if (playerInitials) playSound((target) => target.unlock());
+              toggleMute();
+            },
+            lights: () => setHeadlightsOn((on) => !on),
+            reset: () => void handleResetLeaderboard(),
+          }}
+          admin={adminToken ? { resetting: isResettingLeaderboard } : null}
+          best={bestLap === null ? null : formatTime(bestLap)}
+          boards={leaderboard}
+          boardStatus={leaderboardStatus}
+          color={playerInitials ? myColor : wantedColor}
+          countdown={countdown}
+          dial={v3DialRef}
+          flash={lapFlash}
+          format={formatTime}
+          hold={holdKey}
+          lap={lap}
+          last={lastLap === null ? null : formatTime(lastLap)}
+          level={level}
+          levels={LEVELS}
+          lights={headlightsOn}
+          look={graphicsMode}
+          looks={GRAPHICS_MODES}
+          map={v3MapRef}
+          moment={lapMoment}
+          muted={muted}
+          night={isNight}
+          open={isHudOpen}
+          podium={currentLapPlacement === null ? null : { place: currentLapPlacement, label: PODIUM[currentLapPlacement].label }}
+          stunt={stuntCard}
+          taken={takenColors}
+          time={currentLapDisplay}
+          waiting={!playerInitials}
+        />
       ) : (
-        <div className="absolute top-6 right-6 bg-black/60 text-white p-6 rounded-3xl backdrop-blur-md border border-white/10 shadow-xl flex flex-col items-end pointer-events-none">
-          <div className="text-5xl font-black italic tracking-tighter">
-            {speedMph}
+        <>
+          {/* HUD */}
+          <div className="pointer-events-none absolute top-[max(1rem,env(safe-area-inset-top))] left-[max(1rem,env(safe-area-inset-left))] z-20 flex flex-col gap-3 sm:top-[max(1.5rem,env(safe-area-inset-top))] sm:left-[max(1.5rem,env(safe-area-inset-left))]">
+            {(isCompactHud || !isHudOpen) && compactHud}
+            {isHudOpen && (isCompactHud ? (
+              // Stops short of the driving controls at the bottom of the screen
+              <div className="pointer-events-auto max-h-[min(28rem,calc(100dvh-13rem))] w-[min(18rem,calc(100vw-2rem))] overflow-y-auto rounded-3xl border border-white/10 bg-black/70 p-4 text-white shadow-2xl backdrop-blur-md">
+                {hudDetails}
+              </div>
+            ) : (
+              <div className="pointer-events-auto relative max-h-[calc(100dvh-3rem)] w-72 overflow-y-auto rounded-2xl border border-white/10 bg-black/60 p-5 pr-16 text-white shadow-xl backdrop-blur-md">
+                <div className="absolute right-4 top-4">
+                  {hudToggleButton}
+                </div>
+                {hudDetails}
+              </div>
+            ))}
           </div>
-          <div className="text-rose-400 font-bold tracking-widest text-sm uppercase mt-1">
-            mph
+
+          {/* Lap messages: below the top HUD on phones, at the top otherwise */}
+          <div className="pointer-events-none absolute top-[36%] left-1/2 z-30 flex -translate-x-1/2 flex-col items-center gap-2 px-4 sm:top-6">
+            {lapCelebrationMessage && (
+              <div className="animate-pulse whitespace-nowrap rounded-full border border-amber-200/40 bg-gradient-to-r from-amber-500/85 to-orange-500/85 px-5 py-3 text-center text-xs font-black uppercase tracking-[0.32em] text-white shadow-2xl backdrop-blur-md sm:text-sm">
+                {lapCelebrationMessage}
+              </div>
+            )}
+            {lapFlash && (
+              <div
+                aria-live="polite"
+                className={`whitespace-nowrap rounded-full border px-4 py-2 text-center font-black text-white shadow-xl backdrop-blur-md ${lapFlashClass}`}
+                key={lapFlash.id}
+              >
+                {lapFlash.text}
+              </div>
+            )}
           </div>
-        </div>
+
+          {countdown && (
+            // Above centre, so the car on the grid stays in view
+            <div aria-live="assertive" className="pointer-events-none absolute inset-0 z-30 flex items-start justify-center pt-[18vh]">
+              <span
+                className={`countdown-pop text-8xl font-black italic tracking-tighter drop-shadow-[0_6px_24px_rgba(0,0,0,0.6)] sm:text-9xl ${
+                  countdown === 'GO!' ? 'text-emerald-300' : 'text-white'
+                }`}
+                key={countdown}
+              >
+                {countdown}
+              </span>
+            </div>
+          )}
+
+          {graphicsMode !== 'classic' ? (
+            <div className="pointer-events-none absolute top-[max(1rem,env(safe-area-inset-top))] right-[max(1rem,env(safe-area-inset-right))] flex flex-col items-end gap-3 sm:top-[max(1.5rem,env(safe-area-inset-top))] sm:right-[max(1.5rem,env(safe-area-inset-right))]">
+              <SpeedGauge mph={speedMph} />
+              {!isStunt && <canvas
+                aria-label="Track map"
+                // Height leaves room for the gauge above and the gas/headlight stack
+                // below; width follows from the aspect ratio. Hidden on very short screens.
+                className="h-[min(7.75rem,calc(100dvh-21rem))] w-auto rounded-2xl border border-white/10 bg-black/55 shadow-xl backdrop-blur-md sm:h-[min(11.75rem,calc(100dvh-24rem))] [@media(max-height:30rem)]:hidden"
+                ref={minimapRef}
+                role="img"
+                style={{ aspectRatio: MINIMAP_ASPECT }}
+              />}
+            </div>
+          ) : (
+            <div className="absolute top-6 right-6 bg-black/60 text-white p-6 rounded-3xl backdrop-blur-md border border-white/10 shadow-xl flex flex-col items-end pointer-events-none">
+              <div className="text-5xl font-black italic tracking-tighter">
+                {speedMph}
+              </div>
+              <div className="text-rose-400 font-bold tracking-widest text-sm uppercase mt-1">
+                mph
+              </div>
+            </div>
+          )}
+
+          {/* On-screen Controls. The compact HUD panel's height is capped to stop above them. */}
+          <div className={`absolute bottom-[max(2rem,env(safe-area-inset-bottom))] left-[max(2rem,env(safe-area-inset-left))] flex gap-4 ${touchOnlyClass}`}>
+            <button aria-label="Steer left" className={`h-16 w-16 ${controlButtonClass}`} type="button" {...holdKey('TouchLeft')}>
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+            </button>
+            <button aria-label="Steer right" className={`h-16 w-16 ${controlButtonClass}`} type="button" {...holdKey('TouchRight')}>
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+          </div>
+
+          <div className="absolute bottom-[max(2rem,env(safe-area-inset-bottom))] right-[max(2rem,env(safe-area-inset-right))] flex gap-4 items-end [@media(max-height:30rem)]:bottom-[max(1rem,env(safe-area-inset-bottom))]">
+            <button className={`mb-2 h-16 w-16 ${controlButtonClass} ${touchOnlyClass}`} type="button" {...holdKey('TouchBrake')}>
+              <span className="font-bold text-xs uppercase tracking-wider">Brake</span>
+            </button>
+            <div className="flex flex-col items-center gap-6 [@media(max-height:30rem)]:gap-3">
+              <button
+                aria-label={headlightsOn ? 'Turn headlights off (L)' : 'Turn headlights on (L)'}
+                aria-pressed={headlightsOn}
+                className={`flex h-12 w-12 select-none items-center justify-center rounded-full border backdrop-blur-md transition touch-none ${
+                  headlightsOn
+                    ? 'border-amber-200/60 bg-amber-300/90 text-slate-900 shadow-[0_0_18px_rgba(252,211,77,0.55)]'
+                    : 'border-white/20 bg-black/50 text-white/70'
+                }`}
+                onPointerDown={(e) => { e.preventDefault(); setHeadlightsOn((on) => !on); }}
+                title="Headlights (L)"
+                type="button"
+              >
+                <svg fill="none" height="22" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24" width="22">
+                  <path d="M14 6c3.6 0 6.5 2.7 6.5 6s-2.9 6-6.5 6c-.8 0-1.3-.5-1.3-1.3V7.3c0-.8.5-1.3 1.3-1.3Z" />
+                  <path d="M3 8h6.5" />
+                  <path d="M3 12h6.5" />
+                  <path d="M3 16h6.5" />
+                  {!headlightsOn && <path d="M3 3l18 18" />}
+                </svg>
+              </button>
+              <button
+                className={`w-20 h-20 bg-rose-500/80 backdrop-blur-md border border-white/20 rounded-full flex items-center justify-center text-white active:bg-rose-400 select-none touch-none ${touchOnlyClass}`}
+                type="button"
+                {...holdKey('TouchGas')}
+              >
+                <span className="font-bold text-sm uppercase tracking-wider">Gas</span>
+              </button>
+            </div>
+          </div>
+        </>
       )}
-
-      {/* On-screen Controls. The compact HUD panel's height is capped to stop above them. */}
-      <div className={`absolute bottom-[max(2rem,env(safe-area-inset-bottom))] left-[max(2rem,env(safe-area-inset-left))] flex gap-4 ${touchOnlyClass}`}>
-        <button aria-label="Steer left" className={`h-16 w-16 ${controlButtonClass}`} type="button" {...holdKey('TouchLeft')}>
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6"/></svg>
-        </button>
-        <button aria-label="Steer right" className={`h-16 w-16 ${controlButtonClass}`} type="button" {...holdKey('TouchRight')}>
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6"/></svg>
-        </button>
-      </div>
-
-      <div className="absolute bottom-[max(2rem,env(safe-area-inset-bottom))] right-[max(2rem,env(safe-area-inset-right))] flex gap-4 items-end [@media(max-height:30rem)]:bottom-[max(1rem,env(safe-area-inset-bottom))]">
-        <button className={`mb-2 h-16 w-16 ${controlButtonClass} ${touchOnlyClass}`} type="button" {...holdKey('TouchBrake')}>
-          <span className="font-bold text-xs uppercase tracking-wider">Brake</span>
-        </button>
-        <div className="flex flex-col items-center gap-6 [@media(max-height:30rem)]:gap-3">
-          <button
-            aria-label={headlightsOn ? 'Turn headlights off (L)' : 'Turn headlights on (L)'}
-            aria-pressed={headlightsOn}
-            className={`flex h-12 w-12 select-none items-center justify-center rounded-full border backdrop-blur-md transition touch-none ${
-              headlightsOn
-                ? 'border-amber-200/60 bg-amber-300/90 text-slate-900 shadow-[0_0_18px_rgba(252,211,77,0.55)]'
-                : 'border-white/20 bg-black/50 text-white/70'
-            }`}
-            onPointerDown={(e) => { e.preventDefault(); setHeadlightsOn((on) => !on); }}
-            title="Headlights (L)"
-            type="button"
-          >
-            <svg fill="none" height="22" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24" width="22">
-              <path d="M14 6c3.6 0 6.5 2.7 6.5 6s-2.9 6-6.5 6c-.8 0-1.3-.5-1.3-1.3V7.3c0-.8.5-1.3 1.3-1.3Z" />
-              <path d="M3 8h6.5" />
-              <path d="M3 12h6.5" />
-              <path d="M3 16h6.5" />
-              {!headlightsOn && <path d="M3 3l18 18" />}
-            </svg>
-          </button>
-          <button
-            className={`w-20 h-20 bg-rose-500/80 backdrop-blur-md border border-white/20 rounded-full flex items-center justify-center text-white active:bg-rose-400 select-none touch-none ${touchOnlyClass}`}
-            type="button"
-            {...holdKey('TouchGas')}
-          >
-            <span className="font-bold text-sm uppercase tracking-wider">Gas</span>
-          </button>
-        </div>
-      </div>
 
       {!playerInitials && (
-        <div className="absolute inset-0 flex items-center justify-center bg-slate-950/55 backdrop-blur-sm px-6">
+        // One form for every look, so changing looks never loses what was typed
+        <div
+          className={print ? `v3-print v3-desk ${isNight ? 'v3-night' : ''}` : 'absolute inset-0 flex items-center justify-center bg-slate-950/55 backdrop-blur-sm px-6'}
+          style={print?.inks}
+        >
           <form
             onSubmit={handleJoin}
-            className="w-full max-w-sm rounded-3xl border border-white/10 bg-black/70 p-7 text-white shadow-2xl"
+            className={print ? 'v3-entry' : 'w-full max-w-sm rounded-3xl border border-white/10 bg-black/70 p-7 text-white shadow-2xl'}
           >
-            <p className="text-xs font-bold uppercase tracking-[0.35em] text-rose-300">Join Race</p>
-            <h2 className="mt-3 text-3xl font-black italic tracking-tight text-white">Enter Your Initials</h2>
-            <p className="mt-3 text-sm text-slate-300">
+            {print && <print.EntryCard />}
+            <p className={print ? 'v3-entry-kicker' : 'text-xs font-bold uppercase tracking-[0.35em] text-rose-300'}>Join Race</p>
+            <h2 className={print ? 'v3-entry-title' : 'mt-3 text-3xl font-black italic tracking-tight text-white'}>Enter Your Initials</h2>
+            <p className={print ? 'v3-entry-note' : 'mt-3 text-sm text-slate-300'}>
               Pick up to 3 letters so other drivers can see who is on the track.
             </p>
 
-            <input
-              autoFocus
-              autoCapitalize="characters"
-              className="mt-6 w-full rounded-2xl border border-white/10 bg-slate-900/80 px-4 py-3 text-center text-3xl font-black uppercase tracking-[0.45em] text-cyan-100 outline-none transition focus:border-cyan-400"
-              maxLength={3}
-              onChange={(event) => setInitialsInput(normalizeInitials(event.target.value))}
-              placeholder="ABC"
-              spellCheck={false}
-              value={initialsInput}
-            />
+            <div className={print ? 'v3-letters' : 'contents'}>
+              <input
+                autoFocus
+                autoCapitalize="characters"
+                className={print ? '' : 'mt-6 w-full rounded-2xl border border-white/10 bg-slate-900/80 px-4 py-3 text-center text-3xl font-black uppercase tracking-[0.45em] text-cyan-100 outline-none transition focus:border-cyan-400'}
+                maxLength={3}
+                onChange={(event) => setInitialsInput(normalizeInitials(event.target.value))}
+                placeholder="ABC"
+                ref={initialsRef}
+                spellCheck={false}
+                value={initialsInput}
+              />
+              {print && <print.Plates input={initialsRef} value={initialsInput} />}
+            </div>
 
-            <fieldset className="mt-5">
-              <legend className="text-xs font-bold uppercase tracking-[0.3em] text-slate-400">Level</legend>
-              <div className="mt-2 grid grid-cols-2 gap-2">
+            <fieldset className={print ? 'v3-entry-levels' : 'mt-5'}>
+              <legend className={print ? '' : 'text-xs font-bold uppercase tracking-[0.3em] text-slate-400'}>Level</legend>
+              <div className={print ? '' : 'mt-2 grid grid-cols-2 gap-2'}>
                 {LEVELS.map(({ id, name, blurb }) => (
                   <button
                     aria-pressed={level === id}
-                    className={`rounded-2xl border px-3 py-3 text-left transition ${
+                    className={print ? '' : `rounded-2xl border px-3 py-3 text-left transition ${
                       level === id
                         ? 'border-cyan-400 bg-cyan-400/10 text-white'
                         : 'border-white/10 bg-slate-900/60 text-slate-300 hover:border-white/25'
@@ -2489,15 +2656,16 @@ export default function App() {
                     onClick={() => setLevel(id)}
                     type="button"
                   >
-                    <span className="block text-sm font-black italic">{name}</span>
-                    <span className="mt-1 block text-[11px] leading-snug text-slate-400">{blurb}</span>
+                    {print && <print.Tick on={level === id} />}
+                    <span className={print ? 'v3-entry-level' : 'block text-sm font-black italic'}>{name}</span>
+                    <span className={print ? 'v3-entry-blurb' : 'mt-1 block text-[11px] leading-snug text-slate-400'}>{blurb}</span>
                   </button>
                 ))}
               </div>
             </fieldset>
 
             <button
-              className="mt-5 w-full rounded-2xl bg-gradient-to-r from-rose-500 to-orange-400 px-4 py-3 text-sm font-black uppercase tracking-[0.3em] text-white disabled:cursor-not-allowed disabled:opacity-40"
+              className={print ? 'v3-entry-go' : 'mt-5 w-full rounded-2xl bg-gradient-to-r from-rose-500 to-orange-400 px-4 py-3 text-sm font-black uppercase tracking-[0.3em] text-white disabled:cursor-not-allowed disabled:opacity-40'}
               disabled={initialsInput.length === 0}
               type="submit"
             >
