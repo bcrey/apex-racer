@@ -124,10 +124,10 @@ const LIVERIES: Record<string, Livery> = {
   '#3b82f6': { name: 'Bleu', body: '#2463bd', band: '#fbf0d6', ink: '#df412a' },
   '#22c55e': { name: 'Verde', body: '#1b8a4d', band: '#f4bd3d', ink: '#1d2747' },
   '#eab308': { name: 'Giallo', body: '#f2b21c', band: '#1d2747', ink: '#fbf0d6' },
-  '#a855f7': { name: 'Prugna', body: '#7a45b4', band: '#f3a7a0', ink: '#fbf0d6' },
+  '#a855f7': { name: 'Prugna', body: '#864fc4', band: '#f4bd3d', ink: '#1d2747' },
   '#f97316': { name: 'Arancio', body: '#ef7318', band: '#fbf0d6', ink: '#1d2747' },
   '#06b6d4': { name: 'Celeste', body: '#4fb4d3', band: '#ef7318', ink: '#1d2747' },
-  '#ec4899': { name: 'Rosa', body: '#ea6f9e', band: '#8c1f3f', ink: '#fbf0d6' },
+  '#ec4899': { name: 'Rosa', body: '#ea6f9e', band: '#fbf0d6', ink: '#8c1f3f' },
   '#84cc16': { name: 'Acido', body: '#a2c727', band: '#1d2747', ink: '#fbf0d6' },
   '#14b8a6': { name: 'Petrolio', body: '#12938a', band: '#f0805e', ink: '#fbf0d6' },
 };
