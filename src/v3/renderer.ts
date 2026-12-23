@@ -62,9 +62,9 @@ export class V3Renderer {
   private readonly shadowRect = new Float32Array(4);
   private mood: Mood = moodAt(0);
   private time = 0;
-  /** The world whose solid things the lights know about, and the area they cover. */
+  /** The world whose solid things the lights know about, and the area each world last asked for. */
   private surveyed: World | null = null;
-  private plan: Rect | null = null;
+  private readonly plans = new Map<World, Rect>();
 
   /** Builds the renderer and one level in short pieces, so the page stays awake, and draws a rehearsal frame. */
   static async open(canvas: HTMLCanvasElement, level: V3Level) {
@@ -168,11 +168,11 @@ export class V3Renderer {
     camera.set(frame.camera, camera.width, camera.height);
     const seen = camera.visibleRect(0);
     const { world } = this;
-    const plan = world.prepare(seen) ?? (this.surveyed === world ? null : this.plan);
+    const plan = world.prepare(seen, frame.cars) ?? (this.surveyed === world ? null : this.plans.get(world));
     if (plan) {
-      this.lights.survey(world.patches, plan);
+      this.lights.survey(world.solids ?? world.patches, plan);
       this.surveyed = world;
-      this.plan = plan;
+      this.plans.set(world, plan);
     }
     this.placeShadow(seen);
     const near = (car: CarPose) => car.x > seen.left - 60 && car.x < seen.right + 60 && car.y > seen.top - 60 && car.y < seen.bottom + 60;
@@ -180,7 +180,7 @@ export class V3Renderer {
     const grainScale = this.grainScale(frame.camera.zoom);
     const uniforms = (program: Program) => this.sceneUniforms(program);
     const shadowUniforms = (program: Program) => this.shadowUniforms(program);
-    const stage = { time: frame.time, cheer: frame.cheer, grainScale, fade: frame.focus ? [frame.focus.x, frame.focus.y, 46] : [0, 0, -1] };
+    const stage = { time: frame.time, cheer: frame.cheer, grainScale, fade: frame.focus && !world.open ? [frame.focus.x, frame.focus.y, 46] : [0, 0, -1] };
 
     // Shadows. The map is laid out in world directions, which mirrors nothing,
     // so faces keep their usual winding there

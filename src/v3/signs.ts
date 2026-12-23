@@ -26,7 +26,7 @@ type Lettering = {
 };
 
 /** Where each letter starts, kerning included, and the width of the whole word. */
-function setWord(c: Ctx, word: string, { cap, track = 0, fill }: Lettering) {
+export function setWord(c: Ctx, word: string, { cap, track = 0, fill }: Lettering) {
   c.textAlign = 'left';
   c.textBaseline = 'alphabetic';
   // Measured large, because some browsers round the widths of small type
@@ -40,7 +40,7 @@ function setWord(c: Ctx, word: string, { cap, track = 0, fill }: Lettering) {
 }
 
 /** Writes a word with its baseline at y. Returns its left edge and width. */
-function letter(c: Ctx, word: string, x: number, y: number, style: Lettering) {
+export function letter(c: Ctx, word: string, x: number, y: number, style: Lettering) {
   const { starts, width } = setWord(c, word, style);
   const left = style.align === 'center' ? x - width / 2 : style.align === 'right' ? x - width : x;
   c.fillStyle = style.ink;
@@ -117,7 +117,7 @@ function bear(c: Ctx, dark: Ink, ground: Ink) {
   for (const s of [-1, 1]) dot(c, cream, s * 11, -2, 3);
 }
 
-function swallow(c: Ctx, body: Ink, throat: Ink) {
+export function swallow(c: Ctx, body: Ink, throat: Ink) {
   shape(c, body, (p) => {
     p.moveTo(52, -15);
     p.quadraticCurveTo(41, -27, 25, -22);

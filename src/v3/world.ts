@@ -15,6 +15,10 @@ export interface World {
   readonly programs?: Program[];
   /** Everything built so far. The renderer only draws the patches in view. */
   readonly patches: StaticMesh[];
+  /** What stops a headlight, when that is not simply everything built. */
+  readonly solids?: StaticMesh[];
+  /** True when nothing here can stand between the camera and a car. */
+  readonly open?: boolean;
   /** Fixed lamps, only lit at night. */
   readonly lamps: Light[];
   /** Racing cars that are only there to be looked at. */
@@ -22,10 +26,11 @@ export interface World {
   /** Rubber already worn into the road, if there is a line to follow. */
   readonly line?: RacingPoint[];
   /**
-   * Called before every frame with the ground in view. Returns a rectangle when
-   * the plan of solid things, which headlights stop at, has to be drawn again.
+   * Called before every frame with the ground in view and the cars as they will
+   * be drawn. Returns a rectangle when the plan of solid things, which
+   * headlights stop at, has to be drawn again.
    */
-  prepare(seen: Rect): Rect | null;
+  prepare(seen: Rect, cars: readonly CarPose[]): Rect | null;
   /** Draws the ground plane, with an empty vertex array bound. */
   drawGround(seen: Rect, grainScale: number, smoke: WebGLTexture | null, setUniforms: (program: Program) => void): void;
   /** Lights that move by themselves, by the second. `night` is 0 to 1. */
