@@ -70,8 +70,8 @@ export type V3Title = {
 const STROLL = 62;
 /** Points on the racing line are this far apart, near enough. */
 const LINE_STEP = 24;
-/** Where along the line the title opens: coming up to the first corner, between the cypresses and the gravel. */
-const TITLE_START = 1420;
+/** Where along the line the title opens: above the harbour promenade, with the village and the church still to come. */
+const TITLE_START = 4000;
 
 const SMALLEST_SCALE = 0.55;
 /** More than this many pixels a frame is wasted on anything but the biggest screens. */
