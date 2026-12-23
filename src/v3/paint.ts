@@ -38,7 +38,7 @@ void main() {
   float cover = mask * left;
   if (cover < 0.02) discard;
   float sun = smoothstep(0.30, 0.70, sunlight(vWorld, 0.9) + grain * 0.5);
-  vec3 color = printInk(vInk.rgb, vec3(0.0, 0.0, 1.0), sun, grain, 1.0) + vInk.rgb * lamps(vWorld, vec3(0.0));
+  vec3 color = printInk(vInk.rgb, vec3(0.0, 0.0, 1.0), sun, grain, 1.0) + vInk.rgb * lampsOnGround(vWorld, sun);
   outColor = vec4(color, cover);
 }
 `;

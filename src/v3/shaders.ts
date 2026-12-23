@@ -53,6 +53,11 @@ vec3 lamps(vec3 p, vec3 n) {
   return l.rgb / top * mix(tone, stepped, 0.85) * mix(1.0, exp(-max(0.0, p.z - 8.0) * 0.022), low);
 }
 
+/** Lamplight on flat ground. Shade is printed last, so it is violet there too, not the brown of a beam without moonlight. */
+vec3 lampsOnGround(vec3 p, float sun) {
+  return lamps(p, vec3(0.0)) * mix(vec3(0.60, 0.53, 0.82), vec3(1.0), sun);
+}
+
 /**
  * Prints a surface: sunlit ink, half tone and shade, with grain eating into
  * the borders between them. grain is -0.5..0.5, open is 0 in deep corners.
