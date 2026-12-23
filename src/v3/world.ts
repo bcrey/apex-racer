@@ -1,6 +1,7 @@
 // What the renderer needs from a level: something to stand on, things standing
 // on it, and what it is like to be at any given spot.
 import type { Rect } from './camera';
+import type { CarPose } from './car';
 import type { Surface } from './effects';
 import type { Program } from './gl';
 import type { Light } from './lights';
@@ -12,6 +13,8 @@ export interface World {
   readonly patches: StaticMesh[];
   /** Fixed lamps, only lit at night. */
   readonly lamps: Light[];
+  /** Racing cars that are only there to be looked at. */
+  readonly parked?: CarPose[];
   /** Rubber already worn into the road, if there is a line to follow. */
   readonly line?: RacingPoint[];
   /**
@@ -21,6 +24,8 @@ export interface World {
   prepare(seen: Rect): Rect | null;
   /** Draws the ground plane, with an empty vertex array bound. */
   drawGround(seen: Rect, grainScale: number, smoke: WebGLTexture | null, setUniforms: (program: Program) => void): void;
+  /** Lights that move by themselves, by the second. `night` is 0 to 1. */
+  movingLights?(time: number, night: number): Light[];
   /** Height of whatever the wheels stand on. */
   height(x: number, y: number): number;
   surfaceAt(x: number, y: number, onRoad: boolean): Surface;

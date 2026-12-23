@@ -1,0 +1,296 @@
+// What a race weekend brings with it: the start gantry, the pits, marshals,
+// tents, and people everywhere there is something to see.
+import { house, stripedAwning } from './buildings';
+import { INK, mixRgb, rgb, type Rgb } from './look';
+import { SURFACE, type MeshBuilder, type Scenery } from './mesh';
+import { person, type SignRect } from './props';
+
+type Random = () => number;
+type Ink = string | Rgb;
+const between = (random: Random, a: number, b: number) => a + (b - a) * random();
+const pick = <T>(random: Random, from: readonly T[]) => from[Math.floor(random() * from.length)];
+
+/** A thin strut from one point to another, square in section. */
+function strut(b: MeshBuilder, p: readonly number[], q: readonly number[], r: number) {
+  const d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
+  const l = Math.hypot(d[0], d[1], d[2]) || 1;
+  // Two directions across it
+  const flat = Math.hypot(d[0], d[1]);
+  const s = flat > 1e-3 ? [-d[1] / flat, d[0] / flat, 0] : [1, 0, 0];
+  const t = [(d[1] * s[2] - d[2] * s[1]) / l, (d[2] * s[0] - d[0] * s[2]) / l, (d[0] * s[1] - d[1] * s[0]) / l];
+  const corner = (o: readonly number[], a: number, c: number) => [0, 1, 2].map((k) => o[k] + (s[k] * a + t[k] * c) * r);
+  const ring = [[1, 1], [-1, 1], [-1, -1], [1, -1]] as const;
+  ring.forEach(([a, c], i) => {
+    const [e, f] = ring[(i + 1) % 4];
+    b.face([corner(p, a, c), corner(p, e, f), corner(q, e, f), corner(q, a, c)]);
+  });
+}
+
+/**
+ * The start gantry: a lattice tower on each side and the name of the circuit
+ * across the road. The lettering lies on top, where the camera can read it,
+ * running up the page like the title on the spine of a book.
+ */
+export function startGantry(land: Scenery, x: number, half: number, sign: SignRect, high = 92) {
+  const [y0, y1] = [-half, half];
+  const deep = 38, thick = 13;
+  const [a, c] = [-deep / 2, deep / 2];
+  for (const y of [y0, y1]) {
+    const b = land.at(x, y);
+    b.ink(INK.concrete, SURFACE.stone).box(0, 0, 0, deep + 12, 26, 5, INK.cream);
+    b.ink(INK.navy);
+    const legs = [[a + 5, -7], [c - 5, -7], [c - 5, 7], [a + 5, 7]] as const;
+    legs.forEach(([px, py], i) => {
+      strut(b, [px, py, 5], [px, py, high], 1.5);
+      const [qx, qy] = legs[(i + 1) % 4];
+      const bays = 4;
+      for (let k = 0; k < bays; k++) {
+        const [z0, z1] = [5 + ((high - 5) * k) / bays, 5 + ((high - 5) * (k + 1)) / bays];
+        if (k % 2) strut(b, [px, py, z0], [qx, qy, z1], 0.9);
+        else strut(b, [qx, qy, z0], [px, py, z1], 0.9);
+        strut(b, [px, py, z1], [qx, qy, z1], 0.9);
+      }
+    });
+  }
+  const b = land.at(x, 0);
+  const [w0, w1] = [y0 - 9, y1 + 9];
+  const top = high + thick;
+  const { u0, u1, v0, v1 } = sign;
+  b.ink('#ffffff', SURFACE.sign);
+  b.face([[a, w0, top], [c, w0, top], [c, w1, top], [a, w1, top]], 1, [[u1, v0], [u1, v1], [u0, v1], [u0, v0]]);
+  b.ink(INK.vermilion);
+  b.face([[a, w1, high], [a, w0, high], [a, w0, top], [a, w1, top]]);
+  b.face([[c, w0, high], [c, w1, high], [c, w1, top], [c, w0, top]]);
+  b.face([[c, w1, high], [a, w1, high], [a, w1, top], [c, w1, top]]);
+  // Start lamps along the edge the grid looks at
+  b.ink(INK.navy).box(a - 5, 0, high + 1, 9, 92, thick - 2);
+  for (let i = 0; i < 5; i++) b.ink(INK.vermilion, SURFACE.lamp).lathe([[5, top - 1], [5, top + 1.4], [0, top + 2]], 10, 1, a - 5, (i - 2) * 17);
+}
+
+const TEAMS: readonly (readonly [string, string])[] = [[INK.vermilion, INK.cream], [INK.teal, INK.cream], [INK.mustard, INK.navy], [INK.navy, INK.cream], [INK.coral, INK.cream]];
+
+/** Ten garages in a row with a terrace on the roof. The pit lane runs along the north side. */
+export function pitBuilding(land: Scenery, x0: number, y: number, bay: number, numbers: readonly SignRect[], random: Random) {
+  const deep = 58, high = 32;
+  numbers.forEach((number, i) => {
+    const x = x0 + (i + 0.5) * bay;
+    const [ink, pale] = TEAMS[i % TEAMS.length];
+    const b = land.at(x, y);
+    b.ink(INK.paper, SURFACE.stone).box(0, 0, 0, bay, deep, high, mixRgb(rgb(INK.concrete), rgb(INK.cream), 0.35));
+    // Back doors, a window either side, and the team's colour along the top
+    b.ink(ink).face([[bay / 2, deep / 2 + 0.4, high - 7], [-bay / 2, deep / 2 + 0.4, high - 7], [-bay / 2, deep / 2 + 0.4, high - 1], [bay / 2, deep / 2 + 0.4, high - 1]]);
+    b.face([[13, deep / 2 + 0.4, 0], [-13, deep / 2 + 0.4, 0], [-13, deep / 2 + 0.4, 21], [13, deep / 2 + 0.4, 21]], [0.6, 0.6, 1, 1]);
+    for (const s of [-29, 29]) {
+      b.ink(INK.navy, SURFACE.window).face([[s + 7, deep / 2 + 0.4, 9], [s - 7, deep / 2 + 0.4, 9], [s - 7, deep / 2 + 0.4, 21], [s + 7, deep / 2 + 0.4, 21]], 0.8, [[0.8, 0], [0.8, 0], [0.8, 0], [0.8, 0]]);
+    }
+    b.ink(INK.navy).box(bay / 2, deep / 2 + 0.4, 0, 1.6, 1.6, high);
+    // Railing round the terrace, and the wall between two teams
+    b.ink(INK.cream);
+    b.box(0, deep / 2 - 1.5, high, bay, 2, 7);
+    b.box(0, -deep / 2 + 1.5, high, bay, 2, 7);
+    // Awning out over the pit lane
+    stripedAwning(land.at(x, y, 0, Math.PI), bay * 0.92, deep / 2, high - 3, high - 11, 24, [ink, pale]);
+    // The number on the concrete in front
+    const s = 14, ny = -deep / 2 - 46;
+    land.at(x, y).ink('#ffffff', SURFACE.sign).face([[-s, ny - s, 0.3], [s, ny - s, 0.3], [s, ny + s, 0.3], [-s, ny + s, 0.3]], 1, [[number.u0, number.v0], [number.u1, number.v0], [number.u1, number.v1], [number.u0, number.v1]]);
+    // Guests up on the roof, some of them under a parasol
+    const guests = 2 + Math.floor(random() * 5);
+    for (let k = 0; k < guests; k++) person(land.at(x + between(random, -bay * 0.4, bay * 0.4), y + between(random, -deep * 0.38, -deep * 0.1), high, Math.PI + between(random, -0.6, 0.6)), 0, 0, 0, random, false);
+    if (i % 3 === 1) shade(land, x - bay * 0.18, y + 10, random, TEAMS[(i + 2) % 5], 1.05, high);
+  });
+}
+
+/** A parasol that can stand on something. */
+export function shade(land: Scenery, x: number, y: number, random: Random, inks: readonly [string, string], size = 1, z = 0) {
+  const b = land.at(x, y, z, random() * 6, size);
+  b.ink(INK.cream).box(0, 0, 0, 1.4, 1.4, 27);
+  const r = 17, parts = 10;
+  for (let i = 0; i < parts; i++) {
+    const [a, c] = [(i / parts) * Math.PI * 2, ((i + 1) / parts) * Math.PI * 2];
+    b.ink(inks[i % 2]);
+    const p = [Math.cos(a) * r, Math.sin(a) * r, 21], q = [Math.cos(c) * r, Math.sin(c) * r, 21];
+    b.face([p, q, [0, 0, 29]]);
+    b.face([q, p, [0, 0, 27.6]], 0.3);
+  }
+}
+
+/** Marshal's hut with its number, and the marshal beside it holding a flag. */
+export function marshalPost(land: Scenery, x: number, y: number, number: SignRect, random: Random) {
+  const b = land.at(x, y);
+  b.ink(INK.cream).box(0, 0, 0, 20, 17, 23);
+  b.ink(INK.mustard);
+  b.face([[-12.5, -11, 24], [12.5, -11, 24], [12.5, 11.5, 27.5], [-12.5, 11.5, 27.5]].map(([px, py, pz]) => [px, py, pz]));
+  b.box(0, 10.6, 24, 25, 1.6, 3.4);
+  b.ink('#ffffff', SURFACE.sign).face([[6.5, 8.9, 5], [-6.5, 8.9, 5], [-6.5, 8.9, 18], [6.5, 8.9, 18]], 1, [[number.u1, number.v1], [number.u0, number.v1], [number.u0, number.v0], [number.u1, number.v0]]);
+  const m = land.at(x + 19, y + 5, 0, between(random, -0.5, 0.5));
+  person(m, 0, 0, 0, random, false);
+  const f = land.at(x + 23, y + 8);
+  f.ink(INK.cream).box(0, 0, 9, 0.9, 0.9, 20);
+  const ink = pick(random, [INK.mustard, INK.mustard, INK.teal, INK.vermilion]);
+  for (let i = 0; i < 4; i++) {
+    const [p, q] = [(i / 4) * 13, ((i + 1) / 4) * 13];
+    const quad = [[p, 0, 20], [q, 0, 20], [q, 0, 29], [p, 0, 29]], uv = [[i / 4, 0], [(i + 1) / 4, 0], [(i + 1) / 4, 1], [i / 4, 1]];
+    f.ink(ink, SURFACE.cloth).face(quad, 1, uv);
+    f.face([...quad].reverse(), 1, [...uv].reverse());
+  }
+}
+
+/** People standing about in twos and threes along a line, looking along `facing`. */
+export function onlookers(land: Scenery, x0: number, y0: number, x1: number, y1: number, facing: number, count: number, random: Random, deep = 16) {
+  const [dx, dy] = [x1 - x0, y1 - y0];
+  let at = random() * 0.05;
+  for (let i = 0; i < count; i++) {
+    // Clusters: small steps, then a longer one
+    at += (random() < 0.7 ? 0.35 : 2.4) / count;
+    const t = at % 1;
+    const back = random() * deep;
+    person(land.at(x0 + dx * t - Math.cos(facing) * back, y0 + dy * t - Math.sin(facing) * back, 0, facing - Math.PI / 2 + between(random, -0.45, 0.45)), 0, 0, 0, random, false);
+  }
+}
+
+/** Ridge tent, open at the end that faces +y. */
+export function tent(land: Scenery, x: number, y: number, angle: number, random: Random, ink: Ink = pick(random, [INK.mustard, INK.coral, INK.teal, INK.cream, INK.scrub, INK.vermilion])) {
+  const b = land.at(x, y, 0, angle);
+  const [w, l, h] = [between(random, 13, 17), between(random, 17, 22), between(random, 19, 23)];
+  b.ink(ink);
+  b.face([[0, -l, h], [w, -l, 0], [w, l, 0], [0, l + 2, h]], [1, 0.8, 0.8, 1]);
+  b.face([[-w, -l, 0], [0, -l, h], [0, l + 2, h], [-w, l, 0]], [0.8, 1, 1, 0.8]);
+  b.ink(mixRgb(typeof ink === 'string' ? rgb(ink) : ink, rgb(INK.navy), 0.7)).face([[w, l, 0], [-w, l, 0], [0, l + 1, h]], 0.6);
+  b.ink(INK.cream).box(0, l + 2, 0, 1, 1, h);
+  for (const k of [-1, 1]) strut(b, [0, k * (l + 1), h], [0, k * (l + 16), 0], 0.35);
+}
+
+/** Square marquee with a peaked roof and a pennant. */
+export function marquee(land: Scenery, x: number, y: number, angle: number, inks: readonly [string, string], size = 56) {
+  const b = land.at(x, y, 0, angle);
+  const s = size / 2, [low, high] = [24, 46], per = 6;
+  for (let side = 0; side < 4; side++) {
+    const [cos, sin] = [[1, 0], [0, 1], [-1, 0], [0, -1]][side];
+    const at = (u: number, v: number, z: number) => [u * cos - v * sin, u * sin + v * cos, z];
+    for (let i = 0; i < per; i++) {
+      const [p, q] = [-s + (size * i) / per, -s + (size * (i + 1)) / per];
+      b.ink(inks[i % 2]);
+      // The peak is not a straight cone: cloth sags on its way down
+      const m = 0.42;
+      b.face([at(p * m, s * m, low + (high - low) * 0.42), at(q * m, s * m, low + (high - low) * 0.42), at(q, s, low), at(p, s, low)]);
+      b.face([at(0, 0, high), at(q * m, s * m, low + (high - low) * 0.42), at(p * m, s * m, low + (high - low) * 0.42)]);
+      b.face([at(q, s, low - 5), at(p, s, low - 5), at(p, s, low), at(q, s, low)]);
+    }
+    b.ink(INK.cream).box(...(at(s - 1.5, s - 1.5, 0) as [number, number, number]), 2, 2, low);
+  }
+  b.ink(INK.cream).box(0, 0, high, 1, 1, 14);
+  for (let i = 0; i < 3; i++) {
+    const [p, q] = [i * 5, i * 5 + 5];
+    const taper = (v: number) => 5 * (1 - v / 16);
+    const quad = [[p, 0, high + 9 - taper(p)], [q, 0, high + 9 - taper(q)], [q, 0, high + 9 + taper(q)], [p, 0, high + 9 + taper(p)]];
+    const uv = [[p / 16, 0], [q / 16, 0], [q / 16, 1], [p / 16, 1]];
+    b.ink(inks[0], SURFACE.cloth).face(quad, 1, uv);
+    b.face([...quad].reverse(), 1, [...uv].reverse());
+  }
+}
+
+/** Post and rail, painted white. */
+export function railFence(land: Scenery, line: readonly (readonly [number, number])[], height = 10) {
+  for (let i = 0; i + 1 < line.length; i++) {
+    const [[x0, y0], [x1, y1]] = [line[i], line[i + 1]];
+    const length = Math.hypot(x1 - x0, y1 - y0), parts = Math.max(1, Math.round(length / 26));
+    for (let k = 0; k < parts; k++) {
+      const t = k / parts, u = (k + 1) / parts;
+      const [ax, ay, bx, by] = [x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, x0 + (x1 - x0) * u, y0 + (y1 - y0) * u];
+      const b = land.at(ax, ay);
+      b.ink(INK.cream).box(0, 0, 0, 2, 2, height);
+      for (const z of [height * 0.45, height * 0.85]) strut(b, [0, 0, z], [bx - ax, by - ay, z], 0.8);
+    }
+  }
+}
+
+/** Rolled-up barrels, crates and fish boxes: harbour clutter. */
+export function cargo(land: Scenery, x: number, y: number, random: Random, count = 5) {
+  for (let i = 0; i < count; i++) {
+    const [px, py] = [x + between(random, -18, 18), y + between(random, -8, 8)];
+    const b = land.at(px, py, 0, random() * 3);
+    if (random() < 0.4) b.ink(pick(random, [INK.teal, INK.vermilion, INK.navy, INK.mustard])).lathe([[4.4, 0], [4.8, 5], [4.4, 11], [3.8, 11.4], [0, 11.2]], 8, [0.5, 0.9, 1, 0.8, 0.8]);
+    else b.ink(mixRgb(rgb(INK.sand), rgb(INK.bark), random() * 0.5)).box(0, 0, 0, between(random, 8, 13), between(random, 7, 10), between(random, 5, 9), mixRgb(rgb(INK.sand), rgb(INK.bark), random() * 0.3));
+  }
+}
+
+/** Street lamp with a round globe. */
+export function lantern(land: Scenery, x: number, y: number, height = 50) {
+  const b = land.at(x, y);
+  b.ink(INK.navy).lathe([[3.4, 0], [2, 5], [1.2, 9], [1, height - 9]], 6, [0.5, 0.9, 1, 1]);
+  b.lathe([[1, height - 9], [3, height - 6.4]], 6);
+  // A milk-glass globe, so the light shows from above as well
+  b.ink(INK.paper, SURFACE.lamp).blob(0, 0, height - 1.6, 4.9, 4.9, 4.9, { coarse: true, under: 0.2 });
+  b.ink(INK.navy).lathe([[1.5, height + 2.8], [0, height + 5.4]], 5);
+}
+
+/** Bulbs on a wire between poles. Returns the middle of each span for the light map. */
+export function festoon(land: Scenery, line: readonly (readonly [number, number])[], height = 34) {
+  const spans: { x: number; y: number }[] = [];
+  line.forEach(([x, y], i) => {
+    land.at(x, y).ink(INK.cream).lathe([[1.7, 0], [1, height]], 5, [0.5, 1]);
+    const next = line[i + 1];
+    if (!next) return;
+    const [dx, dy] = [next[0] - x, next[1] - y];
+    const length = Math.hypot(dx, dy), bulbs = Math.max(2, Math.round(length / 12));
+    const sag = (t: number) => height - 1 - 4 * t * (1 - t) * length * 0.10;
+    const b = land.at(x, y);
+    for (let k = 0; k < bulbs; k++) {
+      const [t, u] = [k / bulbs, (k + 1) / bulbs];
+      b.ink(INK.navy);
+      strut(b, [dx * t, dy * t, sag(t)], [dx * u, dy * u, sag(u)], 0.35);
+      if (k) b.ink(k % 4 === 2 ? INK.mustard : INK.paper, SURFACE.lamp).blob(dx * t, dy * t, sag(t) - 2, 1.7, 1.7, 2, { tiny: true, under: 0 });
+    }
+    spans.push({ x: x + dx / 2, y: y + dy / 2 });
+  });
+  return spans;
+}
+
+/** Towel on the sand, sometimes with somebody on it. */
+export function sunbather(land: Scenery, x: number, y: number, angle: number, random: Random) {
+  const b = land.at(x, y, 0, angle);
+  const [ink, pale] = pick(random, [[INK.vermilion, INK.cream], [INK.teal, INK.cream], [INK.mustard, INK.cream], [INK.navy, INK.cream], [INK.coral, INK.paper]] as const);
+  for (let i = 0; i < 5; i++) b.ink(i % 2 ? pale : ink).face([[-11 + i * 4.4, -5, 0.5], [-6.6 + i * 4.4, -5, 0.5], [-6.6 + i * 4.4, 5, 0.5], [-11 + i * 4.4, 5, 0.5]]);
+  if (random() < 0.3) return;
+  const skin = pick(random, ['#e9b08c', '#d99a74', '#b97a58', '#8d5a46', '#f0c3a0']);
+  b.ink(skin).box(-5, 0, 0.6, 9, 3.4, 1.8);
+  b.ink(pick(random, [INK.vermilion, INK.navy, INK.turquoise, INK.mustard])).box(1, 0, 0.6, 4, 4, 2.2);
+  b.ink(skin).box(4.6, 0, 0.6, 4, 4.4, 2.2);
+  b.blob(8.6, 0, 2.2, 2, 2, 1.9, { tiny: true });
+}
+
+/** Stacks of tyres and a trolley: the back of a garage. */
+export function tyreStack(land: Scenery, x: number, y: number, random: Random, high = 3) {
+  const b = land.at(x, y, 0, random() * 6);
+  for (let i = 0; i < high; i++) b.ink(INK.rubber).lathe([[6, i * 5], [6.6, i * 5 + 2.4], [6, i * 5 + 4.8], [3.4, i * 5 + 4.4]], 9, [0.5, 0.9, 1, 0.3]);
+}
+
+/** Gulls crossing the headland, each on its own heading, for ever. */
+export function gulls(land: Scenery, x: number, y: number, count: number, random: Random) {
+  const b = land.roaming();
+  for (let i = 0; i < count; i++) {
+    const heading = random();
+    const a = heading * Math.PI * 2;
+    b.place(x + between(random, -900, 900), y + between(random, -900, 900), between(random, 95, 160), a);
+    b.moving(heading, 0).ink(INK.cream, SURFACE.flying).blob(0, 0, 0, 6.5, 1.9, 1.7, { coarse: true, under: 0.4 });
+    b.ink(INK.mustard, SURFACE.flying).box(7.4, 0, -0.4, 2.4, 1, 0.9);
+    for (const k of [-1, 1]) {
+      const wing = (p: readonly number[][], ink: Ink) => {
+        const uv = p.map(([, py]) => [heading, Math.min(1, Math.abs(py) / 15)]);
+        b.ink(ink, SURFACE.flying).face(k > 0 ? p : [...p].reverse(), 1, k > 0 ? uv : [...uv].reverse());
+      };
+      wing([[-2, k * 1, 0.8], [3, k * 1, 0.8], [3.8, k * 7.5, 2.4], [-0.6, k * 7.5, 2.4]], INK.cream);
+      wing([[-0.6, k * 7.5, 2.4], [3.8, k * 7.5, 2.4], [0.4, k * 13, 1.6], [-1.8, k * 13, 1.6]], mixRgb(rgb(INK.cream), rgb(INK.roadWorn), 0.55));
+      wing([[-1.8, k * 13, 1.6], [0.4, k * 13, 1.6], [-2.6, k * 16, 1], [-2.8, k * 16, 1]], INK.navy);
+    }
+    b.moving(0, 0);
+  }
+}
+
+/** Small farm: a house, a barn at right angles, and a cart track's worth of mess. */
+export function farm(land: Scenery, x: number, y: number, random: Random) {
+  house(land, x, y, 0.06, random, { length: 96, width: 58, floors: 2, wall: INK.paper, shutter: INK.scrub, roof: 'gable' });
+  house(land, x + 92, y + 22, Math.PI / 2 + 0.04, random, { length: 84, width: 48, floors: 1, wall: mixRgb(rgb(INK.earth), rgb(INK.cream), 0.4), shutter: INK.bark, roof: 'gable' });
+  tyreStack(land, x + 40, y + 48, random, 2);
+  cargo(land, x + 10, y + 46, random, 4);
+}

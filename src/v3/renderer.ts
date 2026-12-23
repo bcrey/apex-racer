@@ -119,6 +119,8 @@ export class V3Renderer {
       this.plan = plan;
     }
     this.placeShadow(seen);
+    const near = (car: CarPose) => car.x > seen.left - 60 && car.x < seen.right + 60 && car.y > seen.top - 60 && car.y < seen.bottom + 60;
+    const cars = world.parked ? [...frame.cars, ...world.parked.filter(near)] : frame.cars;
     const grainScale = this.grainScale(frame.camera.zoom);
     const uniforms = (program: Program) => this.sceneUniforms(program);
     const shadowUniforms = (program: Program) => this.shadowUniforms(program);
@@ -134,11 +136,11 @@ export class V3Renderer {
     gl.disable(gl.BLEND);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     this.scenery.drawShadow(world.patches, this.shadowReach(seen), stage, shadowUniforms);
-    this.car.drawShadow(frame.cars, shadowUniforms);
+    this.car.drawShadow(cars, shadowUniforms);
 
     this.bind(0, this.grain);
     const alpha = frame.alpha ?? 1;
-    this.lights.gather([...(frame.lights ?? []), ...(this.mood.night > 0.05 ? world.lamps.map((l) => ({ ...l, color: dimmed(l.color, this.mood.night) })) : [])], seen);
+    this.lights.gather([...(frame.lights ?? []), ...(world.movingLights?.(frame.time, this.mood.night) ?? []), ...(this.mood.night > 0.05 ? world.lamps.map((l) => ({ ...l, color: dimmed(l.color, this.mood.night) })) : [])], seen);
     this.smoke.gather(camera, alpha, uniforms);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -152,7 +154,7 @@ export class V3Renderer {
     // World y runs down the screen, so front faces come out clockwise
     gl.enable(gl.CULL_FACE);
     gl.frontFace(gl.CW);
-    this.car.draw(frame.cars, uniforms);
+    this.car.draw(cars, uniforms);
     this.scenery.draw(world.patches, camera.visibleRect(TALLEST), stage, uniforms);
     gl.disable(gl.CULL_FACE);
     gl.bindVertexArray(this.empty);

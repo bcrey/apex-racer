@@ -1,30 +1,29 @@
 // Capo Apice: the headland the circuit runs round. Sea on three sides, a
 // harbour cut into the east, a town to the north, vines and olives between
-// the straights. This file is the map; props.ts knows how to build things.
+// the straights. This file is the map; places.ts builds what stands on it.
 import { HALF_TRACK_WIDTH, type Point } from '../track';
-import { alongCorner, CORNERS, smoothLine, spaced, type Corner, type EdgePoint } from './course';
+import { alongCorner, CORNERS, smoothLine, type Corner } from './course';
 import type { GroundShape, Layer } from './ground';
-import { INK } from './look';
-import { KERBS } from './kerbs';
-import type { Scenery } from './mesh';
-import { armco, board, bush, cypress, flag, grandstand, kerb, lampPost, olive, parasol, pine, rock, tyreWall } from './props';
-import { SPONSORS, type SignSheet } from './signs';
-import { createRandom } from './textures';
 
 export const CAPO_MAP = { left: -2200, top: -1300, right: 3200, bottom: 5000 };
 
-type Pair = readonly [number, number];
-const points = (list: readonly Pair[]): Point[] => list.map(([x, y]) => ({ x, y }));
+export type Pair = readonly [number, number];
+export const points = (list: readonly Pair[]): Point[] => list.map(([x, y]) => ({ x, y }));
 
+// The coast comes as close to the road as the gravel allows, so the sea is
+// part of the lap and not just something on the map
 const EAST_CLIFFS: Pair[] = [
-  [3300, -1400], [2860, -980], [2700, -600], [2570, -260], [2600, 40], [2510, 330], [2575, 640], [2490, 930], [2545, 1250], [2480, 1560], [2530, 1760], [2450, 1910],
+  [3300, -1400], [2820, -980], [2650, -600], [2540, -260], [2520, 40], [2500, 330], [2505, 580], [2450, 760], [2394, 900], [2376, 1040], [2400, 1170], [2480, 1300], [2500, 1560], [2480, 1780], [2424, 1925],
 ];
-const ROCKY_POINT: Pair[] = [
-  [1500, 2095], [1700, 2128], [1880, 2225], [2060, 2380], [2270, 2550], [2430, 2720], [2490, 2920], [2540, 3200], [2480, 3500], [2530, 3800], [2490, 4060], [2400, 4270], [2230, 4410],
-  [1900, 4445], [1500, 4425], [1100, 4455], [700, 4430], [300, 4452], [0, 4480], [-190, 4440], [-350, 4320], [-560, 4110], [-690, 3990], [-800, 4040], [-930, 4030], [-1010, 3920], [-985, 3790], [-1070, 3690],
-  [-1200, 3560], [-1340, 3420], [-1450, 3250], [-1510, 3040], [-1565, 2800], [-1500, 2500], [-1575, 2200], [-1510, 1900], [-1565, 1600], [-1505, 1300], [-1590, 1000], [-1690, 760], [-1860, 520], [-2060, 330], [-2400, 180],
+/** The quays, all straight lines. */
+export const QUAY: Pair[] = [[1800, 1925], [1716, 1876], [1600, 1812], [1085, 1812], [1085, 2190], [1236, 2190], [1330, 2130], [1420, 2070]];
+const SOUTH_SHORE: Pair[] = [
+  [1420, 2070], [1560, 2058], [1700, 2084], [1830, 2156], [1960, 2246], [2070, 2350], [2200, 2470], [2330, 2620], [2430, 2790], [2478, 2960], [2486, 3130], [2430, 3330], [2388, 3480], [2384, 3620], [2440, 3780],
+  [2510, 3960], [2486, 4180], [2370, 4370], [2200, 4470], [2010, 4500], [1820, 4478], [1680, 4418], [1500, 4378], [1200, 4366], [900, 4376], [600, 4366], [420, 4394], [250, 4446], [60, 4484], [-130, 4456], [-290, 4366],
+  [-420, 4236], [-560, 4096], [-660, 4006], [-760, 3970], [-890, 3934], [-968, 3830], [-952, 3706], [-1010, 3604], [-1120, 3510], [-1250, 3408], [-1380, 3290], [-1456, 3130], [-1472, 2950], [-1446, 2760], [-1400, 2600],
+  [-1384, 2400], [-1410, 2200], [-1378, 2000], [-1396, 1800], [-1370, 1600], [-1404, 1400], [-1456, 1220], [-1478, 1000], [-1546, 800], [-1660, 640], [-1850, 480], [-2060, 330], [-2400, 180],
 ];
-const HARBOUR: Pair[] = [[1060, 1910], [1060, 2095]];
+export const MOLE: Pair[] = [[2030, 2306], [2306, 2050], [2326, 2032], [2356, 2030], [2378, 2052], [2374, 2082], [2098, 2356]];
 
 const corner = (number: number): Corner => CORNERS[number - 1];
 
@@ -48,8 +47,8 @@ export function capoGround(): GroundShape[] {
   const round = (list: readonly Pair[]) => smoothLine(list, true, 6);
 
   // Land, then the mole that shelters the harbour
-  add('land', [...points([[-2900, 0], [-2900, -2000], [3400, -2000]]), ...smoothLine(EAST_CLIFFS, false, 5), ...points(HARBOUR), ...smoothLine(ROCKY_POINT, false, 5)]);
-  add('land', points([[2300, 2590], [2600, 2262], [2616, 2222], [2652, 2210], [2684, 2232], [2684, 2268], [2650, 2300], [2352, 2636]]));
+  add('land', [...points([[-2900, 0], [-2900, -2000], [3400, -2000]]), ...smoothLine(EAST_CLIFFS, false, 5), ...points(QUAY), ...smoothLine(SOUTH_SHORE, false, 5)]);
+  add('land', points(MOLE));
 
   // Gravel where cars run wide, and the beach
   add('sand', trap(1, 260, 353.6, 190, 0));
@@ -65,91 +64,44 @@ export function capoGround(): GroundShape[] {
   add('sand', trap(11, 330, 260, 185));
   add('sand', trap(12, 260, 260, 180));
   add('sand', trap(13, 260, 260, 150));
-  add('sand', round([[2160, 4335], [1700, 4350], [1200, 4332], [700, 4350], [200, 4335], [-140, 4372], [-260, 4500], [0, 4640], [1100, 4640], [2300, 4640], [2330, 4440]]));
-  add('sand', round([[2360, 60], [2620, 20], [2640, 260], [2440, 250]]));
+  add('sand', round([[1660, 4286], [1300, 4282], [900, 4286], [500, 4282], [330, 4300], [380, 4420], [700, 4560], [1300, 4560], [1700, 4440]]));
 
-  // Paddock and pit lane, harbour quays, the mole
-  add('paved', points([[210, 236], [1290, 236], [1360, 300], [1360, 620], [1270, 700], [280, 700], [200, 620], [150, 262]]));
-  add('paved', points([[985, 1846], [2380, 1846], [2420, 1930], [1060, 1930], [1060, 2080], [1530, 2080], [1530, 2150], [985, 2150]]));
-  add('paved', points([[2280, 2560], [2610, 2240], [2700, 2200], [2700, 2290], [2350, 2650]]));
+  // Paddock and pit lane, the quays, the mole, the promenade, the square in town
+  add('paved', points([[330, 226], [1250, 226], [1330, 300], [1330, 520], [1240, 600], [330, 600], [240, 520], [250, 300]]));
+  add('paved', points([[1040, 1762], [1590, 1762], [1700, 1816], [1810, 1884], [2400, 1902], [2424, 1930], ...QUAY, [1440, 2106], [1350, 2184], [1262, 2240], [990, 2240], [950, 2140], [950, 1900], [1010, 1800]] as Pair[]));
+  add('paved', points(MOLE));
+  add('paved', points([[336, 4244], [1652, 4244], [1652, 4286], [336, 4286]]));
+  add('paved', points([[20, -470], [404, -470], [404, -346], [60, -346]]));
+  add('paved', points([[1440, 3560], [1720, 3560], [1720, 3690], [1440, 3690]]));
 
-  // Beaten paths
+  // Lanes and beaten paths
   const path = (list: readonly Pair[], width = 26) => add('path', smoothLine(list, false, 8), width);
-  path([[-760, 1080], [-500, 1240], [-240, 1720], [260, 1900], [330, 2300], [260, 2640], [480, 2900], [560, 3420], [820, 3640], [1500, 3600], [1700, 3300]]);
-  path([[1300, 700], [1200, 860], [900, 960], [560, 900], [200, 1040], [80, 1500], [-240, 1720]]);
-  path([[-240, 1720], [-560, 1790], [-740, 2100], [-700, 2640], [-300, 2700], [260, 2640]]);
-  path([[2330, -900], [2300, -420], [2390, 60], [2360, 600], [2400, 1100], [2350, 1640], [2300, 1850]], 22);
-  path([[-1330, 900], [-1360, 1400], [-1310, 1900], [-1370, 2400], [-1300, 2900], [-1180, 3300], [-900, 3680], [-880, 3900]], 18);
-  path([[-420, -900], [-380, -420], [100, -470], [900, -560], [1500, -640], [2300, -420]], 34);
-  path([[2150, 4300], [1200, 4292], [300, 4300], [-160, 4320]], 26);
+  path([[-760, 1080], [-600, 1300], [-250, 1760], [-196, 1880], [-176, 2280], [-40, 2580], [30, 2770], [210, 2970], [440, 3190], [470, 3480], [1240, 3500], [1460, 3600]]);
+  path([[1330, 640], [1420, 860], [1360, 1180], [1000, 1230], [560, 960], [200, 1040], [80, 1500], [30, 1720], [-196, 1880]]);
+  path([[-250, 1760], [-420, 1960], [-560, 2080], [-600, 2660], [-300, 2880], [30, 2770]]);
+  path([[2330, -900], [2300, -420], [2440, 60], [2454, 560], [2330, 860], [2306, 1040], [2350, 1200], [2446, 1330], [2452, 1700], [2400, 1900]], 20);
+  path([[-1330, 940], [-1424, 1160], [-1330, 1420], [-1300, 1800], [-1330, 2200], [-1306, 2560], [-1400, 2800], [-1424, 3060], [-1290, 3320], [-1080, 3480], [-900, 3680], [-840, 3830]], 18);
+  path([[2440, 2860], [2446, 3130], [2350, 3360], [2316, 3540], [2370, 3740], [2456, 3960]], 18);
+  path([[-900, -700], [-420, -520], [-60, -500], [420, -506], [900, -500], [1300, -520], [1700, -640], [2300, -420]], 36);
 
   // Fields, groves and lawns
-  add('soil', round([[-700, 1240], [-420, 1330], [-280, 1640], [-560, 1720], [-720, 1650]]));
-  add('soil', points([[640, 2880], [1330, 2880], [1560, 3100], [1560, 3500], [660, 3420]]));
-  add('soil', points([[1220, -430], [2060, -470], [2190, -830], [1260, -860]]));
-  add('straw', round([[-660, 1860], [-260, 1800], [180, 2010], [210, 2440], [-240, 2600], [-620, 2520]]));
-  add('straw', round([[260, 1100], [820, 1050], [700, 1420], [300, 1700], [150, 1500]]));
-  add('straw', round([[-150, 420], [120, 330], [180, 700], [20, 960], [-330, 820]]));
-  add('wood', round([[1980, -360], [2320, -520], [2520, -200], [2560, 60], [2470, 320], [2420, 60], [2230, -160]]));
-  add('wood', round([[-1330, 1050], [-1440, 1400], [-1420, 2100], [-1460, 2700], [-1350, 3000], [-1290, 2500], [-1320, 1700], [-1270, 1150]]));
-  add('wood', round([[-1200, 560], [-760, 120], [-420, -240], [-540, -420], [-1000, -120], [-1420, 420]]));
-  add('garden', round([[860, 3500], [1240, 3500], [1260, 3700], [840, 3700]]));
-  add('garden', points([[1395, 340], [1520, 340], [1760, 580], [1760, 860], [1395, 860]]));
+  add('soil', points([[560, 2796], [1376, 2796], [1700, 3120], [1700, 3440], [1200, 3440], [1100, 3180], [560, 3180]]));
+  add('soil', points([[1230, -420], [1500, -420], [1560, -520], [1500, -800], [1200, -800]]));
+  add('soil', round([[-136, 1950], [84, 1922], [90, 2130], [30, 2236], [-120, 2210]]));
+  add('straw', round([[-740, 1330], [-470, 1300], [-330, 1640], [-420, 1880], [-700, 1960], [-770, 1640]]));
+  add('straw', round([[300, 1120], [820, 1060], [860, 1240], [560, 1500], [330, 1700], [170, 1540]]));
+  add('straw', round([[-700, 900], [-420, 640], [-180, 420], [-60, 520], [-200, 820], [-560, 1100]]));
+  add('wood', round([[1980, -360], [2320, -520], [2520, -200], [2540, 60], [2470, 320], [2430, 60], [2230, -160]]));
+  add('wood', round([[-1262, 1380], [-1350, 1420], [-1340, 1900], [-1370, 2300], [-1350, 2560], [-1262, 2500]]));
+  add('wood', round([[-1300, 720], [-900, 300], [-560, -20], [-440, -180], [-560, -420], [-1000, -200], [-1520, 380], [-1420, 700]]));
+  add('wood', round([[440, -600], [760, -570], [1180, -600], [1180, -900], [440, -900]]));
+  add('garden', points([[1395, 340], [1520, 340], [1760, 580], [1760, 820], [1640, 860], [1395, 700]]));
+  add('garden', round([[1230, 3700], [1700, 3700], [1740, 3740], [1230, 3744]]));
+  add('garden', points([[470, 3560], [1200, 3560], [1200, 3740], [470, 3740]]));
   return shapes;
 }
 
-/** A lamp standing somewhere, for the night's light map. */
-export type Lamp = Point & { height: number; reach: number; warm: number };
-
 /** Where people watch from, and how many: 1 is the main stand. */
-export const CROWDS = [{ x: 800, y: -330, size: 1 }, { x: 1840, y: -190, size: 0.7 }];
-
-export function buildCapo(land: Scenery, signs: SignSheet['signs']): Lamp[] {
-  const random = createRandom(56);
-  const lamps: Lamp[] = [];
-  for (const run of KERBS) kerb(land, run);
-  firstCorner(land, random, lamps, signs);
-  return lamps;
-}
-
-function firstCorner(land: Scenery, random: () => number, lamps: Lamp[], signs: SignSheet['signs']) {
-  const t1 = corner(1), t2 = corner(2);
-  const wall = (d: number, c = t1, before = 170, after = 340) => alongCorner(c, 'outside', d, before, after);
-  tyreWall(land, wall(406), random);
-  tyreWall(land, wall(406, t2, 352, 190), random);
-
-  // Boards along the tyre wall, all the way round
-  let k = 0;
-  const line: EdgePoint[] = [...wall(440), ...wall(440, t2, 345, 190)];
-  for (const part of [line.slice(0, wall(440).length), line.slice(wall(440).length)]) {
-    for (const p of spaced(part, 129, 64)) board(land, p.x, p.y, Math.atan2(-p.ny, -p.nx), signs[SPONSORS[k++ % SPONSORS.length]], INK.cream);
-  }
-
-  // The stand on the outside, with the sea behind it
-  const out = { x: -Math.cos(Math.PI / 2 + t1.turn / 2), y: -Math.sin(Math.PI / 2 + t1.turn / 2) };
-  const stand = grandstand(land, t1.x + out.x * 478, t1.y + out.y * 478, Math.atan2(-out.y, -out.x), random, { length: 360, rows: 7, inks: [INK.vermilion, INK.cream] });
-  const side = { x: -out.y, y: out.x };
-  for (let i = 0; i < 7; i++) {
-    const s = -165 + i * 55;
-    flag(land, t1.x + out.x * (478 - stand.back) + side.x * s, t1.y + out.y * (478 - stand.back) + side.y * s, stand.high + 40, 46, [[INK.vermilion, INK.cream], [INK.teal, INK.cream, INK.mustard], [INK.navy, INK.mustard]][i % 3], 30);
-  }
-
-  // Pines on the seaward side, a pair of cypresses inside
-  const pines: Pair[] = [[1960, -330], [2060, -210], [2150, -330], [2250, -130], [2330, -260], [2290, 40], [2400, 160], [2420, -60], [1290, -560], [1400, -470], [1250, -430], [2440, 330], [2370, 420]];
-  pines.forEach(([x, y]) => pine(land, x, y, random));
-  const flames: Pair[] = [[1405, 380], [1440, 415], [1475, 450], [1510, 485], [1545, 520]];
-  flames.forEach(([x, y]) => cypress(land, x, y, random));
-  for (let i = 0; i < 26; i++) bush(land, 1960 + random() * 480, -330 + random() * 700, random, 0.8 + random() * 0.6, random() < 0.4 ? INK.coral : undefined);
-  for (let i = 0; i < 10; i++) bush(land, 1390 + random() * 130, 330 + random() * 60, random, 0.7, random() < 0.5 ? INK.coral : INK.cream);
-  olive(land, 1340, 760, random);
-  olive(land, 1420, 840, random);
-  for (let i = 0; i < 40; i++) rock(land, 2560 + random() * 60, -260 + random() * 1200, random, 1 + random());
-  parasol(land, 1466, 320, random, [INK.vermilion, INK.cream], 1.1);
-  parasol(land, 1590, 420, random, [INK.mustard, INK.cream], 1.1);
-  armco(land, alongCorner(t1, 'inside', 262, 60, 120));
-
-  for (const p of spaced(wall(424), 300, 150)) {
-    const at = lampPost(land, p.x, p.y, Math.atan2(-p.ny, -p.nx));
-    lamps.push({ ...at, reach: 330, warm: 1 });
-  }
-}
+export const CROWDS = [
+  { x: 800, y: -330, size: 1 }, { x: 1840, y: -190, size: 0.75 }, { x: 60, y: -360, size: 0.5 }, { x: 1500, y: 1780, size: 0.55 }, { x: 250, y: 2780, size: 0.5 }, { x: 1900, y: 4420, size: 0.4 },
+];

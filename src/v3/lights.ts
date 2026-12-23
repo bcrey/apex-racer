@@ -5,7 +5,7 @@
 import { createBuffer, createColorTarget, createVertexArray, Program, type GL, type Target } from './gl';
 import type { Rect } from './camera';
 import type { StaticMesh } from './mesh';
-import { LIGHTING, PRECISION } from './shaders';
+import { PRECISION } from './shaders';
 
 export type Light = {
   x: number;
@@ -78,6 +78,8 @@ void main() {
     float cone = 1.0 - smoothstep(vBeam.y * 0.62, vBeam.y, off);
     float heart = 1.0 - smoothstep(0.0, vBeam.y * 0.75, off);
     light = cone * (0.62 + 0.55 * heart) * window / (1.0 + pow(r / (vPlace.z * 0.36), 1.7));
+    // A lamp on a tower leaves the ground at its foot dark
+    if (h > 40.0) light *= smoothstep(h * 0.8, h * 3.2, r);
   } else {
     light = window * pow(h * h / (h * h + r * r), 1.25);
   }
@@ -87,8 +89,8 @@ void main() {
     vec2 to = vPlace.xy + vAt;
     float jitter = texture(uGrain, to * 0.031).a;
     float open = 1.0;
-    for (int i = 0; i < 18; i++) {
-      float t = (float(i) + jitter) / 18.0;
+    for (int i = 0; i < 40; i++) {
+      float t = (float(i) + jitter) / 40.0;
       vec2 at = mix(vPlace.xy, to, t * 0.985);
       open = min(open, 1.0 - texture(uBlock, (at - uBlockRect.xy) * uBlockRect.zw).r * smoothstep(6.0, 16.0, r * t));
     }
@@ -163,9 +165,9 @@ export class Lights {
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);
     plan.use().f4('uBlockRect', this.blockRect);
-    for (const { vao, count } of patches) {
+    for (const { vao, casting } of patches) {
       gl.bindVertexArray(vao);
-      gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, 0);
+      gl.drawElements(gl.TRIANGLES, casting, gl.UNSIGNED_INT, 0);
     }
     gl.bindVertexArray(null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);

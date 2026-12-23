@@ -1,31 +1,49 @@
 // The circuit as a World.
 import type { Rect } from './camera';
-import { buildCapo, CAPO_MAP, capoGround, CROWDS } from './capo';
+import type { CarPose } from './car';
+import { CAPO_MAP, capoGround, CROWDS } from './capo';
 import { lapPosition } from './director';
 import type { Surface } from './effects';
 import type { GL, Program } from './gl';
-import { Ground, type GroundShape, type Layer } from './ground';
+import { Ground, type GroundShape } from './ground';
 import { kerbHeight } from './kerbs';
 import type { Light } from './lights';
 import { racingLine } from './line';
 import { Scenery, type StaticMesh } from './mesh';
+import { Paint } from './paint';
+import { dressCapo } from './places';
 import type { SignSheet } from './signs';
+import { GroundPlan, Site } from './site';
+import { createRandom } from './textures';
 import type { World } from './world';
+
+/** Seconds for one turn of the lighthouse lamp. */
+const BEACON_TURN = 9;
 
 export class CapoWorld implements World {
   readonly patches: StaticMesh[];
   readonly lamps: Light[];
+  readonly parked: CarPose[];
   readonly line = racingLine();
   private readonly ground: Ground;
+  private readonly paint: Paint;
   private readonly shapes: GroundShape[];
+  private readonly plan: GroundPlan;
+  private readonly beacon: { x: number; y: number; height: number };
   private surveyed = false;
 
   constructor(gl: GL, signs: SignSheet['signs']) {
     this.shapes = capoGround();
+    this.plan = new GroundPlan(this.shapes);
     this.ground = new Ground(gl, this.shapes, CAPO_MAP);
+    this.paint = new Paint(gl);
     const land = new Scenery();
-    this.lamps = buildCapo(land, signs).map(({ x, y, reach, height, warm }) => ({
-      x, y, reach, height, color: [1.15, 0.80 + 0.18 * (1 - warm), 0.42 + 0.45 * (1 - warm)] as const,
+    const site = new Site(land, this.plan, signs, this.paint, createRandom(56));
+    const { beacon, parked } = dressCapo(site);
+    this.beacon = beacon;
+    this.parked = parked;
+    this.lamps = site.lamps.map(({ x, y, reach, height, warm, strength = 1 }) => ({
+      x, y, reach, height, color: [1.15 * strength, (0.80 + 0.18 * (1 - warm)) * strength, (0.42 + 0.45 * (1 - warm)) * strength] as const,
     }));
     this.patches = land.upload(gl);
   }
@@ -38,6 +56,16 @@ export class CapoWorld implements World {
 
   drawGround(seen: Rect, grainScale: number, smoke: WebGLTexture | null, setUniforms: (program: Program) => void) {
     this.ground.draw(seen, grainScale, smoke, setUniforms);
+    this.paint.draw(grainScale, setUniforms);
+  }
+
+  /** The lighthouse, sweeping two beams over the headland. */
+  movingLights(time: number, night: number): Light[] {
+    if (night < 0.05) return [];
+    const { x, y } = this.beacon;
+    const turn = ((time / BEACON_TURN) % 1) * Math.PI * 2;
+    const color = [0.62 * night, 0.60 * night, 0.46 * night] as const;
+    return [0, Math.PI].map((half) => ({ x, y, reach: 1300, height: 60, color, angle: turn + half, spread: 0.13 }));
   }
 
   height(x: number, y: number) {
@@ -46,8 +74,8 @@ export class CapoWorld implements World {
 
   surfaceAt(x: number, y: number, onRoad: boolean): Surface {
     if (onRoad) return 'road';
-    if (!this.inside('land', x, y)) return 'water';
-    return this.inside('sand', x, y) ? 'sand' : 'grass';
+    if (!this.plan.inside('land', x, y)) return 'water';
+    return this.plan.inside('sand', x, y) ? 'sand' : 'grass';
   }
 
   crowd(x: number, y: number) {
@@ -64,18 +92,5 @@ export class CapoWorld implements World {
       for (let i = 0; i < points.length; i += 2) nearest = Math.min(nearest, Math.hypot(points[i].x - x, points[i].y - y));
     }
     return Math.max(0, 1 - nearest / 700);
-  }
-
-  private inside(layer: Layer, x: number, y: number) {
-    return this.shapes.some((shape) => {
-      if (shape.layer !== layer || shape.width) return false;
-      const { points } = shape;
-      let odd = false;
-      for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
-        const a = points[i], b = points[j];
-        if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) odd = !odd;
-      }
-      return odd;
-    });
   }
 }

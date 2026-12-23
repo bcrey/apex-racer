@@ -144,7 +144,8 @@ void main() {
   // Tilled earth
   ink = mix(ink, mix(${color('clay')} * 1.08, ${color('earth')}, stamp(0.5, stroke)), smoothstep(1.5, -1.5, f2.b + rag * 0.4));
   // Kept lawns
-  ink = mix(ink, mix(${color('meadow')}, ${color('scrub')}, 0.28), smoothstep(1.0, -1.0, f2.a + grain * 1.5));
+  float mown = smoothstep(-0.10, 0.10, sin(turned(p, 0.5).x * 0.105) + grain * 0.5);
+  ink = mix(ink, mix(${color('meadow')} * 1.05, mix(${color('meadow')}, ${color('scrub')}, 0.55), mown), smoothstep(1.0, -1.0, f2.a + grain * 1.5));
   // Paths of beaten earth, pale down the middle
   float path = f1.b + rag * 0.45;
   ink = mix(ink, mix(${color('sand')}, ${color('earth')}, stamp(0.24 + smoothstep(-9.0, 0.0, path) * 0.6, fine.g * 0.5 + fine.r * 0.5)), smoothstep(1.2, -1.2, path));

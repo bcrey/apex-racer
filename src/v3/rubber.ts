@@ -3,7 +3,7 @@
 // circuit starts with a line already worn into it.
 import { createBuffer, createVertexArray, Program, type GL } from './gl';
 import { INK, mixRgb, rgb } from './look';
-import { LIGHTING, PRECISION } from './shaders';
+import { PRECISION } from './shaders';
 import { createRandom } from './textures';
 
 /** Bytes per corner: x, y, distance along the mark, then side, strength, surface and a seed. */

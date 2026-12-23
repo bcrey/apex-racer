@@ -2,7 +2,7 @@
 import { Program, type GL } from './gl';
 import type { Rect } from './camera';
 import type { StaticMesh } from './mesh';
-import { SURFACE } from './mesh';
+import { SURFACE, TILE_SPAN } from './mesh';
 import { LIGHTING, PRECISION, SHADOW_FRAGMENT, SHADOW_POSITION } from './shaders';
 
 const ATTRIBUTES = `
@@ -26,6 +26,17 @@ vec3 stir(vec3 p, int surface) {
     float t = uTime * (2.0 + aUv.x * 1.5) + aUv.x * 60.0;
     p.x += sin(t) * 0.45 * aUv.y;
     p.z += uCheer * abs(sin(t * 3.0)) * 7.0;
+  } else if (surface == ${SURFACE.afloat}) {
+    float t = uTime * 0.9 + aUv.x * 40.0;
+    p.z += sin(t) * 1.1;
+    p.xy += vec2(sin(t * 0.7) * 0.9 + sin(t) * p.z * 0.045, cos(t * 0.6) * 0.7);
+  } else if (surface == ${SURFACE.flying}) {
+    float a = aUv.x * 6.28318;
+    float way = fract(uTime * 0.026 + aUv.x * 13.7) - 0.5;
+    p.xy += vec2(cos(a), sin(a)) * way * 3600.0 + vec2(-sin(a), cos(a)) * sin(uTime * 0.5 + aUv.x * 40.0) * 26.0;
+    // A few beats, then a glide
+    float beat = smoothstep(-0.2, 0.5, sin(uTime * 0.9 + aUv.x * 70.0));
+    p.z += (sin(uTime * 11.0 + aUv.x * 90.0) * beat + 0.25) * aUv.y * 7.0;
   }
   return p;
 }
@@ -95,6 +106,15 @@ void main() {
   } else {
     if (vSurface == ${SURFACE.sign}) base = texture(uSigns, vUv).rgb;
     if (vSurface == ${SURFACE.stone}) base *= 1.0 + 0.16 * (texture(uGrain, g * 0.35).g - 0.5) + grain * 0.10;
+    if (vSurface == ${SURFACE.tiles}) {
+      // Rows of half-round tiles: a lit side, a shaded side, and a dark step under each course
+      vec2 t = vUv * ${TILE_SPAN.toFixed(1)};
+      float tile = texture(uGrain, floor(t / vec2(5.2, 9.0)) * 0.137).a;
+      float across = fract(t.x / 5.2) - 0.5;
+      float step_ = smoothstep(0.20, 0.08, fract(t.y / 9.0 + tile * 0.10));
+      base *= 0.88 + 0.26 * tile;
+      base *= mix(vec3(1.0), vec3(0.62, 0.50, 0.66), max(smoothstep(0.22, 0.44, across + grain * 0.25) * 0.8, step_ * 0.7));
+    }
     if (vSurface == ${SURFACE.cloth} && dot(n, view) < 0.0) n = -n;
     color = printInk(base * (1.0 + grain * 0.04), n, sun, grain, vOpen);
     if (vSurface == ${SURFACE.window}) color = mix(color, vec3(1.0, 0.78, 0.42) * (0.75 + 0.4 * vUv.x), uNight * step(0.35, vUv.x));
@@ -123,24 +143,25 @@ export class SceneryRenderer {
 
   get allPrograms() { return [this.program, this.shadow]; }
 
-  private drawPatches(patches: StaticMesh[], view: Rect) {
+  private drawPatches(patches: StaticMesh[], view: Rect, part: 'count' | 'casting') {
     const { gl } = this;
-    for (const { vao, count, box } of patches) {
+    for (const patch of patches) {
+      const { vao, box } = patch;
       if (box.right < view.left || box.left > view.right || box.bottom < view.top || box.top > view.bottom) continue;
       gl.bindVertexArray(vao);
-      gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, 0);
+      gl.drawElements(gl.TRIANGLES, patch[part], gl.UNSIGNED_INT, 0);
     }
   }
 
   draw(patches: StaticMesh[], view: Rect, frame: { time: number; cheer: number; fade: ArrayLike<number>; grainScale: number }, setUniforms: (program: Program) => void) {
     setUniforms(this.program.use());
     this.program.f('uCheer', frame.cheer).f3('uFade', frame.fade).f('uGrainScale', frame.grainScale).i('uSigns', 3);
-    this.drawPatches(patches, view);
+    this.drawPatches(patches, view, 'count');
   }
 
   drawShadow(patches: StaticMesh[], view: Rect, frame: { time: number; cheer: number }, setUniforms: (program: Program) => void) {
     setUniforms(this.shadow.use());
     this.shadow.f('uTime', frame.time).f('uCheer', frame.cheer);
-    this.drawPatches(patches, view);
+    this.drawPatches(patches, view, 'casting');
   }
 }
