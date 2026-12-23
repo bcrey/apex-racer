@@ -2,7 +2,8 @@
 
 A top-down multiplayer drift racer in the browser: lap timing with a best-lap
 ghost and live splits, a daily and all-time leaderboard, synthesised sound, and
-two graphics styles (V1 and V2) switchable in the HUD.
+three graphics styles (V1, V2 and V3) switchable in the HUD at any moment, even
+mid-lap. They all drive the same car on the same road.
 
 Live at https://apex-racer.vercel.app
 
@@ -15,6 +16,7 @@ Live at https://apex-racer.vercel.app
 | A, D / Left, Right | Steer |
 | L | Headlights |
 | M | Sound on or off |
+| N | Day or night (V3) |
 
 WASD goes by key position, so it works on AZERTY and other layouts. Touch
 screens get on-screen buttons instead.
@@ -84,7 +86,18 @@ curl -X DELETE -H "Authorization: Bearer $LEADERBOARD_ADMIN_TOKEN" \
 - `src/remote.ts`: smoothing other players' cars between network updates
 - `src/sound.ts`: engine, tyre and lap sounds, made with Web Audio
 - `src/graphicsV2.ts`, `src/SpeedGauge.tsx`: V2 renderer and speedometer
+- `src/v3/`: V3, a WebGL 2 scene with its own HUD and sound, downloaded separately from the rest. V2 stands in where it cannot run
+  - `index.ts`: what the game calls on every physics step and every frame
+  - `renderer.ts`, `look.ts`: drawing order, light and shade, and the one box of inks
+  - `capo.ts`, `places.ts`: the circuit's ground and scenery; `lot.ts`, `jumps.ts`: Stunt Park's
+  - `rig.ts`, `effects.ts`, `director.ts`: the car's weight, its smoke and rubber, the camera
+  - `hud/`, `audio/`, `type/`: the HUD and title, the engine and other sounds, the lettering
 - `src/track.ts`: track layout and starting grid, shared with `server.ts`
 - `lib/leaderboard.ts`: leaderboard database access, lap tokens and admin checks; `lib/leaderboardShared.ts` holds the parts the browser also uses
 - `api/leaderboard.ts`, `api/lap-start.ts`: the leaderboard API as Vercel functions
 - `scripts/brand/`: sources for the Open Graph card and icons (`render.sh` regenerates them)
+- `scripts/v3/`: builds V3's car model and typeface, and renders its sounds to WAV files
+- `lab.html`: a workbench for V3's scenery, served only by `npm run dev`
+
+[docs/v3/DECISIONS.md](docs/v3/DECISIONS.md) says why V3 looks and works the way
+it does; [docs/v3/SOUNDS.md](docs/v3/SOUNDS.md) lists where every sound comes from.
