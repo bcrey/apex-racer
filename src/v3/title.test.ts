@@ -33,4 +33,18 @@ describe('the picture on the title', () => {
       assert.ok(lapPosition(x, y).off < HALF_TRACK_WIDTH - 20, `car at ${x}, ${y}`);
     });
   }
+
+  it('comes out the right way up in a window of any shape, whatever it asks for', () => {
+    for (const width of [300, 568, 900, 2600]) for (const height of [280, 520, 1400]) for (const tall of [0.05, 0.2, 0.4]) for (const wide of [0.1, 0.35, 0.65]) {
+      const tower = { x: width * 0.4, top: height * 0.1, horizon: height * (0.1 + tall) };
+      const car = { x: width * 0.5, y: height * (0.3 + tall), width: width * wide };
+      const { view, x, y } = compose({ tower, car }, width, height);
+      const camera = new Camera();
+      camera.set(view, width, height);
+      const [spire, foot, middle] = [camera.project(...SPIRE), camera.project(SPIRE[0], SPIRE[1], 0), camera.project(x, y, 0)];
+      const asked = `${width}x${height}, tower ${tall}, car ${wide}`;
+      assert.ok(spire.scale > 0 && foot.y - spire.y > 5, `tower from ${foot.y} up to ${spire.y}: ${asked}`);
+      assert.ok(middle.scale > spire.scale && Math.abs(middle.x - car.x) < 1 && middle.y < car.y + 1 && middle.y > tower.horizon, `car at ${middle.x}, ${middle.y}: ${asked}`);
+    }
+  });
 });

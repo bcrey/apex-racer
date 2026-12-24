@@ -50,6 +50,8 @@ const cos = Math.cos(heading), sin = Math.sin(heading);
 /** Where to lie, and with which lens, so that everything lands on its mark. The village cannot move, so the car does. */
 export function compose({ tower, car }: Pick<TitleMarks, 'tower' | 'car'>, width: number, height: number): { view: CameraView; x: number; y: number } {
   const horizon = Math.min(tower.horizon, height / 2 - 6);
+  // From much higher up it would no longer be the roadside
+  const stand = Math.min(car.y, horizon + car.width * 0.9);
   const camera = new Camera();
   let across = 56;
   let result!: { view: CameraView; x: number; y: number };
@@ -58,13 +60,16 @@ export function compose({ tower, car }: Pick<TitleMarks, 'tower' | 'car'>, width
       const down = Math.atan((height / 2 - horizon) / focal);
       const [c, s] = [Math.cos(down), Math.sin(down)];
       const depth = (focal * across) / car.width;
-      const up = ((car.y - horizon) * c * depth) / focal;
+      const up = ((stand - horizon) * c * depth) / focal;
       const south = (depth - up * s) / c;
       const towerDepth = (ROW + south - TOWER.y) * c - (TOWER.top - up) * s;
       return { down, depth, up, south, towerDepth, top: horizon - (focal * (TOWER.top - up)) / (c * towerDepth) };
     };
-    // A longer lens brings the tower nearer
-    let [short, long] = [60, 20000];
+    // A longer lens brings the tower nearer. Any shorter than this and it would
+    // have to stand inside the car or look at its feet, any longer and it would
+    // stand behind the hedges: in an odd window the tower gives way
+    const least = Math.max(car.width * 1.3, (height / 2 - horizon) * 1.4);
+    let [short, long] = [least, Math.max(least, car.width * 3.3)];
     for (let i = 0; i < 40; i++) {
       const middle = Math.sqrt(short * long);
       if (at(middle).top > tower.top) short = middle; else long = middle;

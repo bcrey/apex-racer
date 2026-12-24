@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { IDLE_RPM, REDLINE_RPM } from '../drivetrain';
-import { DIAL_TOP, needleAngle, swingNeedle, type Needle } from './dial';
+import { DIAL_TOP, dialPlan, needleAngle, swingNeedle, type Needle } from './dial';
 
 const degrees = (rpm: number) => (needleAngle(rpm) * 180) / Math.PI;
 
@@ -22,6 +22,16 @@ describe('the rev counter', () => {
     assert.ok(degrees(REDLINE_RPM) < degrees(DIAL_TOP * 1000));
     assert.equal(degrees(-500), degrees(0));
     assert.equal(degrees(99999), degrees(DIAL_TOP * 1000));
+  });
+
+  it('never points its needle over a figure, on a large dial or a small one', () => {
+    for (const size of [172, 118]) {
+      const { needle, figures, boss, speed } = dialPlan(size);
+      // A capital is about as wide as it is high, less a fifth: this is the furthest a corner of it reaches in
+      const corner = Math.hypot(figures.cap / 2, figures.cap * 0.4);
+      assert.ok(needle < figures.at - corner, `${needle} reaches ${figures.at - corner}`);
+      assert.ok(boss < speed.foot - speed.font * 0.7, 'the boss is clear of the speed');
+    }
   });
 
   it('settles on what the engine is doing', () => {

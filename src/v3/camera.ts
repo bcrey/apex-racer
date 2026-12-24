@@ -54,7 +54,7 @@ export class Camera {
     const distance = (height * focal) / (2 * view.zoom);
     const s = (this.sin = Math.sin(view.tilt));
     const c = (this.cos = Math.cos(view.tilt));
-    this.low = c < 0.3;
+    this.low = view.lens !== undefined;
     const rs = (this.rollSin = Math.sin(view.roll ?? 0));
     const rc = (this.rollCos = Math.cos(view.roll ?? 0));
     const eye = this.eye;

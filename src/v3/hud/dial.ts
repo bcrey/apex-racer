@@ -1,7 +1,8 @@
 // The rev counter: one round instrument on the dashboard, painted the way the
-// Italian makers did theirs. Dark face, cream figures, a red sector and a long
-// thin needle. The gear sits in the boss the needle turns on, and the speed
-// underneath, where the needle never goes.
+// Italian makers did theirs. Dark face, cream figures, a red sector and a
+// tapering needle. The figures stand outside the scale and the speed under the
+// boss, so the needle never passes over anything that has to be read. The gear
+// sits in the boss itself.
 //
 // It is drawn on its own small canvas every frame, outside React, straight
 // from the engine the driver hears.
@@ -40,6 +41,13 @@ const dials = new WeakMap<HTMLCanvasElement, Dial>();
 /** Room round the case for its shadow, as a share of the canvas. */
 const CASE = 0.925;
 
+/** Where things go, on a dial with a radius of 100. A small one has half the figures, larger. */
+export function dialPlan(size: number) {
+  return size < 140
+    ? { every: 2, figures: { at: 73, cap: 19 }, scale: { from: 60, whole: 46, half: 52, quarter: 0 }, needle: 58, boss: 23, gear: 21, speed: { font: 53, foot: 67 }, unit: { font: 14, foot: 82 } }
+    : { every: 1, figures: { at: 75, cap: 16 }, scale: { from: 62, whole: 49, half: 53.5, quarter: 57.5 }, needle: 60, boss: 20, gear: 18, speed: { font: 48, foot: 64 }, unit: { font: 10.5, foot: 77 } };
+}
+
 function disc(c: Ctx, ink: string, x: number, y: number, r: number) {
   c.fillStyle = ink;
   c.beginPath();
@@ -54,7 +62,7 @@ function paintFace(size: number, dpr: number, night: boolean) {
   const c = canvas.getContext('2d')!;
   const scale = (size * dpr * CASE) / 200;
   c.setTransform(scale, 0, 0, scale, 100 * scale, 100 * scale);
-  const small = size < 140;
+  const { every, figures, scale: ring } = dialPlan(size);
 
   // The case: a turned ring with the sun on its shoulder, in three flat tones
   disc(c, 'rgba(14, 0, 92, 0.5)', 8, 5.5, 100);
@@ -79,43 +87,34 @@ function paintFace(size: number, dpr: number, night: boolean) {
   disc(c, night ? '#141b38' : INK.navy, 0, 0, 89);
 
   // The red sector
-  const red = needleAngle(REDLINE_RPM);
   c.strokeStyle = INK.vermilion;
-  c.lineWidth = small ? 12 : 10;
+  c.lineWidth = ring.from - ring.half;
   c.beginPath();
-  c.arc(0, 0, small ? 80 : 81, red, START + SWEEP);
+  c.arc(0, 0, (ring.from + ring.half) / 2, needleAngle(REDLINE_RPM), START + SWEEP);
   c.stroke();
 
-  const figures = night ? INK.mustard : INK.cream;
-  c.strokeStyle = figures;
-  const steps = small ? DIAL_TOP * 2 : DIAL_TOP * 4;
-  for (let i = 0; i <= steps; i++) {
-    const thousand = (i / steps) * DIAL_TOP;
-    const a = needleAngle(thousand * 1000);
-    const whole = Number.isInteger(thousand);
-    const half = Number.isInteger(thousand * 2);
-    c.lineWidth = whole ? (small ? 5 : 4) : small ? 3 : half ? 2.4 : 1.6;
+  const ink = night ? INK.mustard : INK.cream;
+  c.strokeStyle = ink;
+  const parts = ring.quarter ? 4 : 2;
+  for (let i = 0; i <= DIAL_TOP * parts; i++) {
+    const a = needleAngle((i / parts) * 1000);
+    const whole = i % parts === 0, half = i % (parts / 2) === 0;
+    c.lineWidth = whole ? (every > 1 ? 5 : 3.6) : half ? (every > 1 ? 3 : 2.2) : 1.4;
+    const to = whole ? ring.whole : half ? ring.half : ring.quarter;
     c.beginPath();
-    c.moveTo(Math.cos(a) * 86, Math.sin(a) * 86);
-    const inner = whole ? 71 : half ? 76 : 80;
-    c.lineTo(Math.cos(a) * inner, Math.sin(a) * inner);
+    c.moveTo(Math.cos(a) * ring.from, Math.sin(a) * ring.from);
+    c.lineTo(Math.cos(a) * to, Math.sin(a) * to);
     c.stroke();
   }
 
-  c.fillStyle = figures;
+  c.fillStyle = ink;
   c.textAlign = 'center';
   c.textBaseline = 'alphabetic';
   // Nothing and full scale go without a figure, which leaves the foot of the dial to the speed
-  const cap = small ? 17 : 14;
-  c.font = `700 ${cap / 0.7}px ${APICE}, sans-serif`;
-  for (let n = small ? 2 : 1; n < DIAL_TOP; n += small ? 2 : 1) {
+  c.font = `700 ${figures.cap / 0.7}px ${APICE}, sans-serif`;
+  for (let n = every; n < DIAL_TOP; n += every) {
     const a = needleAngle(n * 1000);
-    const r = small ? 54 : 58;
-    c.fillText(String(n), Math.cos(a) * r, Math.sin(a) * r + cap / 2);
-  }
-  if (!small) {
-    c.font = `400 7.6px ${APICE}, sans-serif`;
-    c.fillText('GIRI × 1000', 0, -31);
+    c.fillText(String(n), Math.cos(a) * figures.at, Math.sin(a) * figures.at + figures.cap / 2);
   }
   return canvas;
 }
@@ -126,11 +125,11 @@ function paintNeedle(c: Ctx, angle: number, reach: number, ink: string, dx = 0, 
   c.rotate(angle);
   c.fillStyle = ink;
   c.beginPath();
-  c.moveTo(0, -4.4);
-  c.lineTo(reach - 5, -1.5);
+  c.moveTo(0, -5.4);
+  c.lineTo(reach - 5, -1.7);
   c.lineTo(reach, 0);
-  c.lineTo(reach - 5, 1.5);
-  c.lineTo(0, 4.4);
+  c.lineTo(reach - 5, 1.7);
+  c.lineTo(0, 5.4);
   c.closePath();
   c.fill();
   c.restore();
@@ -162,21 +161,19 @@ export function drawDial(canvas: HTMLCanvasElement, engine: { rpm: number; gear:
   c.drawImage(face, 0, 0);
   const scale = (size * dpr * CASE) / 200;
   c.setTransform(scale, 0, 0, scale, 100 * scale, 100 * scale);
-  const small = size < 140;
-  const figures = night ? INK.mustard : INK.cream;
+  const { needle, boss, gear: cap, speed, unit } = dialPlan(size);
 
   c.textAlign = 'center';
   c.textBaseline = 'alphabetic';
-  c.fillStyle = figures;
-  c.font = `700 ${small ? 53 : 48}px ${APICE}, sans-serif`;
-  c.fillText(String(mph), 0, small ? 67 : 64);
-  c.font = `700 ${small ? 14 : 10.5}px ${APICE}, sans-serif`;
-  c.fillText('MPH', 0, small ? 82 : 77);
+  c.fillStyle = night ? INK.mustard : INK.cream;
+  c.font = `700 ${mph > 99 ? speed.font * 0.8 : speed.font}px ${APICE}, sans-serif`;
+  c.fillText(String(mph), 0, speed.foot);
+  c.font = `700 ${unit.font}px ${APICE}, sans-serif`;
+  c.fillText('MPH', 0, unit.foot);
 
-  paintNeedle(c, angle, 80, 'rgba(8, 6, 34, 0.75)', 4, 2.8);
-  paintNeedle(c, angle, 80, INK.vermilion);
+  paintNeedle(c, angle, needle, 'rgba(8, 6, 34, 0.75)', 4, 2.8);
+  paintNeedle(c, angle, needle, INK.vermilion);
   // The boss, wearing the gear like a race number
-  const boss = small ? 24 : 21;
   disc(c, 'rgba(8, 6, 34, 0.75)', 3, 2, boss);
   disc(c, INK.cream, 0, 0, boss);
   c.strokeStyle = INK.navy;
@@ -185,7 +182,6 @@ export function drawDial(canvas: HTMLCanvasElement, engine: { rpm: number; gear:
   c.arc(0, 0, boss - 3, 0, Math.PI * 2);
   c.stroke();
   c.fillStyle = INK.navy;
-  const cap = small ? 21 : 18;
   c.font = `700 ${cap / 0.7}px ${APICE}, sans-serif`;
   c.fillText(gear, 0, cap / 2);
 }
