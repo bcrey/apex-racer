@@ -6,7 +6,7 @@ import { Chips } from './chips';
 import { createShadowTarget, textureFromBytes, textureFromCanvas, type GL, type Program, type Target } from './gl';
 import { Lights, type Light } from './lights';
 import { moodAt, type Mood } from './look';
-import { LooseThings, type LooseProp } from './loose';
+import { LooseThings, overlap, type LooseProp } from './loose';
 import type { StaticMesh } from './mesh';
 import { Rubber } from './rubber';
 import { SceneryRenderer } from './scenery';
@@ -44,6 +44,8 @@ export type SceneFrame = {
 /** Lets the page answer clicks and keys before going on. */
 const pause = (ms = 0) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+/** A lamp belongs to whatever stands this close to it. */
+const LAMP_FOOT = [5, 5] as const;
 /** Nothing around the circuit is taller than this. */
 const TALLEST = 330;
 
@@ -240,7 +242,7 @@ export class V3Renderer {
     this.scenery.drawShadow(world.patches, knocked, this.shadowReach(shaded), stage, shadowUniforms);
     this.car.drawShadow(cars, shadowUniforms);
 
-    this.lights.gather([...(frame.lights ?? []), ...(world.movingLights?.(frame.time, this.mood.night, frame.start ?? 0) ?? []), ...(this.mood.night > 0.05 ? world.lamps.map((l) => ({ ...l, color: dimmed(l.color, this.mood.night) })) : [])], shaded);
+    this.lights.gather([...(frame.lights ?? []), ...(world.movingLights?.(frame.time, this.mood.night, frame.start ?? 0) ?? []), ...(this.mood.night > 0.05 ? this.standing(world.lamps).map((l) => ({ ...l, color: dimmed(l.color, this.mood.night) })) : [])], shaded);
     this.smoke.gather(camera, alpha, uniforms);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -270,6 +272,13 @@ export class V3Renderer {
     gl.bindVertexArray(this.empty);
     world.drawAir?.(frame.time, this.mood.night, uniforms);
     gl.bindVertexArray(null);
+  }
+
+  /** The lamps that still stand: one that is knocked over goes out. */
+  private standing(lamps: readonly Light[]) {
+    const down = this.loose.pieces.filter(({ prop: { kind } }) => kind === 'pole' || kind === 'panel' || kind === 'box');
+    if (down.length === 0) return lamps;
+    return lamps.filter((lamp) => !down.some(({ prop }) => Math.abs(lamp.x - prop.x) < 90 && Math.abs(lamp.y - prop.y) < 90 && overlap({ ...lamp, angle: 0, half: LAMP_FOOT }, prop)));
   }
 
   /** Grain is printed on the world, at about the size of two screen pixels. */

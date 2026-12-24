@@ -119,7 +119,29 @@ describe('things that are not bolted down', () => {
         const [x, py] = piece ? [piece.x, piece.y] : [0, 0];
         assert.ok(Math.abs(x - car.x) > 24 || Math.abs(py - car.y) > 13, `run over at ${speed}`);
       });
-      assert.ok(things.pieces[0].asleep);
+      for (let i = 0; i < 300; i++) things.step([], flat);
+      assert.equal(things.pieces.length, 0, 'never went back');
+    }
+  });
+
+  it('sends people back to their place, but not in front of a car', () => {
+    for (const lying of [false, true]) {
+      const { things, log } = field(prop('person', { x: 0, y: 4, z: 0.4, half: 3, height: 18, lying }));
+      driveThrough(things, { steps: 60 });
+      const [piece] = things.pieces;
+      assert.ok(Math.abs(piece.y) > 13);
+      const waiting = { x: piece.x + 60, y: piece.y, z: 0, angle: 0, vx: 0, vy: 0 };
+      for (let i = 0; i < 300; i++) things.step([waiting], flat);
+      assert.ok(piece.asleep, 'walked towards a car');
+      for (let i = 0; i < 400 && things.pieces.length; i++) {
+        const [x, y, z] = placed(piece, 0, 4, 0.4);
+        things.step([], flat);
+        const [nx, ny, nz] = placed(piece, 0, 4, 0.4);
+        assert.ok(Math.hypot(nx - x, ny - y) < 0.7 && Math.abs(nz - z) < 0.7, `jumped ${[x, y, z, nx, ny, nz].map((v) => v.toFixed(2))}`);
+      }
+      assert.deepEqual(log, ['lift', 'back']);
+      const [x, y, z] = placed(piece, 0, 4, 18);
+      assert.ok(Math.hypot(x, y - 4, z - 18) < 0.2, 'changed on the way back');
     }
   });
 

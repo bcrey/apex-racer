@@ -83,6 +83,8 @@ const GRAVITY = 0.36;
 const MOST = 110;
 /** Steps before something that was knocked over may be put back, out of sight. */
 const FORGOTTEN = 420;
+/** Steps somebody waits after a leap before strolling back, how fast they go, and how far off every car has to be. */
+const CATCH_BREATH = 80, STROLL = 0.55, SAFE = 110;
 
 const clamp = (v: number, from: number, to: number) => Math.min(to, Math.max(from, v));
 const jitter = (by: number) => (Math.random() - 0.5) * by;
@@ -143,6 +145,10 @@ export class Piece {
   /** Steps left to run, and how far somebody has got up. */
   private running = 0;
   private stood = 0;
+  /** On the way back to where they were watching from, and back there. */
+  private strolling = false;
+  private walked = 0;
+  home = false;
   /** Steps since it last moved. */
   still = 0;
   /** Steps until it can be hit afresh, and the side it was hit towards. */
@@ -252,12 +258,26 @@ export class Piece {
   /** Somebody sees a car coming and leaps out of its way, towards `x, y`. */
   flee(x: number, y: number, hurry: number) {
     this.still = 0;
+    this.strolling = false;
     this.running = 26;
     this.v = [x * hurry, y * hurry, 1.7];
     this.towards = Math.atan2(y, x);
   }
 
   get flees() { return this.running > 0; }
+
+  /** Sends somebody back to their place once the coast is clear, and stops them when it no longer is. */
+  mind(clear: boolean) {
+    if (this.running > 0) return;
+    if (this.strolling && !clear) {
+      this.strolling = false;
+      this.settle();
+    } else if (!this.strolling && clear && this.still > CATCH_BREATH) {
+      this.strolling = true;
+      this.walked = 0;
+      this.still = 0;
+    }
+  }
 
   /** Before anything happens in a step. */
   begin() {
@@ -273,6 +293,7 @@ export class Piece {
     }
     this.free--;
     if (this.tumbles) this.tumble(floor);
+    else if (this.strolling) this.stroll(floor);
     else if (this.prop.kind === 'person') this.run(floor);
     else this.topple(floor);
   }
@@ -365,14 +386,40 @@ export class Piece {
       v[1] *= slow;
     }
     this.stood = Math.min(1, this.stood + 0.14);
-    this.lean += ((this.running > 6 ? 0.34 : 0) - this.lean) * 0.25;
-    this.turn = turning(-Math.sin(this.towards), Math.cos(this.towards), 0, this.lean);
-    if (this.prop.lying) {
-      // Up from the towel: the head comes round from where it lay to the top
-      const { angle } = this.prop;
-      this.turn = after(this.turn, turning(Math.sin(angle), -Math.cos(angle), 0, (Math.PI / 2) * this.stood));
-    }
+    this.bow(this.running > 6 ? 0.34 : 0);
     if (this.running <= 0 && at[2] <= ground && Math.hypot(v[0], v[1]) < 0.05 && this.lean < 0.01) this.settle();
+  }
+
+  /** Back to where they stood, a step at a time, and down on the towel again if they came from one. */
+  private stroll(floor: (x: number, y: number) => number) {
+    const { prop, at } = this;
+    const dx = prop.x - at[0], dy = prop.y - at[1], far = Math.hypot(dx, dy);
+    if (far > 0.01) {
+      const step = Math.min(far, STROLL);
+      this.walked += step;
+      this.towards = Math.atan2(dy, dx);
+      at[0] += (dx / far) * step;
+      at[1] += (dy / far) * step;
+      // Over the last few steps the ground gives way to whatever they were standing on
+      const near = Math.max(0, 1 - far / 8);
+      at[2] = floor(at[0], at[1]) * (1 - near) + prop.z * near + Math.abs(Math.sin(far * 0.42)) * 1.1 * Math.min(1, far / 4, this.walked / 6);
+      this.bow(far > 4 ? 0.08 : 0);
+      return;
+    }
+    at[2] = prop.z;
+    if (prop.lying) this.stood = Math.max(0, this.stood - 0.05);
+    this.bow(0);
+    this.home = this.lean < 0.004 && (!prop.lying || this.stood === 0);
+  }
+
+  /** Leans somebody the way they are going. */
+  private bow(goal: number) {
+    this.lean += (goal - this.lean) * 0.25;
+    this.turn = turning(-Math.sin(this.towards), Math.cos(this.towards), 0, this.lean);
+    if (!this.prop.lying) return;
+    // Up from the towel: the head comes round from where it lay to the top
+    const { angle } = this.prop;
+    this.turn = after(this.turn, turning(Math.sin(angle), -Math.cos(angle), 0, (Math.PI / 2) * this.stood));
   }
 
   private settle() {
@@ -453,7 +500,7 @@ export class LooseThings<Patch extends LoosePatch = LoosePatch> {
   }
 
   /** One physics step. Returns what was hit. */
-  step(cars: Iterable<Omit<Bumper, 'half'>>, floor: (x: number, y: number) => number): Knock[] {
+  step(cars: readonly Omit<Bumper, 'half'>[], floor: (x: number, y: number) => number): Knock[] {
     const knocks: Knock[] = [];
     for (const piece of this.pieces) piece.begin();
     this.clock++;
@@ -468,7 +515,13 @@ export class LooseThings<Patch extends LoosePatch = LoosePatch> {
       const [vx, vy] = piece.way;
       this.bump({ ...piece.box, z: 0, vx: vx * 0.8, vy: vy * 0.8, shoved: true }, floor, knocks, piece);
     }
-    for (const piece of this.pieces) piece.step(floor);
+    let home = false;
+    for (const piece of this.pieces) {
+      if (piece.prop.kind === 'person') piece.mind(!cars.some((car) => Math.abs(car.x - piece.x) < SAFE && Math.abs(car.y - piece.y) < SAFE));
+      piece.step(floor);
+      home ||= piece.home;
+    }
+    if (home) this.drop((piece) => piece.home, false);
     return knocks;
   }
 
