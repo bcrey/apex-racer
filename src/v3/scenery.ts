@@ -118,7 +118,12 @@ void main() {
     if (vSurface == ${SURFACE.cloth} && dot(n, view) < 0.0) n = -n;
     color = printInk(base * (1.0 + grain * 0.04), n, sun, grain, vOpen);
     if (vSurface == ${SURFACE.window}) color = mix(color, vec3(1.0, 0.78, 0.42) * (0.75 + 0.4 * vUv.x), uNight * step(0.35, vUv.x));
-    if (vSurface == ${SURFACE.lamp}) color = mix(color, vec3(1.0, 0.93, 0.70) * 1.15, uNight);
+    if (vSurface == ${SURFACE.lamp}) {
+      // Lit from inside: pale in the middle, amber round the rim
+      float heart = smoothstep(0.35, 0.70, dot(n, view) + grain * 0.30);
+      color = mix(color, mix(vec3(1.0, 0.74, 0.36), vec3(1.0, 0.95, 0.76), heart), uNight);
+      base *= 1.0 - uNight;
+    }
   }
   color += base * lamps(vWorld, n) * (0.45 + 0.55 * vOpen);
   outColor = vec4(color, 1.0);

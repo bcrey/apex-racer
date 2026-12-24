@@ -177,6 +177,8 @@ const EASTER_EGG_INITIALS = 'SLY';
 const GRAPHICS_MODE_STORAGE_KEY = 'apex-racer:graphics';
 /** Whether V3 was last left at night. */
 const NIGHT_STORAGE_KEY = 'apex-racer:night';
+/** How long a visit that opens in V3 waits for it before V2 stands in. */
+const V3_WAIT_MS = 2500;
 const LEVEL_STORAGE_KEY = 'apex-racer:level';
 const ADMIN_TOKEN_STORAGE_KEY = 'apex-racer:admin-token';
 /** The car colour this browser last picked, used again when it is free. */
@@ -622,6 +624,8 @@ export default function App() {
   // V3's HUD, title and instruments, which arrive together with its scene
   const [v3Look, setV3Look] = useState<V3Look | null>(null);
   const v3LookRef = useRef<V3Look | null>(null);
+  /** True while V3 may arrive any moment: too soon to show V2 in its place. */
+  const [isV3Due, setIsV3Due] = useState(true);
   const v3DialRef = useRef<HTMLCanvasElement>(null);
   const v3MapRef = useRef<HTMLCanvasElement>(null);
   const [speedMph, setSpeedMph] = useState(0);
@@ -787,9 +791,13 @@ export default function App() {
           v3Ref.current = graphics;
           v3LookRef.current = look;
           setV3Look(look);
+          setIsV3Due(false);
           resizeCanvasRef.current?.();
         })
-        .catch((error) => console.warn('V3 graphics are not available here:', error));
+        .catch((error) => {
+          console.warn('V3 graphics are not available here:', error);
+          if (mine === turn) setIsV3Due(false);
+        });
     };
     const drop = () => {
       turn++;
@@ -806,7 +814,9 @@ export default function App() {
     canvas.addEventListener('webglcontextlost', lose);
     canvas.addEventListener('webglcontextrestored', build);
     build();
+    const waited = window.setTimeout(() => setIsV3Due(false), V3_WAIT_MS);
     return () => {
+      window.clearTimeout(waited);
       canvas.removeEventListener('webglcontextlost', lose);
       canvas.removeEventListener('webglcontextrestored', build);
       drop();
@@ -2696,6 +2706,18 @@ export default function App() {
               Start Engines
             </button>
           </form>
+        </div>
+      )}
+
+      {isV3 && isV3Due && !playerInitials && (
+        // A blank sheet of V3's paper, so the title does not open with a flash of V2.
+        // The form is already there underneath, and takes what is typed
+        <div aria-hidden="true" className="absolute inset-0 z-40 grid place-items-center" style={{ background: isNight ? '#1d2747' : '#fbf0d6' }}>
+          {/* The club's badge, once the wait is long enough to notice */}
+          <svg className="w-20 transition-opacity delay-700 duration-500 starting:opacity-0" viewBox="8 0 140 100">
+            <path d="M8 100 62 0h32l54 100h-40L78 40 48 100Z" fill="#df412a" />
+            <circle cx="78" cy="82" fill={isNight ? '#fbf0d6' : '#1d2747'} r="13" />
+          </svg>
         </div>
       )}
     </div>
