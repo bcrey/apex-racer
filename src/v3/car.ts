@@ -187,7 +187,7 @@ void main() {
 
   // Paint is smooth: the crayon only shows where one tone meets the next
   float grain = (texture(uGrain, vLocal.xy * 0.052 + vLocal.z * vec2(0.031, 0.023)).r - 0.5) * 0.5;
-  float sun = smoothstep(0.25, 0.75, sunlight(vWorld + n * 0.9, 0.5) + grain * 0.4);
+  float sun = moonlit(smoothstep(0.25, 0.75, sunlight(vWorld + n * 0.9, 0.5) + grain * 0.4));
 
   vec3 base = uPaint;
   float gloss = 1.0;
@@ -314,7 +314,7 @@ ${CREAM}
 void main() {
   vec3 n = normalize(vNormal);
   float grain = texture(uGrain, vLocal.xz * 0.05 + vLocal.y * 0.03).r - 0.5;
-  float sun = sunlight(vWorld + n * 0.8, 1.2);
+  float sun = moonlit(sunlight(vWorld + n * 0.8, 1.2));
   float r = length(vLocal.xz);
   float a = atan(vLocal.z, vLocal.x) + vSpin;
   vec3 base = vec3(0.17, 0.145, 0.205);

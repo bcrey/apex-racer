@@ -159,7 +159,8 @@ float daylight(vec3 p, float grain, float patchy) {
     }
     sun *= 1.0 - 0.8 * smoothstep(0.30, 0.62, thick + grain * 0.36 + (patchy - 0.5) * 0.3);
   }
-  return sun * under;
+  // The moon's shadows are thin, but not the one that shows where a car will come down
+  return mix(moonlit(sun), sun, smoothstep(0.0, 1.2, soft)) * under;
 }
 `;
 

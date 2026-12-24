@@ -213,6 +213,7 @@ void main() {
     vec4 s = texture(uSmoke, c.xy / c.w * 0.5 + 0.5);
     sun *= 1.0 - 0.85 * smoothstep(3.0, 5.0, s.a * ${SMOKE_TALL.toFixed(1)} - keepClear(over) + grain * 2.0 + (patchy - 0.5) * 5.0);
   }
+  sun = moonlit(sun);
   vec3 glow = vec3(0.0);
 
   // Sea. It runs up beaches and rocks in waves, but lies still against a quay: there the land is

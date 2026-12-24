@@ -152,7 +152,7 @@ void main() {
   vec2 way = normalize(sunny.xy) * vec2(1.0, -1.0) * uUnit;
   float climb = length(sunny.xy) / sunny.z;
   float behind = max(relief(uv + way * 11.0) - top - 11.0 / climb, relief(uv + way * 30.0) - top - 30.0 / climb * 0.7);
-  float sun = sunlight(at + vec3(0.0, 0.0, 2.0), 2.0);
+  float sun = moonlit(sunlight(at + vec3(0.0, 0.0, 2.0), 2.0));
   float light = dot(n, sunny) - smoothstep(-6.0, 9.0, behind) * mix(0.62, 0.30, uUpright) - (1.0 - sun) * 0.42 + grain * 0.13;
 
   // Dust and smoke are two inks: they meet along a ragged edge and never blend

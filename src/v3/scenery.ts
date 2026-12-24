@@ -1,7 +1,7 @@
 // Draws the solid things around the circuit.
 import { createBuffer, Program, type GL } from './gl';
 import type { Rect } from './camera';
-import type { LooseProp, Piece } from './loose';
+import { putsOut, type Fixture, type LooseProp, type Piece } from './loose';
 import type { StaticMesh } from './mesh';
 import { meshArray, PARASOL_SPAN, SURFACE, TILE_SPAN } from './mesh';
 import { KERB_SPAN } from './kerbs';
@@ -85,8 +85,12 @@ ${PRECISION}
 ${LIGHTING}
 uniform sampler2D uSigns;
 uniform vec3 uFade;          // a car that must stay visible: x, y, radius
+uniform float uTear;         // the car is under a roof, and this is how wide the picture is torn open over it
+uniform vec3 uRoofAt;        // whose roof: its middle and the height of its floor, half its size, and which way it stands
+uniform vec4 uRoof;
 uniform float uGrainScale;
 uniform float uScreen;       // size of one dot of the screen that things thin out to, in pixels
+uniform float uAlight;       // 0 for lamps that were knocked over
 uniform float uStart;        // how far the start has been counted down: 1, 2, 3, and 0 when the lamps are out
 in vec3 vWorld;
 in vec3 vNormal;
@@ -95,6 +99,7 @@ in vec2 vUv;
 in float vOpen;
 flat in int vSurface;
 out vec4 outColor;
+const vec3 PAPER = vec3(1.0, 0.975, 0.925);
 void main() {
   vec3 n = normalize(vNormal);
   vec2 g = vWorld.xy * uGrainScale + vWorld.z * uGrainScale * vec2(0.71, 0.53);
@@ -108,9 +113,22 @@ void main() {
   float room = uFade.z * mix(0.52, 1.0, smoothstep(20.0, 60.0, vWorld.z));
   float cover = uFade.z > 0.0 ? smoothstep(room, room * 0.5, length(under - uFade.xy)) * step(14.0, vWorld.z) : 0.0;
   if (cover > 0.0 && length(fract(mat2(0.7071, 0.7071, -0.7071, 0.7071) * gl_FragCoord.xy / uScreen) - 0.5) > mix(0.74, -0.06, cover)) discard;
+  // A roof is too solid for dots: there the poster itself is torn, down to the bare paper
+  float torn = 100.0;
+  if (uTear > 0.0) {
+    vec2 off = abs(mat2(uRoof.z, -uRoof.w, uRoof.w, uRoof.z) * (vWorld.xy - uRoofAt.xy)) - uRoof.xy;
+    float outside = max(off.x, off.y);
+    // The walls go down to the floor. Around them only eaves and awnings are in the way, and whoever stands there stays whole
+    if (outside < 26.0 && vWorld.z > uRoofAt.z + (outside < 4.0 ? 2.5 : 12.5) && (outside < 0.0 || vSurface != ${SURFACE.crowd})) {
+      float rip = textureLod(uGrain, under * 0.0052, 0.0).g - 0.5, nick = textureLod(uGrain, under * 0.014 + 0.37, 0.0).g - 0.5;
+      torn = length(under - uFade.xy) + rip * 30.0 + nick * 9.0 - uTear;
+      if (torn < 0.0) discard;
+      torn -= 3.4 + (textureLod(uGrain, under * 0.0091, 0.0).g - 0.5) * 9.0;
+    }
+  }
 
   vec3 view = normalize(ray);
-  float sun = sunlight(vWorld + n * 1.2, 1.4);
+  float sun = moonlit(sunlight(vWorld + n * 1.2, 1.4));
   vec3 base = vInk;
   vec3 color;
 
@@ -153,8 +171,8 @@ void main() {
     if (vSurface == ${SURFACE.lamp}) {
       // Lit from inside: pale in the middle, amber round the rim
       float heart = smoothstep(0.35, 0.70, dot(n, view) + grain * 0.30);
-      color = mix(color, mix(vec3(1.0, 0.74, 0.36), vec3(1.0, 0.95, 0.76), heart), uNight);
-      base *= 1.0 - uNight;
+      color = mix(color, mix(vec3(1.0, 0.74, 0.36), vec3(1.0, 0.95, 0.76), heart), uNight * uAlight);
+      base *= 1.0 - uNight * uAlight;
     }
     if (vSurface == ${SURFACE.signal}) {
       // Red glass, dark until its turn comes, then white hot in the middle
@@ -163,6 +181,13 @@ void main() {
       color = mix(color * vec3(0.46, 0.40, 0.52), mix(vec3(1.0, 0.19, 0.09), vec3(1.0, 0.90, 0.68), smoothstep(0.30, 0.56, fract(turn) + grain * 0.16)), on);
       base *= 1.0 - on;
     }
+  }
+  if (torn < 3.0 && vSurface != ${SURFACE.leaves}) {
+    // Its edge curls up, and lies on a thin shadow
+    float bare = smoothstep(0.35, -0.35, torn);
+    float curl = mix(1.0, 0.58, smoothstep(2.6, 1.9, torn));
+    color = mix(color * curl, uInkLit * PAPER, bare);
+    base = mix(base * curl, PAPER, bare);
   }
   color += base * lamps(vWorld, n) * (0.45 + 0.55 * vOpen);
   outColor = vec4(color, 1.0);
@@ -252,7 +277,7 @@ export class SceneryRenderer {
 
   private drawPatches(program: Program, patches: StaticMesh[], { pieces, alpha }: Knocked, view: Rect, part: 'count' | 'casting') {
     const { gl } = this;
-    program.m3('uTurn', UPRIGHT).f3('uFrom', NOWHERE).f3('uTo', NOWHERE);
+    program.m3('uTurn', UPRIGHT).f3('uFrom', NOWHERE).f3('uTo', NOWHERE).f('uAlight', 1);
     for (const patch of patches) {
       const { vao, box } = patch;
       if (box.right < view.left || box.left > view.right || box.bottom < view.top || box.top > view.bottom) continue;
@@ -264,15 +289,19 @@ export class SceneryRenderer {
       const count = part === 'count' ? prop.order.length : prop.casting;
       if (!own || !count || x < view.left - REACH || x > view.right + REACH || y < view.top - REACH || y > view.bottom + REACH) continue;
       piece.pose(alpha, this.turn, this.from, this.to);
-      program.m3('uTurn', this.turn).f3('uFrom', this.from).f3('uTo', this.to);
+      program.m3('uTurn', this.turn).f3('uFrom', this.from).f3('uTo', this.to).f('uAlight', putsOut(prop) ? 0 : 1);
       gl.bindVertexArray(own.vao);
       gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, 0);
     }
   }
 
-  draw(patches: StaticMesh[], knocked: Knocked, view: Rect, frame: { time: number; cheer: number; start: number; fade: ArrayLike<number>; grainScale: number; screen: number }, setUniforms: (program: Program) => void) {
+  draw(patches: StaticMesh[], knocked: Knocked, view: Rect, frame: { time: number; cheer: number; start: number; fade: ArrayLike<number>; roof: Fixture | null; tear: number; grainScale: number; screen: number }, setUniforms: (program: Program) => void) {
     setUniforms(this.program.use());
-    this.program.f('uCheer', frame.cheer).f3('uFade', frame.fade).f('uGrainScale', frame.grainScale).f('uScreen', frame.screen).f('uStart', frame.start).i('uSigns', 3);
+    this.program.f('uCheer', frame.cheer).f3('uFade', frame.fade).f('uTear', frame.tear).f('uGrainScale', frame.grainScale).f('uScreen', frame.screen).f('uStart', frame.start).i('uSigns', 3);
+    if (frame.roof) {
+      const { x, y, z = 0, half, angle } = frame.roof;
+      this.program.f3('uRoofAt', [x, y, z]).f4('uRoof', [...half, Math.cos(angle), Math.sin(angle)]);
+    }
     this.drawPatches(this.program, patches, knocked, view, 'count');
   }
 

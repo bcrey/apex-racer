@@ -49,7 +49,7 @@ void main() {
   vec3 n = normalize(vNormal);
   if (dot(n, uEye - vWorld) < 0.0) n = -n;
   float grain = texture(uGrain, vWorld.xy * 0.04).r - 0.5;
-  vec3 color = printInk(vInk, n, sunlight(vWorld, 0.5), grain, 1.0) + vInk * lamps(vWorld, n);
+  vec3 color = printInk(vInk, n, moonlit(sunlight(vWorld, 0.5)), grain, 1.0) + vInk * lamps(vWorld, n);
   outColor = vec4(mix(color, vInk, vGlow), 1.0);
 }
 `;

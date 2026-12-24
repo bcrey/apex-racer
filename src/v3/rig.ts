@@ -68,6 +68,25 @@ const SQUASH = 6;
 const ALOFT = 1.2;
 /** How far a ridge can come up between the wheels before the car rests on it. */
 const CLEARANCE = 2.5;
+/** What of a car can touch the ground: how far ahead, how far aside, and how deep before it counts. Tyres give with their springs. */
+const TOUCHING = [
+  ...WHEEL_AT.map(([x, y]) => [x, y, 4] as const),
+  ...[-23, -17, -11.5, -6, 0, 6, 11.5, 17, 23].flatMap((x) => [-12, -6, 0, 6, 12].map((y) => [x, y, CLEARANCE] as const)),
+];
+const spots = new Float64Array(TOUCHING.length);
+/** How readily a car tips when it is pushed up off its middle, lengthways and sideways. */
+const LONG = 14 * 14, WIDE = 8 * 8;
+/** The steepest it is ever pushed over. */
+const STEEPEST = 1.4;
+/** How fast it can roll off something that holds up its bodywork: change of slope per step. */
+const TOPPLE = 0.1;
+/** From this high up its tyres have no say in that. */
+const NEARLY = 4;
+
+/** The plane a car sits on: its height in the middle, and its slope along the car and across it. */
+type Floor = { z: number; along: number; across: number };
+/** The turns that put a car on it, nose up and then right side down. */
+const lieOf = ({ along, across }: Floor) => ({ pitch: Math.atan(along), roll: -Math.atan(across / Math.hypot(1, along)) });
 
 /** One end of the car: its height, how fast that changes, and whether its tyres touch anything. */
 type Axle = { height: number; climb: number; down: boolean };
@@ -94,8 +113,10 @@ export class CarRig {
   /** Drawn height, and how fast it is changing. */
   private z = 0;
   private climb = 0;
-  /** True once no wheel touches anything. */
+  /** True once nothing of it touches anything. */
   private flying = false;
+  /** Held up by its bodywork, on a ridge or a corner of something. */
+  private resting = false;
   /** The highest it has been above the ground since then, and the steps since it last came down. */
   private highest = 0;
   private settled = Infinity;
@@ -126,7 +147,7 @@ export class CarRig {
     this.now = still();
     this.before = still();
     this.z = this.climb = this.shake = this.slip = this.kerb = this.push = this.gap = this.gapSpeed = this.arc = this.rise = 0;
-    this.flying = this.sideways = false;
+    this.flying = this.resting = this.sideways = false;
     this.highest = 0;
     this.settled = Infinity;
     this.bounce = false;
@@ -218,7 +239,7 @@ export class CarRig {
     this.flame *= 0.72;
 
     const ride = under.map((h, i) => (this.axles[i >> 1].down
-      ? clamp(h - (this.z + WHEEL_AT[i][0] * Math.sin(lie.pitch) - WHEEL_AT[i][1] * Math.sin(lie.roll)), -4, 4) : 0));
+      ? clamp(h - (this.z + WHEEL_AT[i][0] * Math.sin(lie.pitch) - WHEEL_AT[i][1] * Math.sin(lie.roll) * Math.cos(lie.pitch)), -4, 4) : 0));
     this.last = { speed, angle: m.angle, ground, pitch: lie.pitch, roll: lie.roll };
     this.before = this.now;
     this.now = {
@@ -255,6 +276,7 @@ export class CarRig {
     const before = this.z;
     const thrown = m.z > 0;
     const arcClimb = m.z - this.arc;
+    const had = this.axles.map((axle) => axle.height);
     let fall = 0;
 
     // On level ground the car is up as soon as the physics says so
@@ -321,36 +343,94 @@ export class CarRig {
 
     if (!this.flying) {
       this.z = (front.height + rear.height) / 2;
-      if (this.z < middle - CLEARANCE) {
-        const lift = middle - CLEARANCE - this.z;
-        this.z += lift;
-        front.height += lift;
-        rear.height += lift;
-      }
       this.climb = this.z - before;
-      if (!front.down && !rear.down) {
+      if (!front.down && !rear.down && (thrown || !this.resting)) {
         this.climb = Math.min(this.climb, (front.climb + rear.climb) / 2);
         this.letGo(m, arcClimb);
       }
     }
     this.arc = m.z;
 
+    const along = this.tiltX.value * cos + this.tiltY.value * sin, across = this.tiltY.value * cos - this.tiltX.value * sin;
     if (this.flying) {
-      const along = this.tiltX.value * cos + this.tiltY.value * sin, across = this.tiltY.value * cos - this.tiltX.value * sin;
-      return { ground, fall, lie: { pitch: Math.atan(along), roll: this.bank.value - Math.atan(across) } };
+      const at = { z: this.z, along, across: Math.tan(Math.atan(across) - this.bank.value) * Math.hypot(1, along) };
+      this.resting = this.pushOut(m, cos, sin, at);
+      if (this.resting) {
+        this.gap += at.z - this.z;
+        this.z = at.z;
+        this.rest(at, had);
+        const lean = Math.tan(this.bank.value - lieOf(at).roll);
+        this.tiltX.value = at.along * cos - lean * sin;
+        this.tiltY.value = at.along * sin + lean * cos;
+        if (!thrown) {
+          // It has come down on its bodywork
+          fall = Math.max(0, -this.climb);
+          this.flying = false;
+        }
+      }
+      return { ground, fall, lie: lieOf(at) };
     }
-    const lie = {
-      pitch: Math.atan2(front.height - rear.height, WHEELBASE),
-      // Whichever tyres touch decide how it leans
-      roll: -Math.atan2(((front.down ? under[1] - under[0] : 0) + (rear.down ? under[3] - under[2] : 0)) / (front.down && rear.down ? 2 : 1), TRACK_FRONT + TRACK_REAR),
-    };
-    const slopeX = Math.tan(lie.pitch) * cos + Math.tan(lie.roll) * sin, slopeY = Math.tan(lie.pitch) * sin - Math.tan(lie.roll) * cos;
+    // Whichever tyres touch decide how it leans. On its bodywork it takes a moment to roll off, and tyres that nearly touch count a little
+    const [a, b] = this.axles.map((axle, i) => (axle.down ? 1 : this.resting ? clamp(1 - (axle.height - floor[i]) / NEARLY, 0, 1) : 0));
+    const lean = a + b > 0 ? (a * (under[1] - under[0]) + b * (under[3] - under[2])) / (a + b) / (TRACK_FRONT + TRACK_REAR) : across;
+    const at = { z: this.z, along: (front.height - rear.height) / WHEELBASE, across: this.resting ? across + clamp(lean - across, -TOPPLE, TOPPLE) : lean };
+    this.resting = this.pushOut(m, cos, sin, at);
+    if (this.resting) {
+      this.z = at.z;
+      this.rest(at, had);
+    }
+    const slopeX = at.along * cos - at.across * sin, slopeY = at.along * sin + at.across * cos;
     this.tiltX.speed = clamp(slopeX - this.tiltX.value, -0.03, 0.03);
     this.tiltY.speed = clamp(slopeY - this.tiltY.value, -0.03, 0.03);
     this.tiltX.value = slopeX;
     this.tiltY.value = slopeY;
     this.bank.rest();
-    return { ground, fall, lie };
+    return { ground, fall, lie: lieOf(at) };
+  }
+
+  /**
+   * Bodywork does not go through timber. Every part that would is pushed out,
+   * and the car rises and tips with it, as a solid thing does.
+   */
+  private pushOut(m: Motion, cos: number, sin: number, at: Floor) {
+    if (!m.ground) return false;
+    let pushed = false;
+    // Tipping moves the parts about a little, so look again after it
+    for (let look = 0; look < 3; look++) {
+      const { pitch, roll } = lieOf(at), cp = Math.cos(pitch), cr = Math.cos(roll), skew = Math.sin(pitch) * Math.sin(roll);
+      const ahead = (x: number, y: number) => x * cp + y * skew, aside = (y: number) => y * cr;
+      TOUCHING.forEach(([x, y, give], i) => {
+        const u = ahead(x, y), v = aside(y);
+        spots[i] = m.ground!(m.x + u * cos - v * sin, m.y + u * sin + v * cos) - give;
+      });
+      let moved = false;
+      // Always at the deepest spot: that gets it out with the least lifting
+      for (let push = 0; push < 16; push++) {
+        let deepest = 0.02, which = -1;
+        TOUCHING.forEach(([x, y], i) => {
+          const deep = spots[i] - (at.z + ahead(x, y) * at.along + aside(y) * at.across);
+          if (deep > deepest) [deepest, which] = [deep, i];
+        });
+        if (which < 0) break;
+        const [x, y] = TOUCHING[which], u = ahead(x, y), v = aside(y);
+        const up = deepest / (1 + (u * u) / LONG + (v * v) / WIDE);
+        at.z += up;
+        at.along = clamp(at.along + (up * u) / LONG, -STEEPEST, STEEPEST);
+        at.across = clamp(at.across + (up * v) / WIDE, -STEEPEST, STEEPEST);
+        moved = true;
+      }
+      if (!moved) break;
+      pushed = true;
+    }
+    return pushed;
+  }
+
+  /** The wheels go where the body was pushed, and only fall as fast as that lets them. */
+  private rest({ z, along }: Floor, had: readonly number[]) {
+    this.axles.forEach((axle, i) => {
+      axle.height = z + along * WHEEL_AT[i * 2][0];
+      axle.climb = Math.min(axle.height - had[i], Math.max(0, axle.climb));
+    });
   }
 
   /** The last wheel leaves the ground. */

@@ -28,16 +28,19 @@ uniform float uNight;
 uniform float uTime;
 uniform vec3 uEye;
 
-/** 1 in the sun, 0 in shadow. The shadow map is laid flat on the ground. Moonlight casts a softer, thinner shadow. */
+/** 1 in the sun, 0 in shadow. The shadow map is laid flat on the ground. Moonlight casts a softer shadow. */
 float sunlight(vec3 p, float rough) {
   vec2 q = p.xy - uShear * p.z;
-  q += (texture(uGrain, q * 0.0085).rg - 0.5) * rough * (1.0 + 1.6 * uNight);
+  q += (texture(uGrain, q * 0.0085).rg - 0.5) * rough;
   vec3 at = vec3((q - uShadowRect.xy) * uShadowRect.zw, 1.0 - (p.z + 1.1 + ${SHADOW_FLOOR.toFixed(1)}) / ${SHADOW_RANGE.toFixed(1)});
-  vec2 e = uShadowRect.zw * (0.55 + 1.05 * uNight);
+  vec2 e = uShadowRect.zw * (0.55 + 0.45 * uNight);
   float s = texture(uShadowMap, at + vec3(e.x, e.y, 0.0)) + texture(uShadowMap, at + vec3(-e.x, e.y, 0.0))
     + texture(uShadowMap, at + vec3(e.x, -e.y, 0.0)) + texture(uShadowMap, at + vec3(-e.x, -e.y, 0.0));
-  return mix(s * 0.25, 1.0, 0.38 * uNight);
+  return s * 0.25;
 }
+
+/** The moon's shadows are thin as well. This comes last, once their edges are cut: before that, the grain would eat holes in them. */
+float moonlit(float sun) { return mix(sun, 1.0, 0.24 * uNight); }
 
 /** Lamps, beams and glows falling on a point, printed in steps like everything else. */
 vec3 lamps(vec3 p, vec3 n) {
@@ -78,6 +81,8 @@ vec3 printInk(vec3 base, vec3 n, float sun, float grain, float open) {
  * to the road, and level ground turns with the light all at once instead of breaking into patches.
  */
 vec3 printGround(vec3 base, float sun) {
+  // By moonlight the eye loses reds and yellows first: grass goes blue-green, not grey
+  base = mix(base, dot(base, vec3(0.2, 0.5, 0.3)) * vec3(0.66, 1.08, 1.28), 0.22 * uNight);
   vec3 lit = mix(uInkHalf, uInkLit, smoothstep(0.10, 0.50, uSun.z));
   return mix(base * mix(uInkShade * 1.04, lit, sun), uInkShadow, 0.42 * (1.0 - sun));
 }

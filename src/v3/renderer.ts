@@ -3,10 +3,11 @@ import { Camera, type CameraView, type Rect } from './camera';
 import { CarModel, type CarPose } from './car';
 import { CapoWorld } from './capoWorld';
 import { Chips } from './chips';
+import { Contact } from './contact';
 import { createShadowTarget, textureFromBytes, textureFromCanvas, type GL, type Program, type Target } from './gl';
 import { Lights, type Light } from './lights';
 import { moodAt, type Mood } from './look';
-import { LooseThings, overlap, type LooseProp } from './loose';
+import { LooseThings, overlap, putsOut, type Fixture, type LooseProp } from './loose';
 import type { StaticMesh } from './mesh';
 import { Rubber } from './rubber';
 import { SceneryRenderer } from './scenery';
@@ -46,6 +47,8 @@ const pause = (ms = 0) => new Promise<void>((resolve) => setTimeout(resolve, ms)
 
 /** A lamp belongs to whatever stands this close to it. */
 const LAMP_FOOT = [5, 5] as const;
+/** How wide the picture is torn open over a car under a roof, and how long that takes. */
+const TEAR = 52, TEAR_SECONDS = 0.18;
 /** Nothing around the circuit is taller than this. */
 const TALLEST = 330;
 
@@ -64,6 +67,7 @@ export class V3Renderer {
   /** The level being driven. */
   world!: World;
   private readonly empty: WebGLVertexArrayObject;
+  private readonly contact: Contact;
   readonly rubber: Rubber;
   readonly smoke: Smoke;
   readonly chips: Chips;
@@ -76,6 +80,9 @@ export class V3Renderer {
   /** The car that smoke draws back from, and by how much. */
   private keep: readonly [number, number, number] = [0, 0, 0];
   private time = 0;
+  /** The roof over the car, or the last there was, and how far the picture is torn open there, 0 to 1. */
+  private roof: Fixture | null = null;
+  private tear = 0;
   /** The world whose solid things the lights know about, and the area each world last asked for. */
   private surveyed: World | null = null;
   private readonly plans = new Map<World, Rect>();
@@ -119,6 +126,7 @@ export class V3Renderer {
     const sheet = paintSigns();
     this.signs = textureFromCanvas(gl, sheet.canvas, { filter: 'mipmap' });
     this.signRects = sheet.signs;
+    this.contact = new Contact(gl);
     this.rubber = new Rubber(gl);
     this.smoke = new Smoke(gl);
     this.chips = new Chips(gl);
@@ -165,7 +173,7 @@ export class V3Renderer {
 
   /** Draws one of everything at stamp size: shaders are compiled now and not in the middle of a lap. */
   private async rehearse() {
-    const programs = [this.car, this.scenery, this.rubber, this.smoke, this.chips, this.lights].flatMap((part) => part.allPrograms);
+    const programs = [this.car, this.scenery, this.contact, this.rubber, this.smoke, this.chips, this.lights].flatMap((part) => part.allPrograms);
     programs.push(...this.world.programs ?? []);
     while (!programs.every((program) => program.ready)) await pause(8);
     const pose: CarPose = {
@@ -199,6 +207,7 @@ export class V3Renderer {
 
   render(frame: SceneFrame) {
     const { gl, camera } = this;
+    const since = Math.min(0.1, Math.max(0, frame.time - this.time));
     this.time = frame.time;
     this.mood = moodAt(frame.night);
     this.keep = frame.focus ? [frame.focus.x, frame.focus.y, 26] : [0, 0, 0];
@@ -218,6 +227,9 @@ export class V3Renderer {
     }
     this.loose.watch(world.patches);
     this.loose.tidy(seen);
+    const roof = frame.focus && !world.open ? this.loose.roof(frame.focus.x, frame.focus.y) : null;
+    this.tear = world.open ? 0 : Math.min(1, Math.max(0, this.tear + (roof ? since : -since) / TEAR_SECONDS));
+    this.roof = roof ?? (this.tear > 0 ? this.roof : null);
     const shaded = frame.near ?? seen;
     this.placeShadow(shaded);
     const near = (car: CarPose) => car.x > seen.left - 60 && car.x < seen.right + 60 && car.y > seen.top - 60 && car.y < seen.bottom + 60;
@@ -225,7 +237,7 @@ export class V3Renderer {
     const grainScale = this.grainScale(camera.scale);
     const uniforms = (program: Program) => this.sceneUniforms(program);
     const shadowUniforms = (program: Program) => this.shadowUniforms(program);
-    const stage = { time: frame.time, cheer: frame.cheer, night: this.mood.night, start: frame.start ?? 0, grainScale, fade: frame.focus && !world.open ? [frame.focus.x, frame.focus.y, 58] : [0, 0, -1], screen: 6 * this.pixelRatio };
+    const stage = { time: frame.time, cheer: frame.cheer, night: this.mood.night, start: frame.start ?? 0, grainScale, fade: frame.focus && !world.open ? [frame.focus.x, frame.focus.y, 58] : [0, 0, -1], roof: this.roof, tear: TEAR * this.tear * (2 - this.tear), screen: 6 * this.pixelRatio };
 
     // Shadows. The map is laid out in world directions, which mirrors nothing,
     // so faces keep their usual winding there
@@ -265,6 +277,8 @@ export class V3Renderer {
     world.drawGround(seen, grainScale, camera.low ? null : this.smoke.texture, uniforms);
     frame.backdrop?.(uniforms);
     this.rubber.draw(alpha, uniforms);
+    gl.bindVertexArray(this.empty);
+    this.contact.draw(cars, this.roof, this.tear, (x, y) => world.height(x, y), this.mood.night, this.shear, uniforms);
     this.chips.draw(alpha, uniforms);
     this.car.drawGhosts(frame.cars, uniforms);
     gl.bindVertexArray(this.empty);
@@ -276,7 +290,7 @@ export class V3Renderer {
 
   /** The lamps that still stand: one that is knocked over goes out. */
   private standing(lamps: readonly Light[]) {
-    const down = this.loose.pieces.filter(({ prop: { kind } }) => kind === 'pole' || kind === 'panel' || kind === 'box');
+    const down = this.loose.pieces.filter(({ prop }) => putsOut(prop));
     if (down.length === 0) return lamps;
     return lamps.filter((lamp) => !down.some(({ prop }) => Math.abs(lamp.x - prop.x) < 90 && Math.abs(lamp.y - prop.y) < 90 && overlap({ ...lamp, angle: 0, half: LAMP_FOOT }, prop)));
   }

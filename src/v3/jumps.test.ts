@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { CarState } from '../physics';
 import { createAirState, rampsInRect, stepStuntCar, type Ramp } from '../stuntPark';
+import { bodyMatrix } from './car';
 import { JumpField, jumpHeight, KICKER } from './jumps';
 import { CarRig } from './rig';
 import { createRandom } from './textures';
@@ -10,7 +11,17 @@ const field = new JumpField();
 const ground = (x: number, y: number) => field.height(x, y);
 const jumps = rampsInRect(-9000, -9000, 9000, 9000);
 
-type Step = { z: number; pitch: number; arc: number; ground: number; sink: number; landed: boolean; fall: number; impact: number | null };
+type Step = { z: number; pitch: number; arc: number; ground: number; sink: number; body: number; landed: boolean; fall: number; impact: number | null };
+
+/** How deep the bodywork is in the ground, wherever that is deepest: its underside, from bumper to bumper. */
+function depth({ x, y, angle }: { x: number; y: number; angle: number }, { z, lie }: ReturnType<CarRig['pose']>) {
+  const m = bodyMatrix(angle, lie.pitch, lie.roll);
+  let most = -Infinity;
+  for (const a of [-21, -14, -7, 0, 7, 14, 21]) {
+    for (const b of [-11, -5.5, 0, 5.5, 11]) most = Math.max(most, ground(x + a * m[0] + b * m[3], y + a * m[1] + b * m[4]) - (z + a * m[2] + b * m[5]));
+  }
+  return most;
+}
 
 /** Drives at a jump on full gas and notes, step by step, what the physics did and what was drawn. */
 function drive(from: { x: number; y: number }, angle: number, speed: number, steer = 0, steps = 200): Step[] {
@@ -20,10 +31,10 @@ function drive(from: { x: number; y: number }, angle: number, speed: number, ste
     const input = { gas: true, brake: false, steer: air.z > 0 ? steer : 0 };
     const { event } = stepStuntCar(car, air, input);
     const { landed, fall } = rig.step({ ...car, z: air.z, input, onRoad: true, ground });
-    const { z, lie, droop } = rig.pose(1);
+    const pose = rig.pose(1), { z, lie, droop } = pose;
     const flat = Math.cos(lie.pitch);
     const sink = [15, -15].map((a) => ground(car.x + a * Math.cos(car.angle) * flat, car.y + a * Math.sin(car.angle) * flat) - (z + a * Math.sin(lie.pitch) - droop));
-    return { z, pitch: lie.pitch, arc: air.z, ground: ground(car.x, car.y), sink: Math.max(...sink), landed, fall, impact: event?.type === 'land' ? event.impact : null };
+    return { z, pitch: lie.pitch, arc: air.z, ground: ground(car.x, car.y), sink: Math.max(...sink), body: depth(car, pose), landed, fall, impact: event?.type === 'land' ? event.impact : null };
   });
 }
 
@@ -85,10 +96,27 @@ test('whatever a car hits, from wherever, it is never drawn snapping, stuck in t
     const name = `run ${n}, ${jump.kind} ${jump.id}`;
     steps.forEach((s, i) => assert.ok(i === 0 || s.z - steps[i - 1].z > -16, `${name} drops at step ${i}`));
     assert.ok(longest(steps, (s) => s.sink > 5) <= 5, `${name} sinks`);
+    assert.ok(Math.max(...steps.map((s) => s.body)) < 6, `${name} has bodywork in the timber`);
     assert.ok(longest(steps, (s) => s.arc === 0 && s.ground === 0 && s.z > 6) <= 10, `${name} hangs in the air`);
     assert.ok(longest(steps, (s) => Math.abs(s.pitch) > 0.95) <= 5, `${name} stands on end`);
     sunk += steps.filter((s) => s.sink > 5).length;
     count += steps.length;
   }
   assert.ok(sunk / count < 0.002, `${sunk} of ${count} steps inside a surface`);
+});
+
+test('a car left standing on a jump, however askew, settles on it and lies still', () => {
+  const random = createRandom(9);
+  for (let n = 0; n < 400; n++) {
+    const jump = jumps[Math.floor(random() * jumps.length)], angle = random() * Math.PI * 2;
+    const x = jump.x + (random() - 0.5) * 2.2 * jump.halfLength, y = jump.y + (random() - 0.5) * 2.2 * jump.halfWidth;
+    const rig = new CarRig(), name = `${jump.kind} ${jump.id}, spot ${n}`;
+    const poses = Array.from({ length: 150 }, () => {
+      rig.step({ x, y, angle, vx: 0, vy: 0, z: 0, input: { gas: false, brake: false, steer: 0 }, onRoad: true, ground });
+      return rig.pose(1);
+    }).slice(100);
+    const spread = (of: (pose: (typeof poses)[number]) => number) => Math.max(...poses.map(of)) - Math.min(...poses.map(of));
+    assert.ok(spread((p) => p.z) < 0.6 && spread((p) => p.lie.pitch * 14) < 0.6 && spread((p) => p.lie.roll * 11) < 0.6, `${name} shivers`);
+    assert.ok(depth({ x, y, angle }, poses[0]) < 5, `${name} is stuck in the timber`);
+  }
 });

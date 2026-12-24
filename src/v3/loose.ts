@@ -61,6 +61,9 @@ export const looseProp = (kind: LooseKind, shape: LooseShape) => ({
   half: typeof shape.half === 'number' ? [shape.half, shape.half] as const : shape.half,
 });
 
+/** Whether knocking it over puts out the lamp it carries. A car or a boat keeps its lights on. */
+export const putsOut = ({ kind }: LooseProp) => kind === 'pole' || kind === 'panel' || kind === 'box';
+
 /** Something built to stay: a house, a grandstand, the leg of a gantry. This is the ground it covers. */
 export type Fixture = Box & { z?: number; height: number };
 
@@ -75,6 +78,8 @@ export type Knock = { kind: LooseKind | 'fixed'; x: number; y: number; z: number
 
 type Quat = [x: number, y: number, z: number, w: number];
 type Box = { x: number; y: number; angle: number; half: readonly [number, number] };
+/** Anything lower or narrower than this has no inside. */
+const ROOF = 20;
 /** Steps without a touch before running into the same wall is a new blow. */
 const APART = 12;
 
@@ -468,6 +473,20 @@ export class LooseThings<Patch extends LoosePatch = LoosePatch> {
     this.patches = patches;
     const here = new Set<LoosePatch>(patches);
     this.drop((piece) => !here.has(piece.patch), true);
+  }
+
+  /** What has its roof over a spot, if anything. */
+  roof(x: number, y: number): Fixture | null {
+    for (const { box, fixed } of this.patches) {
+      if (!fixed?.length || x < box.left - NEAR || x > box.right + NEAR || y < box.top - NEAR || y > box.bottom + NEAR) continue;
+      for (const wall of fixed) {
+        const { angle, half, height, z = 0 } = wall;
+        if (height < ROOF || z > ROOF || Math.min(...half) < ROOF) continue;
+        const dx = x - wall.x, dy = y - wall.y, cos = Math.cos(angle), sin = Math.sin(angle);
+        if (Math.abs(dx * cos + dy * sin) < half[0] && Math.abs(dy * cos - dx * sin) < half[1]) return wall;
+      }
+    }
+    return null;
   }
 
   /** Puts everything back. */
