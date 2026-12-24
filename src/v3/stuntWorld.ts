@@ -5,6 +5,7 @@ import { rampsInCell, STUNT_CELL } from '../stuntPark';
 import type { Rect } from './camera';
 import type { CarPose } from './car';
 import type { Surface } from './effects';
+import { dome, domeShade, solidDome } from './domes';
 import type { GL, Program } from './gl';
 import { JumpField } from './jumps';
 import type { Light } from './lights';
@@ -14,11 +15,20 @@ import { LotPainter } from './lotPaint';
 import { MeshBuilder, type StaticMesh } from './mesh';
 import type { SignSheet } from './signs';
 import { cutStencils } from './stencils';
-import { kicker, solidKicker, solidUmbrella, umbrella } from './stuntProps';
+import { kicker, solidKicker } from './stuntProps';
 import { createRandom } from './textures';
 import type { World } from './world';
 
-type Cell = { i: number; j: number; mesh: StaticMesh | null; solid: StaticMesh | null; paint: PaintedCell; lamps: Light[] };
+type Cell = {
+  i: number;
+  j: number;
+  mesh: StaticMesh | null;
+  /** Never drawn: it only throws shadows. */
+  shade: StaticMesh | null;
+  solid: StaticMesh | null;
+  paint: PaintedCell;
+  lamps: Light[];
+};
 
 /** How far a jump, or its shadow, can reach out of its own cell. */
 const OVERHANG = 170;
@@ -64,7 +74,7 @@ export class StuntWorld implements World {
     this.life.move(grow(seen, KEEP), cars, time);
     if (changed) {
       this.order = [...this.cells.values()].sort((a, b) => a.j - b.j || a.i - b.i);
-      this.patches = [...this.order.flatMap((c) => c.mesh ?? []), this.life.mesh];
+      this.patches = [...this.order.flatMap((c) => [c.mesh ?? [], c.shade ?? []].flat()), this.life.mesh];
       this.solids = this.order.flatMap((c) => c.solid ?? []);
       this.lamps = this.order.flatMap((c) => c.lamps);
     }
@@ -104,12 +114,13 @@ export class StuntWorld implements World {
 
   private raise(i: number, j: number): Cell {
     const random = createRandom(i * 7919 + j * 104729 + 11);
-    const jumps = new MeshBuilder(), solids = new MeshBuilder();
+    const jumps = new MeshBuilder(), shades = new MeshBuilder(), solids = new MeshBuilder();
     const lamps: Light[] = [];
     for (const ramp of rampsInCell(i, j)) {
       if (ramp.kind === 'bump') {
-        lamps.push(...umbrella(jumps, ramp, random));
-        solidUmbrella(solids, ramp);
+        lamps.push(...dome(jumps, ramp, this.painter.gallery.around(ramp.x, ramp.y, 0).find((p) => p.ramp?.id === ramp.id)?.card));
+        domeShade(shades, ramp);
+        solidDome(solids, ramp);
       } else {
         lamps.push(...kicker(jumps, ramp, this.signs, random));
         solidKicker(solids, ramp);
@@ -117,11 +128,12 @@ export class StuntWorld implements World {
     }
     this.life.settle(i, j);
     const upload = (b: MeshBuilder) => (b.indexCount > 0 ? b.upload(this.gl) : null);
-    return { i, j, mesh: upload(jumps), solid: upload(solids), paint: this.lot.upload(this.painter.paint(i, j)), lamps };
+    const shade = upload(shades);
+    return { i, j, mesh: upload(jumps), shade: shade && { ...shade, count: 0 }, solid: upload(solids), paint: this.lot.upload(this.painter.paint(i, j)), lamps };
   }
 
-  private free({ mesh, solid, paint }: Cell) {
-    for (const built of [mesh, solid]) {
+  private free({ mesh, shade, solid, paint }: Cell) {
+    for (const built of [mesh, shade, solid]) {
       if (!built) continue;
       this.gl.deleteVertexArray(built.vao);
       for (const buffer of built.buffers) this.gl.deleteBuffer(buffer);
