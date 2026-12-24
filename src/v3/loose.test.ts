@@ -185,6 +185,24 @@ describe('things that are not bolted down', () => {
     assert.deepEqual(log, ['lift', 'back', 'lift', 'gone']);
   });
 
+  it('knows the house that hides a car from the camera, and which one when there are two', () => {
+    const house = { x: 0, y: 0, angle: 0, half: [60, 30], height: 40, block: true } as const;
+    const next = { ...house, x: 130 }, stand = { x: 0, y: 900, angle: 0, half: [60, 30], height: 58 } as const;
+    const things = new LooseThings({ lift: () => {}, replace: () => {} });
+    things.watch([{ box: { left: -400, top: -400, right: 400, bottom: 1300 }, fixed: [house, next, stand] }]);
+    // It looks down from the south, so whatever stands a little to the north of a wall is out of sight
+    const over = (x: number, y: number) => things.roofs(x, y, [x, y + 560, 910]);
+    assert.deepEqual(over(0, 0), [house]);
+    assert.deepEqual(over(0, -50), [house], 'behind the house');
+    assert.deepEqual(over(0, -100), [], 'far behind it');
+    assert.deepEqual(over(0, 70), [], 'in front of it');
+    assert.deepEqual(over(80, 0), [next, house], 'closer to the one next door');
+    assert.deepEqual(over(50, 0), [house, next]);
+    // A grandstand is open to the front, and only hides who is in it
+    assert.deepEqual(over(0, 900), [stand]);
+    assert.deepEqual(over(0, 860), []);
+  });
+
   it('throws sparks off a wall that stays, one blow at a time, and none from under the roof', () => {
     const house = { x: 0, y: 40, angle: 0, half: [60, 30], height: 40 } as const;
     const things = new LooseThings({ lift: () => assert.fail('a house was lifted'), replace: () => {} });

@@ -49,8 +49,10 @@ const pause = (ms = 0) => new Promise<void>((resolve) => setTimeout(resolve, ms)
 
 /** A lamp belongs to whatever stands this close to it. */
 const LAMP_FOOT = [5, 5] as const;
-/** How wide the picture is torn open over a car under a roof, and how long that takes. */
-const TEAR = 52, TEAR_SECONDS = 0.18;
+/** How wide the picture is torn open over a car that a house would hide: enough for the car, and no more than leaves something of a small house. */
+const TEAR = [33, 52] as const;
+/** How fast that goes, and how long it takes to close again. */
+const TEAR_RATE = 24, MEND_SECONDS = 0.22;
 const WHEELS = [[AXLE_FRONT, -TRACK_FRONT], [AXLE_FRONT, TRACK_FRONT], [AXLE_REAR, -TRACK_REAR], [AXLE_REAR, TRACK_REAR]] as const;
 /** Nothing around the circuit is taller than this. */
 const TALLEST = 330;
@@ -84,8 +86,8 @@ export class V3Renderer {
   /** The car that smoke draws back from, and by how much. */
   private keep: readonly [number, number, number] = [0, 0, 0];
   private time = 0;
-  /** The roof over the car, or the last there was, and how far the picture is torn open there, 0 to 1. */
-  private roof: Fixture | null = null;
+  /** The houses over the car, or the last there were, and how wide the picture is torn open there. */
+  private roofs: Fixture[] = [];
   private tear = 0;
   /** The world whose solid things the lights know about, and the area each world last asked for. */
   private surveyed: World | null = null;
@@ -240,9 +242,15 @@ export class V3Renderer {
     }
     this.loose.watch(world.patches);
     this.loose.tidy(seen);
-    const roof = frame.focus && !world.open ? this.loose.roof(frame.focus.x, frame.focus.y) : null;
-    this.tear = world.open ? 0 : Math.min(1, Math.max(0, this.tear + (roof ? since : -since) / TEAR_SECONDS));
-    this.roof = roof ?? (this.tear > 0 ? this.roof : null);
+    const roofs = frame.focus && !world.open ? this.loose.roofs(frame.focus.x, frame.focus.y, camera.eye) : [];
+    if (roofs.length) {
+      const [wide, deep] = roofs[0].half;
+      this.tear += (Math.min(TEAR[1], Math.max(TEAR[0], (wide + deep) * 0.66)) - this.tear) * (1 - Math.exp(-since * TEAR_RATE));
+      this.roofs = roofs;
+    } else {
+      this.tear = world.open ? 0 : Math.max(0, this.tear - (since / MEND_SECONDS) * TEAR[1]);
+      if (this.tear === 0) this.roofs = roofs;
+    }
     const shaded = frame.near ?? seen;
     this.placeShadow(shaded);
     const near = (car: CarPose) => car.x > seen.left - 60 && car.x < seen.right + 60 && car.y > seen.top - 60 && car.y < seen.bottom + 60;
@@ -251,7 +259,7 @@ export class V3Renderer {
     const grainScale = this.grainScale(camera.scale);
     const uniforms = (program: Program) => this.sceneUniforms(program);
     const shadowUniforms = (program: Program) => this.shadowUniforms(program);
-    const stage = { time: frame.time, cheer: frame.cheer, night: this.mood.night, start: frame.start ?? 0, grainScale, fade: frame.focus && !world.open ? [frame.focus.x, frame.focus.y, 58] : [0, 0, -1], roof: this.roof, tear: TEAR * this.tear * (2 - this.tear), screen: 6 * this.pixelRatio };
+    const stage = { time: frame.time, cheer: frame.cheer, night: this.mood.night, start: frame.start ?? 0, grainScale, fade: frame.focus && !world.open ? [frame.focus.x, frame.focus.y, 58] : [0, 0, -1], roofs: this.roofs, tear: this.tear, screen: 6 * this.pixelRatio };
 
     // Shadows. The map is laid out in world directions, which mirrors nothing,
     // so faces keep their usual winding there
@@ -265,7 +273,7 @@ export class V3Renderer {
     gl.clear(gl.DEPTH_BUFFER_BIT);
     const alpha = frame.alpha ?? 1;
     const knocked = { pieces: this.loose.pieces, alpha };
-    this.scenery.drawShadow(world.patches, knocked, this.shadowReach(shaded), stage, shadowUniforms);
+    this.scenery.drawShadow(world.patches, knocked, this.shadowReach(shaded), camera.eye, stage, shadowUniforms);
     this.car.drawShadow(cars, shadowUniforms);
 
     this.lights.gather([...(frame.lights ?? []), ...(world.movingLights?.(frame.time, this.mood.night, frame.start ?? 0) ?? []), ...(this.mood.night > 0.05 ? this.standing(world.lamps).map((l) => ({ ...l, color: dimmed(l.color, this.mood.night) })) : [])], shaded);
@@ -297,7 +305,7 @@ export class V3Renderer {
     frame.backdrop?.(uniforms);
     this.rubber.draw(alpha, uniforms);
     gl.bindVertexArray(this.empty);
-    this.contact.draw(cars, this.roof, this.tear, (x, y) => world.height(x, y), this.mood.night, this.shear, uniforms);
+    this.contact.draw(cars, this.roofs, Math.min(1, this.tear / TEAR[0]), (x, y) => world.height(x, y), this.mood.night, this.shear, uniforms);
     this.chips.draw(alpha, uniforms);
     this.car.drawGhosts(frame.cars, uniforms);
     gl.bindVertexArray(this.empty);

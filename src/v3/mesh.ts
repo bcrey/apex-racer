@@ -161,6 +161,13 @@ export class MeshBuilder {
     return this;
   }
 
+  /** Leaves too close together for the sun to get through: what `build` draws throws a whole shadow. */
+  dense(build: () => void) {
+    this.moving(0, 1);
+    build();
+    this.moving(0, 0);
+  }
+
   /** `open` is how much sky the point sees; `u, v` are atlas coordinates or animation controls, 0 to 1. */
   vertex(x: number, y: number, z: number, nx: number, ny: number, nz: number, open = 1, u = this.motion[0], v = this.motion[1]) {
     if ((this.vertexCount + 1) * STRIDE > this.buffer.byteLength) this.growVertices();

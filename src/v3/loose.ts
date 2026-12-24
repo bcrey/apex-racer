@@ -67,8 +67,8 @@ export const looseProp = (kind: LooseKind, shape: LooseShape) => ({
 /** Whether knocking it over puts out the lamp it carries. A car or a boat keeps its lights on. */
 export const putsOut = ({ kind }: LooseProp) => kind === 'pole' || kind === 'panel' || kind === 'box';
 
-/** Something built to stay: a house, a grandstand, the leg of a gantry. This is the ground it covers. */
-export type Fixture = Box & { z?: number; height: number };
+/** Something built to stay: a house, a grandstand, the leg of a gantry. This is the ground it covers. A `block` is as wide at the top as at its foot, and hides what is behind it. */
+export type Fixture = Box & { z?: number; height: number; block?: boolean };
 
 /** A patch of land, as far as this file cares. */
 export type LoosePatch = { box: { left: number; top: number; right: number; bottom: number }; loose?: readonly LooseProp[]; fixed?: readonly Fixture[] };
@@ -81,8 +81,10 @@ export type Knock = { kind: LooseKind | 'fixed'; x: number; y: number; z: number
 
 type Quat = [x: number, y: number, z: number, w: number];
 type Box = { x: number; y: number; angle: number; half: readonly [number, number] };
-/** Anything lower or narrower than this has no inside. */
-const ROOF = 20;
+/** Anything lower than this has no inside, nor has anything narrower, unless it is a hut. */
+const ROOF = 20, HUT = 15;
+/** A house counts from this far off: by then an awning may be over the nose of a car. And its neighbours count with it, if they are near enough to be in the same hole. */
+const EAVES = 36, NEIGHBOURS = 62;
 /** Steps without a touch before running into the same wall is a new blow. */
 const APART = 12;
 
@@ -524,18 +526,28 @@ export class LooseThings<Patch extends LoosePatch = LoosePatch> {
     this.drop((piece) => !here.has(piece.patch), true);
   }
 
-  /** What has its roof over a spot, if anything. */
-  roof(x: number, y: number): Fixture | null {
+  /** What hides a spot on the ground from the `eye`, or is about to: the house over it, or the one in front of it, and then those next door. */
+  roofs(x: number, y: number, eye: ArrayLike<number>): Fixture[] {
+    const near: { wall: Fixture; off: number }[] = [];
     for (const { box, fixed } of this.patches) {
       if (!fixed?.length || x < box.left - NEAR || x > box.right + NEAR || y < box.top - NEAR || y > box.bottom + NEAR) continue;
       for (const wall of fixed) {
-        const { angle, half, height, z = 0 } = wall;
-        if (height < ROOF || z > ROOF || Math.min(...half) < ROOF) continue;
-        const dx = x - wall.x, dy = y - wall.y, cos = Math.cos(angle), sin = Math.sin(angle);
-        if (Math.abs(dx * cos + dy * sin) < half[0] && Math.abs(dy * cos - dx * sin) < half[1]) return wall;
+        const { angle, half, height, z = 0, block } = wall;
+        if (height < ROOF || z > ROOF || Math.min(...half) < (block ? HUT : ROOF)) continue;
+        const cos = Math.cos(angle), sin = Math.sin(angle);
+        // Up along the line of sight, until it is above the roof
+        const steps = block ? Math.ceil((z + height) / ROOF) : 0;
+        let off = Infinity;
+        for (let i = 0; i <= steps; i++) {
+          const up = steps ? ((z + height) * i) / steps / eye[2] : 0;
+          const dx = x + (eye[0] - x) * up - wall.x, dy = y + (eye[1] - y) * up - wall.y;
+          off = Math.min(off, Math.max(Math.abs(dx * cos + dy * sin) - half[0], Math.abs(dy * cos - dx * sin) - half[1]));
+        }
+        if (off < (block ? NEIGHBOURS : 0)) near.push({ wall, off });
       }
     }
-    return null;
+    near.sort((a, b) => a.off - b.off);
+    return near.length && near[0].off < EAVES ? near.map(({ wall }) => wall) : [];
   }
 
   /** Puts everything back. */

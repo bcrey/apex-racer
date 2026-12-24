@@ -24,6 +24,44 @@ uniform float uPaper;         // how far one pixel is on that paper, 0 in the ra
 vec4 crayon(vec2 onWorld) { return texture(uGrain, uPaper > 0.0 ? gl_FragCoord.xy * uPaper : onWorld); }
 `;
 
+/** No more houses than this are torn open at a time. */
+export const ROOFS = 5;
+
+/**
+ * A house is too solid to thin out into dots. Over a car that one would hide, the poster itself is torn open, down to the bare paper.
+ * The tear runs straight from one kink to the next, as in a heavy paper, and never leaves an island.
+ */
+export const TEAR = `
+uniform vec3 uFade;           // the car that must stay visible: x, y, radius
+uniform float uTear;          // how wide the hole over it is, 0 without one
+uniform int uRoofs;           // the houses it goes through
+uniform vec4 uRoofAt[${ROOFS}];      // the middle of each, the height of its floor and that of its roof
+uniform vec4 uRoof[${ROOFS}];        // half its size, and which way it stands
+/** Heights at random, and flat facets between them. */
+float facet(vec2 p) {
+  p += (p.x + p.y) * 0.3660254;
+  ivec2 i = ivec2(floor(p));
+  vec2 f = fract(p);
+  float a = texelFetch(uGrain, i & 255, 0).a, b = texelFetch(uGrain, (i + (f.x > f.y ? ivec2(1, 0) : ivec2(0, 1))) & 255, 0).a, c = texelFetch(uGrain, (i + 1) & 255, 0).a;
+  return a * (1.0 - max(f.x, f.y)) + b * abs(f.x - f.y) + c * min(f.x, f.y);
+}
+/** Below 0 the paper is gone. \`under\` is the spot on the ground that a point of the house hides. */
+float tear(vec2 under) {
+  return length(under - uFade.xy) + (facet(under / 28.0) - 0.5) * 17.0 + (facet(under / 12.0 + 5.5) - 0.5) * 3.0 - uTear;
+}
+/** How far outside the walls of the nearest one, and how high its floor and its roof are. */
+vec3 house(vec2 p) {
+  vec3 near = vec3(1000.0, 0.0, 0.0);
+  for (int i = 0; i < uRoofs; i++) {
+    vec4 at = uRoofAt[i], roof = uRoof[i];
+    vec2 off = abs(mat2(roof.z, -roof.w, roof.w, roof.z) * (p - at.xy)) - roof.xy;
+    float outside = max(off.x, off.y);
+    if (outside < near.x) near = vec3(outside, at.zw);
+  }
+  return near;
+}
+`;
+
 export const LIGHTING = `
 ${CRAYON}
 uniform vec3 uSun;

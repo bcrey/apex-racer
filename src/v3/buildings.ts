@@ -128,7 +128,7 @@ export function house(land: Scenery, x: number, y: number, angle: number, random
   const { length: l, width: w, floors = 2, wall = pick(random, PLASTER), roof = 'hip', tiles = pick(random, TILES), shutter = pick(random, SHUTTERS), z = 0, awning } = options;
   const b = land.at(x, y, z, angle);
   const high = floors * STOREY + 4;
-  land.fixed({ x, y, z, angle, half: [l / 2, w / 2], height: high });
+  land.fixed({ x, y, z, angle, half: [l / 2, w / 2], height: high, block: true });
   b.ink(wall, SURFACE.stone).box(0, 0, 0, l, w, high);
   for (const side of seen(angle)) {
     const [across, at] = side === 'south' || side === 'north' ? [l, w / 2] : [w, l / 2];
@@ -331,7 +331,7 @@ export function chapel(land: Scenery, x: number, y: number, angle: number, rando
   const b = land.at(x, y, z, angle);
   // The nave runs away from the front, which looks along +y
   const high = 58;
-  land.fixed({ x, y, z, angle, half: [width / 2, length / 2], height: high });
+  land.fixed({ x, y, z, angle, half: [width / 2, length / 2], height: high, block: true });
   b.ink(wall, SURFACE.stone).box(0, 0, 0, width, length, high);
   b.face([[width / 2, length / 2, high], [-width / 2, length / 2, high], [0, length / 2, high + (width / 2) * 0.6]]);
   tiledRoof(b, width, length, high, pick(random, TILES), 'gable', 0.6, 3);
@@ -410,7 +410,7 @@ export function dryWall(land: Scenery, line: readonly Turn[], random: Random, he
 
 /** A raised stretch of ground held up by a wall, paved on top. */
 export function terrace(land: Scenery, x: number, y: number, angle: number, length: number, width: number, height: number, top: Ink = INK.concrete, wall: Ink = INK.rose) {
-  land.fixed({ x, y, angle, half: [length / 2, width / 2], height });
+  land.fixed({ x, y, angle, half: [length / 2, width / 2], height, block: true });
   land.at(x, y, 0, angle).ink(wall, SURFACE.stone).box(0, 0, 0, length, width, height, top);
 }
 

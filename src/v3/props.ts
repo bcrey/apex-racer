@@ -105,18 +105,17 @@ function growCypress(land: Scenery, x: number, y: number, random: Random, size: 
   trunk(b, 0, 0, 0, 0, 0, 14, 2.4, 2.2);
   const green = mixRgb(rgb(INK.pineDark), rgb(INK.pine), random() * 0.6);
   const lean = between(random, -3, 3);
-  // Too dense for the sun to get through
-  b.moving(0, 1);
   const steps = 6;
-  for (let i = 0; i < steps; i++) {
-    const t = i / (steps - 1);
-    const r = width * Math.sin(Math.PI * Math.pow(0.14 + t * 0.80, 0.75)) * (1 - t * 0.25) + 1.6;
-    b.ink(mixRgb(green, rgb(INK.pineDark), random() * 0.4), SURFACE.leaves);
-    b.blob(lean * t * t + between(random, -1, 1), between(random, -1, 1), 14 + t * (height - 22), r, r, height * 0.17, {
-      rough: 0.09, seed: Math.floor(random() * 1e6), under: 0.35, crown: { x: 0, y: 0, z: 10 + t * (height - 30), mix: 0.55 },
-    });
-  }
-  b.moving(0, 0);
+  b.dense(() => {
+    for (let i = 0; i < steps; i++) {
+      const t = i / (steps - 1);
+      const r = width * Math.sin(Math.PI * Math.pow(0.14 + t * 0.80, 0.75)) * (1 - t * 0.25) + 1.6;
+      b.ink(mixRgb(green, rgb(INK.pineDark), random() * 0.4), SURFACE.leaves);
+      b.blob(lean * t * t + between(random, -1, 1), between(random, -1, 1), 14 + t * (height - 22), r, r, height * 0.17, {
+        rough: 0.09, seed: Math.floor(random() * 1e6), under: 0.35, crown: { x: 0, y: 0, z: 10 + t * (height - 30), mix: 0.55 },
+      });
+    }
+  });
 }
 
 const SILVER: Rgb = [0.60, 0.68, 0.52];
@@ -178,7 +177,7 @@ function growBush(land: Scenery, x: number, y: number, random: Random, size: num
     const a = random() * 6.28, d = i === 0 ? 0 : between(random, 5, 11) * size;
     const r = between(random, 6, 11) * size;
     b.ink(mixRgb(green, rgb(INK.pineDark), random() * 0.3), SURFACE.leaves);
-    b.blob(Math.cos(a) * d, Math.sin(a) * d, r * 0.62, r, r, r * 0.8, { rough: 0.14, seed: Math.floor(random() * 1e6), under: 0.8 });
+    b.dense(() => b.blob(Math.cos(a) * d, Math.sin(a) * d, r * 0.62, r, r, r * 0.8, { rough: 0.14, seed: Math.floor(random() * 1e6), under: 0.8 }));
     if (!flower) continue;
     for (let k = 0; k < 5; k++) {
       const c = random() * 6.28, e = random() * r * 0.8;

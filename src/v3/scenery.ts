@@ -6,7 +6,7 @@ import type { StaticMesh } from './mesh';
 import { meshArray, PARASOL_SPAN, SURFACE, TILE_SPAN } from './mesh';
 import { KERB_SPAN } from './kerbs';
 import { INK, rgb } from './look';
-import { LIGHTING, PRECISION, SHADOW_POSITION } from './shaders';
+import { LIGHTING, PRECISION, ROOFS, SHADOW_POSITION, TEAR } from './shaders';
 
 const glsl = (hex: string) => `vec3(${rgb(hex).map((v) => v.toFixed(4)).join(', ')})`;
 
@@ -83,11 +83,8 @@ void main() {
 const FRAGMENT = `
 ${PRECISION}
 ${LIGHTING}
+${TEAR}
 uniform sampler2D uSigns;
-uniform vec3 uFade;          // a car that must stay visible: x, y, radius
-uniform float uTear;         // the car is under a roof, and this is how wide the picture is torn open over it
-uniform vec3 uRoofAt;        // whose roof: its middle and the height of its floor, half its size, and which way it stands
-uniform vec4 uRoof;
 uniform float uGrainScale;
 uniform float uScreen;       // size of one dot of the screen that things thin out to, in pixels
 uniform float uAlight;       // 0 for lamps that were knocked over
@@ -106,26 +103,28 @@ void main() {
   vec4 fine = crayon(g);
   float grain = fine.r - 0.5;
 
-  // Anything standing between the camera and the car opens up round it, and the opening has a printed rim of dots
   vec3 ray = uEye - vWorld;
   vec2 under = vWorld.xy - ray.xy * (vWorld.z / ray.z);
-  // High branches make room for the car, low things only for what they would hide of it
-  float room = uFade.z * mix(0.52, 1.0, smoothstep(20.0, 60.0, vWorld.z));
-  float cover = uFade.z > 0.0 ? smoothstep(room, room * 0.5, length(under - uFade.xy)) * step(14.0, vWorld.z) : 0.0;
-  if (cover > 0.0 && length(fract(mat2(0.7071, 0.7071, -0.7071, 0.7071) * gl_FragCoord.xy / uScreen) - 0.5) > mix(0.74, -0.06, cover)) discard;
-  // A roof is too solid for dots: there the poster itself is torn, down to the bare paper
-  float torn = 100.0;
+  float torn = 100.0, lee = 0.0;
+  bool built = false;
   if (uTear > 0.0) {
-    vec2 off = abs(mat2(uRoof.z, -uRoof.w, uRoof.w, uRoof.z) * (vWorld.xy - uRoofAt.xy)) - uRoof.xy;
-    float outside = max(off.x, off.y);
     // The walls go down to the floor. Around them only eaves and awnings are in the way, and whoever stands there stays whole
-    if (outside < 26.0 && vWorld.z > uRoofAt.z + (outside < 4.0 ? 2.5 : 12.5) && (outside < 0.0 || vSurface != ${SURFACE.crowd})) {
-      float rip = textureLod(uGrain, under * 0.0052, 0.0).g - 0.5, nick = textureLod(uGrain, under * 0.014 + 0.37, 0.0).g - 0.5;
-      torn = length(under - uFade.xy) + rip * 30.0 + nick * 9.0 - uTear;
+    vec3 at = house(vWorld.xy);
+    built = at.x < 26.0 && vWorld.z > at.y + (at.x < 4.0 ? 2.5 : 12.5) && (at.x < 0.0 || vSurface != ${SURFACE.crowd});
+    if (built) {
+      torn = tear(under);
       if (torn < 0.0) discard;
-      torn -= 3.4 + (textureLod(uGrain, under * 0.0091, 0.0).g - 0.5) * 9.0;
+      // It was pulled away towards you: that is where most of the bare paper shows. The edge stands up, and throws a thin shadow
+      vec2 way = normalize(under - uFade.xy);
+      torn -= 1.2 + smoothstep(-0.6, 1.0, dot(way, vec2(-0.45, 0.89))) * (1.4 + 4.6 * facet(under / 21.0 + 9.3));
+      lee = 3.8 * smoothstep(-0.1, 0.8, dot(way, -normalize(uSun.xy)));
     }
   }
+  // Anything else between the camera and the car opens up round it, and the opening has a printed rim of dots
+  // High branches make room for the car, low things only for what they would hide of it
+  float room = uFade.z * mix(0.52, 1.0, smoothstep(20.0, 60.0, vWorld.z));
+  float cover = uFade.z > 0.0 && !built ? smoothstep(room, room * 0.5, length(under - uFade.xy)) * step(14.0, vWorld.z) : 0.0;
+  if (cover > 0.0 && length(fract(mat2(0.7071, 0.7071, -0.7071, 0.7071) * gl_FragCoord.xy / uScreen) - 0.5) > mix(0.74, -0.06, cover)) discard;
 
   vec3 view = normalize(ray);
   // The deck of a jump can lie almost along the sunbeams. Then grain would decide between light and shade, speck by speck: a board is one or the other
@@ -191,10 +190,9 @@ void main() {
       base *= 1.0 - on;
     }
   }
-  if (torn < 3.0 && vSurface != ${SURFACE.leaves}) {
-    // Its edge curls up, and lies on a thin shadow
-    float bare = smoothstep(0.35, -0.35, torn);
-    float curl = mix(1.0, 0.58, smoothstep(2.6, 1.9, torn));
+  if (torn < lee + 1.0) {
+    float bare = smoothstep(0.3, -0.3, torn + grain * 0.7);
+    vec3 curl = mix(vec3(1.0), vec3(0.62, 0.54, 0.74), smoothstep(0.3, -0.3, torn - lee));
     color = mix(color * curl, uInkLit * PAPER, bare);
     base = mix(base * curl, PAPER, bare);
   }
@@ -207,12 +205,11 @@ const SHADOW_VERTEX = `
 ${PRECISION}
 ${ATTRIBUTES}
 ${SHADOW_POSITION}
-out vec2 vFoot;
+out vec3 vWorld;
 flat out float vGaps;
 void main() {
   int surface = int(aInk.w + 0.5);
-  vec3 p = knocked(stir(aPosition, surface));
-  vFoot = p.xy - uShear * p.z;
+  vec3 p = vWorld = knocked(stir(aPosition, surface));
   vGaps = surface == ${SURFACE.leaves} ? 1.0 - aUv.y : 0.0;
   gl_Position = shadowPosition(p);
 }
@@ -224,11 +221,20 @@ const SHADOW_FRAGMENT = `
 ${PRECISION}
 uniform sampler2D uGrain;
 uniform float uTime;
-in vec2 vFoot;
+uniform vec2 uShear;
+uniform vec3 uEye;
+${TEAR}
+in vec3 vWorld;
 flat in float vGaps;
 void main() {
+  // What stood on a roof and was torn away with it takes its shadow along
+  if (uTear > 0.0) {
+    vec3 at = house(vWorld.xy);
+    if (at.x < 0.0 && vWorld.z > at.z + 0.5 && tear(vWorld.xy - (uEye.xy - vWorld.xy) * (vWorld.z / (uEye.z - vWorld.z))) < 0.0) discard;
+  }
   if (vGaps == 0.0) return;
-  vec2 at = vFoot + vec2(sin(uTime * 0.9 + vFoot.y * 0.02), cos(uTime * 0.7 + vFoot.x * 0.02)) * 1.3;
+  vec2 foot = vWorld.xy - uShear * vWorld.z;
+  vec2 at = foot + vec2(sin(uTime * 0.9 + foot.y * 0.02), cos(uTime * 0.7 + foot.x * 0.02)) * 1.3;
   if (textureLod(uGrain, at * 0.0021, 0.0).r > 1.0 - 0.30 * vGaps) discard;
 }
 `;
@@ -237,6 +243,9 @@ const UPRIGHT = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
 const NOWHERE = [0, 0, 0] as const;
 /** Things reach about this far from where they stand. */
 const REACH = 120;
+
+/** How the picture is opened up over the car: how far things thin out, the houses that are torn open and how wide. */
+type Opening = { fade: ArrayLike<number>; roofs: readonly Fixture[]; tear: number };
 
 /** What was knocked over, and how far between physics steps this frame falls. */
 export type Knocked = { pieces: readonly Piece[]; alpha: number };
@@ -304,19 +313,26 @@ export class SceneryRenderer {
     }
   }
 
-  draw(patches: StaticMesh[], knocked: Knocked, view: Rect, frame: { time: number; cheer: number; start: number; fade: ArrayLike<number>; roof: Fixture | null; tear: number; grainScale: number; screen: number }, setUniforms: (program: Program) => void) {
-    setUniforms(this.program.use());
-    this.program.f('uCheer', frame.cheer).f3('uFade', frame.fade).f('uTear', frame.tear).f('uGrainScale', frame.grainScale).f('uScreen', frame.screen).f('uStart', frame.start).i('uSigns', 3);
-    if (frame.roof) {
-      const { x, y, z = 0, half, angle } = frame.roof;
-      this.program.f3('uRoofAt', [x, y, z]).f4('uRoof', [...half, Math.cos(angle), Math.sin(angle)]);
+  private open(program: Program, { fade, roofs, tear }: Opening) {
+    const count = Math.min(ROOFS, roofs.length);
+    program.f3('uFade', fade).f('uTear', count ? tear : 0).i('uRoofs', count);
+    for (let i = 0; i < count; i++) {
+      const { x, y, z = 0, height, half, angle } = roofs[i];
+      program.f4(`uRoofAt[${i}]`, [x, y, z, z + height]).f4(`uRoof[${i}]`, [...half, Math.cos(angle), Math.sin(angle)]);
     }
+  }
+
+  draw(patches: StaticMesh[], knocked: Knocked, view: Rect, frame: Opening & { time: number; cheer: number; start: number; grainScale: number; screen: number }, setUniforms: (program: Program) => void) {
+    setUniforms(this.program.use());
+    this.program.f('uCheer', frame.cheer).f('uGrainScale', frame.grainScale).f('uScreen', frame.screen).f('uStart', frame.start).i('uSigns', 3);
+    this.open(this.program, frame);
     this.drawPatches(this.program, patches, knocked, view, 'count');
   }
 
-  drawShadow(patches: StaticMesh[], knocked: Knocked, view: Rect, frame: { time: number; cheer: number; night: number }, setUniforms: (program: Program) => void) {
+  drawShadow(patches: StaticMesh[], knocked: Knocked, view: Rect, eye: ArrayLike<number>, frame: Opening & { time: number; cheer: number; night: number }, setUniforms: (program: Program) => void) {
     setUniforms(this.shadow.use());
-    this.shadow.f('uTime', frame.time).f('uCheer', frame.cheer).f('uNight', frame.night).i('uGrain', 0);
+    this.shadow.f('uTime', frame.time).f('uCheer', frame.cheer).f('uNight', frame.night).f3('uEye', eye).i('uGrain', 0);
+    this.open(this.shadow, frame);
     this.drawPatches(this.shadow, patches, knocked, view, 'casting');
   }
 }

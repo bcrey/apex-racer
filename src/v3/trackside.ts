@@ -86,7 +86,7 @@ const TEAMS: readonly (readonly [string, string])[] = [[INK.vermilion, INK.cream
 /** Ten garages in a row with a terrace on the roof. The pit lane runs along the north side. */
 export function pitBuilding(land: Scenery, x0: number, y: number, bay: number, numbers: readonly SignRect[], random: Random) {
   const deep = 58, high = 32;
-  land.fixed({ x: x0 + (numbers.length / 2) * bay, y, angle: 0, half: [(numbers.length / 2) * bay, deep / 2], height: high });
+  land.fixed({ x: x0 + (numbers.length / 2) * bay, y, angle: 0, half: [(numbers.length / 2) * bay, deep / 2], height: high, block: true });
   numbers.forEach((number, i) => {
     const x = x0 + (i + 0.5) * bay;
     const [ink, pale] = TEAMS[i % TEAMS.length];

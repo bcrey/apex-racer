@@ -76,10 +76,10 @@ export class Contact {
 
   /**
    * Expects the ground to be drawn already, and an empty vertex array. `shear` is how far a shadow slides per unit of
-   * height, towards the light. `roof` is what the picture has been torn open over, and `tear` how far.
+   * height, towards the light. `roofs` are what the picture has been torn open over, and `tear` is how far, up to 1.
    */
   draw(
-    poses: readonly CarPose[], roof: Fixture | null, tear: number, ground: (x: number, y: number) => number,
+    poses: readonly CarPose[], roofs: readonly Fixture[], tear: number, ground: (x: number, y: number) => number,
     night: number, shear: readonly [number, number], setUniforms: (program: Program) => void,
   ) {
     if (night < 0.02) return;
@@ -95,7 +95,7 @@ export class Contact {
       program.f3('uAt', at).f2('uHalf', ...half).f2('uFall', ...fall).f('uDark', dark).i('uCar', half === CAR ? 1 : 0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     };
-    if (roof) {
+    for (const roof of roofs) {
       // Looking in at a slant, the eye falls on the ground a little north of the walls as well
       const past = roof.height * -0.6;
       patch(bodyMatrix(roof.angle, 0, 0), [roof.x, roof.y, roof.z ?? 0], roof.half, [past * Math.sin(roof.angle), past * Math.cos(roof.angle)], night * tear);

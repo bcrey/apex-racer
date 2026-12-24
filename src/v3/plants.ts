@@ -84,7 +84,7 @@ function growLemon(land: Scenery, x: number, y: number, foot: number, random: Ra
   const green = mixRgb(rgb(INK.pine), rgb(INK.scrub), random() * 0.3);
   for (let i = 0; i < 4; i++) {
     const a = i * 2.09 + random(), d = i === 3 ? 0 : r * 0.42;
-    b.ink(green, SURFACE.leaves).blob(Math.cos(a) * d, Math.sin(a) * d, z + (i === 3 ? r * 0.35 : 0), r * 0.68, r * 0.68, r * 0.6, { rough: 0.1, seed: Math.floor(random() * 1e6), crown, under: 0.9 });
+    b.ink(green, SURFACE.leaves).dense(() => b.blob(Math.cos(a) * d, Math.sin(a) * d, z + (i === 3 ? r * 0.35 : 0), r * 0.68, r * 0.68, r * 0.6, { rough: 0.1, seed: Math.floor(random() * 1e6), crown, under: 0.9 }));
   }
   b.ink(INK.mustard);
   for (let i = 0; i < 9; i++) {
@@ -106,7 +106,9 @@ export function vineRow(land: Scenery, x0: number, y0: number, x1: number, y1: n
       const b = land.at(x, y, 0, turn);
       const tint = random();
       b.ink(mixRgb(rgb(tint < 0.25 ? INK.scrub : INK.pine), rgb(INK.meadow), random() * 0.55), SURFACE.leaves);
-      b.blob(between(random, -1.5, 1.5), between(random, -1, 1), 9.5, 9.6, between(random, 5, 6.6), between(random, 5.4, 7.2), { rough: 0.16, seed: Math.floor(random() * 1e6), coarse: true, under: 0.9 });
+      // Leaves down to the ground, so that a row and its shade are one drawing
+      const [along, across, wide, high] = [between(random, -1.5, 1.5), between(random, -1, 1), between(random, 5, 6.6), between(random, 6, 7.4)];
+      b.dense(() => b.blob(along, across, high * 0.94, 9.6, wide, high, { rough: 0.16, seed: Math.floor(random() * 1e6), coarse: true, under: 0.9 }));
       if (tint > 0.82) b.ink(INK.rose).blob(between(random, -5, 5), 5.6, 7, 1.6, 1.6, 2.6, { tiny: true });
     });
   }
@@ -142,7 +144,7 @@ export function hedge(land: Scenery, x0: number, y0: number, x1: number, y1: num
     land.loose('tree', { x, y, angle, half: [length / parts / 2, thick * 0.4], height }, () => {
       const b = land.at(x, y, 0, angle);
       b.ink(mixRgb(rgb(INK.pine), rgb(INK.scrub), 0.2 + random() * 0.25), SURFACE.leaves);
-      b.blob(0, 0, height * 0.5, (length / parts) * 0.66, thick * 0.6, height * 0.62, { rough: 0.06, seed: Math.floor(random() * 1e6), under: 0.8 });
+      b.dense(() => b.blob(0, 0, height * 0.5, (length / parts) * 0.66, thick * 0.6, height * 0.62, { rough: 0.06, seed: Math.floor(random() * 1e6), under: 0.8 }));
     });
   }
 }
