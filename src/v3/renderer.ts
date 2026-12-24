@@ -223,7 +223,7 @@ export class V3Renderer {
     this.chips.draw(alpha, uniforms);
     this.car.drawGhosts(frame.cars, uniforms);
     gl.bindVertexArray(this.empty);
-    this.smoke.draw(camera, this.mood.sun, grainScale, frame.focus ? [frame.focus.x, frame.focus.y, 0.55] : [0, 0, 0], uniforms);
+    this.smoke.draw(camera, grainScale, frame.focus ? [frame.focus.x, frame.focus.y, 26] : [0, 0, 0], uniforms);
     gl.bindVertexArray(null);
   }
 
