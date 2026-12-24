@@ -121,6 +121,8 @@ export class GraphicsV3 {
   private me = { x: 0, y: 0, z: 0, calm: false };
   private width = 1;
   private height = 1;
+  /** The canvas may no longer have the right size. */
+  private misfit = true;
 
   /** `sound` is V3's own, silent until it is enabled. */
   constructor(renderer: V3Renderer, level: V3Level, readonly sound = new RaceSoundV3()) {
@@ -138,14 +140,16 @@ export class GraphicsV3 {
   /** 0 to 1: how well the current drift is going. */
   get driftQuality() { return this.drift.quality; }
 
+  /** Takes effect with the next picture: a new size wipes the canvas, and the browser may show it before anything is drawn. */
   resize(width: number, height: number) {
     this.width = width;
     this.height = height;
-    this.fit();
+    this.misfit = true;
   }
 
   /** Sets the resolution: sharp, within reason, and lower if this machine cannot keep up. */
   private fit() {
+    this.misfit = false;
     const sharp = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(MOST_PIXELS / (this.width * this.height)));
     this.renderer.resize(this.width, this.height, sharp * this.pace.scale);
   }
@@ -264,7 +268,7 @@ export class GraphicsV3 {
   }
 
   render(frame: V3Frame) {
-    if (this.pace.frame(frame.time)) this.fit();
+    if (this.pace.frame(frame.time) || this.misfit) this.fit();
     if (this.unseen > UNSEEN) {
       // Knocks and words from while nobody was looking are old news
       this.director.cut();
@@ -326,7 +330,7 @@ export class GraphicsV3 {
 
   /** The picture on the title. Only draws: nothing is heard, timed or sent. */
   title({ time, frameMs, color, initials, lights, night, still, marks }: V3Title) {
-    if (this.pace.frame(time)) this.fit();
+    if (this.pace.frame(time) || this.misfit) this.fit();
     this.renderer.enter(this.level = 'circuit');
     const target = night ? 1 : 0;
     this.night = this.night === null || still ? target : approach(this.night, target, frameMs / 2200);

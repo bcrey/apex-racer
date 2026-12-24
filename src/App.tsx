@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   getMissingSupabaseRealtimeEnvVars,
   getSupabaseClient,
@@ -802,8 +803,11 @@ export default function App() {
           if (myIdRef.current !== null) voice.unlock();
           v3Ref.current = graphics;
           v3LookRef.current = look;
-          setV3Look(look);
-          setIsV3Due(false);
+          // All in one go, so that V3's first picture is drawn before the browser shows any of it
+          flushSync(() => {
+            setV3Look(look);
+            setIsV3Due(false);
+          });
           resizeCanvasRef.current?.();
         })
         .catch((error) => {
