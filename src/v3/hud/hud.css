@@ -117,13 +117,13 @@
 .v3-clock[data-long='1'] .v3-value { font-size: 45px; }
 .v3-clock[data-long='2'] .v3-value { font-size: 38px; }
 
-/* The three looks hang from the folded programme on a tag of their own, one press away at any moment */
-.v3-tag { --throw: 5px; position: relative; z-index: 1; width: max-content; margin-left: calc(var(--page) - var(--stub) - 139px); transition: transform 0.24s cubic-bezier(0.2, 0.85, 0.3, 1.06), visibility 0s; }
-.v3-tag > .v3-paper { padding: 5px 6px 6px; }
+/* However far the programme is folded, its row with the three looks stays out, one press away at any moment */
+.v3-tag { --throw: 5px; position: relative; z-index: 1; width: calc(var(--page) - var(--stub)); transition: transform 0.24s cubic-bezier(0.2, 0.85, 0.3, 1.06), visibility 0s; }
+.v3-tag > .v3-paper { display: flex; align-items: center; justify-content: space-between; padding: 5px 13px 7px; }
 .v3-tag > .v3-paper::before {
   content: '';
   position: absolute;
-  inset: -1px 6px auto;
+  inset: -1px 4px auto;
   height: 3px;
   background: radial-gradient(circle at 3.5px 1.5px, var(--rule) 1.3px, transparent 1.5px) 0 0 / 7px 3px;
 }
@@ -271,12 +271,17 @@
   11%, 90% { transform: none; animation-timing-function: ease-in; }
   100% { transform: translate(var(--hide)); }
 }
-.v3-corner { --hide: -104%, 0; --over: 8px, 0; }
+.v3-corner { --away: -104%; --hide: var(--away), 0; --over: 8px, 0; }
+/* The first split after a best lap or a record lets that go before it comes out itself */
+.v3-slot { display: grid; place-items: start; }
+.v3-slot > * { grid-area: 1 / 1; }
+.v3-bestlap[data-leaving] { translate: var(--away); transition: translate 0.16s ease-in; }
+.v3-slot[data-next] > .v3-ticket:not(.v3-bestlap) { animation-duration: 2.34s; animation-delay: 0.16s; }
 
 .v3-bestlap { --stock: var(--teal); --print: var(--cream); animation-duration: 3s; }
 .v3-bestlap > .v3-paper { display: grid; grid-template-columns: auto auto; align-items: end; gap: 11px 14px; padding-block: 13px 15px; }
 .v3-bestlap .v3-label { grid-column: 1 / -1; font-size: 12px; }
-.v3-bestlap em { color: var(--mustard); font-size: 0.6em; font-style: normal; line-height: 0.7em; }
+.v3-bestlap em { font-size: 0.6em; font-style: normal; line-height: 0.7em; }
 
 .v3-rosette { position: absolute; z-index: 21; top: 10px; left: 12px; display: grid; place-items: center; width: 50px; height: 50px; color: var(--navy); font-size: 32px; animation: v3-pin 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.3) both; }
 .v3-rosette::before {
@@ -301,12 +306,18 @@
 .v3-disc b { margin-top: -8%; line-height: 0.7em; }
 .v3-ribbon { position: relative; z-index: 2; display: grid; justify-items: center; gap: calc(var(--size) * 0.075); margin-top: calc(var(--size) * -0.23); padding: calc(var(--size) * 0.09) 0 calc(var(--size) * 0.1); background: var(--wear) var(--vermilion); color: var(--cream); clip-path: polygon(0 0, 100% 0, calc(100% - 13px) 50%, 100% 100%, 0 100%, 13px 50%); }
 .v3-ribbon span { font-size: calc(var(--size) * 0.1); letter-spacing: 0.14em; line-height: 0.7em; }
-.v3-ribbon strong { font-size: calc(var(--size) * 0.255); line-height: 0.7em; }
+.v3-ribbon p { display: flex; align-items: flex-end; gap: 0.35em; font-size: calc(var(--size) * 0.255); line-height: 0.7em; }
+.v3-ribbon[data-long] p { font-size: calc(var(--size) * 0.22); }
+.v3-ribbon em { font-size: 0.6em; font-style: normal; line-height: 0.7em; }
 @keyframes v3-victory {
   0% { transform: translateY(-130%) rotate(-7deg); }
   8% { transform: translateY(6px) rotate(1.5deg); }
   11%, 92% { transform: none; animation-timing-function: ease-in; }
   100% { transform: translateY(-130%); }
+}
+/* Where the first split of the next lap would run into it, or the car comes close on its way out of Turn 1 */
+@media (max-width: 1279px), (max-height: 499px), (pointer: coarse) {
+  .v3-victory[data-leaving] { translate: -50% calc(-100% - 180px); transition: translate 0.22s ease-in; }
 }
 
 /* The starter's cards */
@@ -332,9 +343,10 @@
 
 /* ------------------------------------------------------------- instruments */
 
-.v3-instruments { position: absolute; top: calc(var(--top) - 6px); right: calc(var(--right) - 8px); display: flex; flex-direction: column; align-items: flex-end; gap: 10px; pointer-events: none; }
-.v3-dial { width: 184px; height: 184px; }
-.v3-map { width: auto; height: min(190px, calc(100dvh - 24rem)); margin-right: 8px; }
+/* Side by side along the top edge, where they hide the least of the road and nothing of the outside of the first corners */
+.v3-instruments { position: absolute; top: calc(var(--top) - 6px); right: calc(var(--right) - 8px); display: flex; flex-direction: row-reverse; align-items: flex-start; gap: 4px; pointer-events: none; }
+.v3-dial { width: 172px; height: 172px; }
+.v3-map { width: 100px; aspect-ratio: 156 / 186; margin-top: 6px; }
 
 /* --------------------------------------------------------------- controls */
 
@@ -377,8 +389,8 @@
   --foot: 36px;
   --tab: 48px;
   --from: max(0px, env(safe-area-inset-left));
-  /* The name is 5.86 times as wide as its type is large, with the tower between the words */
-  --type: min(calc((100vw - 120px) / 5.86), 29vh);
+  /* The name is 5.86 times as wide as its type is large, with the tower between the words. In a low window it stays above the card */
+  --type: min((100vw - 120px) / 5.86, 29vh, (95.1vh - 411px) / 0.7);
   --start: calc((100vw - var(--type) * 5.86) / 2);
   --line: calc(var(--tab) + 4.9vh + var(--type) * 0.7);
   --horizon: calc(var(--line) + var(--type) * 0.57);
@@ -404,16 +416,17 @@
 .v3-word i { height: 0.7em; font-style: normal; }
 /* From the tip of its spire down to the horizon */
 .v3-tower { position: absolute; top: calc(var(--line) - var(--type) * 0.84); bottom: calc(100% - var(--horizon)); left: calc(var(--start) + var(--type) * 2.569); }
-/* As wide as the car, and down to the road under it. The smoke is thinner where there is little sky */
+/* As wide as the car, and down to the road under it: no more than twice the height of the tower, or no lens gets both.
+   The smoke is thinner where there is little sky */
 .v3-spot {
   --puff: 0.72;
   --room: calc(100vw - var(--frame) - var(--beside) - var(--form));
-  --wide: min(37vw, (100dvh - var(--horizon)) * 1.02, var(--room) * 0.62);
+  --wide: min(37vw, (100dvh - var(--horizon)) * 1.02, var(--room) * 0.62, var(--type) * 2.9);
   position: absolute;
   top: var(--horizon);
   left: calc(var(--frame) + var(--room) * 0.56 - var(--wide) / 2);
   width: var(--wide);
-  height: calc(var(--stand) - var(--horizon));
+  height: min(var(--stand) - var(--horizon), var(--wide) * 0.64);
 }
 /* Gulls: from wing tip to wing tip */
 .v3-gull { position: absolute; top: calc(var(--line) - var(--type) * 0.83); left: calc(var(--start) + var(--type) * 4.72); width: calc(var(--type) * 0.36); }
@@ -429,9 +442,10 @@
 .v3-programme[data-waiting='true'] .v3-strip { width: auto; height: auto; }
 .v3-tab { display: flex; align-items: center; gap: 11px; width: auto; height: calc(var(--tab) + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 19px 0 16px; font-size: 16px; letter-spacing: 0.03em; }
 .v3-tab::before { display: none; }
-.v3-programme[data-waiting='true'] .v3-tag { margin: 0; }
-.v3-programme[data-waiting='true'] .v3-tag > .v3-paper { padding-top: calc(var(--tab) - 40px + env(safe-area-inset-top)); }
+.v3-programme[data-waiting='true'] .v3-tag { width: max-content; }
+.v3-programme[data-waiting='true'] .v3-tag > .v3-paper { padding: calc(var(--tab) - 40px + env(safe-area-inset-top)) 6px 6px; }
 .v3-programme[data-waiting='true'] .v3-tag > .v3-paper::before { display: none; }
+.v3-programme[data-waiting='true'] .v3-tag .v3-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .v3-programme[data-waiting='true'] .v3-sheet { top: calc(var(--tab) + env(safe-area-inset-top) + 6px); width: 262px; max-height: calc(100dvh - var(--tab) - env(safe-area-inset-top) - 30px); }
 .v3-programme[data-waiting='true'] .v3-scroll { padding: 17px 17px 14px; }
 @media (pointer: fine) { .v3-programme[data-waiting='true'] .v3-lower { padding-top: 12px; } }
@@ -518,6 +532,7 @@
 .v3-entry-go:active { --down: 1px; transform: translate(5px, 3.4px); }
 
 /* Low windows: the card stays clear of the name */
+@media (min-width: 640px) and (max-height: 760px) { .v3-victory { --size: 118px; } }
 @media (min-width: 640px) and (max-height: 710px) {
   .v3-entry { --gap: 13px; --plate: 66px; }
   .v3-entry-title { font-size: 24px; }
@@ -542,9 +557,15 @@
   .v3-clock .v3-value { font-size: 42px; }
   .v3-clock[data-long='1'] .v3-value { font-size: 35px; }
   .v3-clock[data-long='2'] .v3-value { font-size: 30px; }
-  .v3-tag { margin-left: 84px; }
-  .v3-tag > .v3-paper { padding: 5px; }
+  /* Here it is the switch and nothing round it: large enough for a thumb, and no more road gone than that takes */
+  .v3-tag { width: max-content; }
+  .v3-tag > .v3-paper { padding: 0; }
+  .v3-tag > .v3-paper::before { display: none; }
+  .v3-tag .v3-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .v3-tag .v3-choice { width: 138px; height: 40px; font-size: 15px; }
+  /* It lies level with the ticket, whose shadow would eat into its frame, but comes out from behind it */
+  .v3-programme[data-open='false'][data-waiting='false'] .v3-tag { z-index: 3; transition: transform 0.24s cubic-bezier(0.2, 0.85, 0.3, 1.06), visibility 0s, z-index 0s 0.24s; }
+  .v3-programme[data-waiting='true'] .v3-tag > .v3-paper { padding-right: 5px; padding-bottom: 5px; padding-left: 5px; }
 
   .v3-sheet { flex-direction: row-reverse; max-height: calc(100dvh - var(--top) - var(--strip) - 200px); }
   .v3-scroll { padding-right: 17px; }
@@ -567,37 +588,37 @@
   .v3-error { grid-column: 1 / -1; margin-top: 7px; }
   .v3-corner { left: calc(var(--left) + 232px); }
 
-  .v3-dial { width: 124px; height: 124px; }
-  .v3-map { height: min(118px, calc(100dvh - 21rem)); margin-right: 6px; }
-  .v3-instruments { gap: 6px; }
+  .v3-dial { width: 122px; height: 122px; }
   .v3-start { --wide: 104px; top: 150px; }
   .v3-victory { --size: 116px; top: 152px; }
 }
 @media (pointer: coarse) { .v3-keys { display: none; } }
 
-/* Phones held upright: tickets drop out from under the card instead */
-@media (max-width: 639px) {
+/* Phones held upright: the map goes under the dial, and tickets come in from the side, below the looks */
+@media (max-width: 639px) and (min-height: 500px) {
   .v3-hud { --edge: 16px; }
   .v3-programme { --upper: 208px; }
   .v3-lower { gap: 11px; padding-top: 11px; }
-  .v3-start { --wide: 96px; left: 47%; }
-  .v3-victory { --size: 100px; left: 46%; }
-  .v3-corner { --hide: 0, -110%; --over: 0, 6px; top: calc(var(--top) + 78px); left: var(--left); width: 232px; }
-  .v3-slot { z-index: 21; margin: 0; clip-path: inset(0 -20px -30px -20px); }
+  .v3-start { --wide: 96px; }
+  .v3-victory { --size: 100px; }
+  .v3-corner { --away: calc(-100% - 40px); top: calc(var(--top) + 124px); left: var(--left); width: 232px; }
+  .v3-slot { z-index: 21; margin: 0; }
   .v3-ticket > .v3-paper { padding: 15px 22px 14px 16px; font-size: 34px; }
   .v3-ticket[data-tone='warn'] > .v3-paper { font-size: 21px; padding-block: 17px 16px; }
   .v3-ticket[data-tone='trick'] > .v3-paper { font-size: 27px; }
   .v3-ticket[data-long] > .v3-paper { padding-right: 18px; font-size: 22px; }
-  .v3-rosette { top: -14px; right: -8px; left: auto; width: 44px; height: 44px; font-size: 27px; }
+  .v3-rosette { top: -51px; right: -8px; left: auto; width: 44px; height: 44px; font-size: 27px; }
   /* An open programme reaches under the dial, which stays on top; the medal hangs from it */
+  .v3-instruments { flex-direction: column; align-items: flex-end; }
   .v3-dial { position: relative; z-index: 21; }
-  .v3-programme[data-open='true'] ~ .v3-corner .v3-rosette { z-index: 22; top: 22px; right: -59px; width: 38px; height: 38px; font-size: 23px; }
+  .v3-map { width: 68px; aspect-ratio: 156 / 169; margin: 0 6px 0 0; }
+  .v3-programme[data-open='true'] ~ .v3-corner .v3-rosette { z-index: 22; top: -24px; right: -59px; width: 38px; height: 38px; font-size: 23px; }
   .v3-programme[data-open='true'] ~ .v3-corner .v3-rosette::before { inset: 23px 7px -15px; }
   .v3-corner[data-podium] .v3-ticket > .v3-paper { padding-left: 16px; }
 }
 
 /* The poster upright: the words one above the other, the tower beside them, and the card along the foot */
-@media (max-width: 639px), (max-aspect-ratio: 9/10) {
+@media (max-width: 639px) and (min-height: 500px), (max-aspect-ratio: 9/10) {
   .v3-hud, .v3-desk {
     --frame: 10px;
     --foot: 24px;
@@ -613,7 +634,7 @@
   }
   .v3-name { flex-direction: column; gap: 0.1em; }
   .v3-tower { top: calc(var(--tab) + env(safe-area-inset-top) + 14px); left: calc((var(--start) + var(--type) * 3.22 + 100vw - var(--frame)) / 2); }
-  .v3-spot { --wide: min(64vw, var(--lane) * 1.55); left: calc(54vw - var(--wide) / 2); height: calc(var(--lane) - var(--wide) * 0.13); }
+  .v3-spot { --wide: max(min(64vw, var(--lane) * 1.55), 110px); left: calc(54vw - var(--wide) / 2); height: max(var(--lane) - var(--wide) * 0.13, var(--wide) * 0.36); }
   .v3-gull { top: calc(var(--line) - var(--type) * 0.42); left: calc(var(--start) + var(--type) * 2.52); width: calc(var(--type) * 0.42); }
   .v3-gull + .v3-gull { top: calc(var(--line) + var(--type) * 1.02); left: calc(var(--start) + var(--type) * 0.42); width: calc(var(--type) * 0.26); }
   .v3-gull + .v3-gull + .v3-gull { top: calc(var(--line) + var(--type) * 1.1); left: calc(var(--start) + var(--type) * 1.1); width: calc(var(--type) * 0.17); }
@@ -628,7 +649,7 @@
   .v3-entry-go { height: 54px; }
 }
 /* With the browser's own bars on screen most phones are this low. The hint is still read out */
-@media (max-width: 639px) and (max-height: 740px) {
+@media (max-width: 639px) and (min-height: 500px) and (max-height: 740px) {
   .v3-hud, .v3-desk { --tall: 262px; }
   .v3-entry { --plate: 58px; --gap: 11px; --in: 18px; }
   .v3-entry-title { margin-top: 15px; }
@@ -638,6 +659,19 @@
   .v3-entry-levels > div { margin-top: 0; }
   .v3-entry-levels button { min-height: 40px; padding: 11px 0 9px; }
   .v3-entry-go { height: 48px; font-size: 22px; }
+  .v3-start { --wide: 84px; top: 146px; }
+  /* Out of the slot the tickets use, since the car comes up close on its way out of Turn 1 */
+  .v3-victory { --size: 70px; top: calc(var(--top) + 122px); left: var(--left); translate: none; }
+  .v3-victory[data-leaving] { translate: calc(-100% - 40px); }
+}
+/* The wreath and its ribbon side by side, clear of the car */
+@media (max-height: 499px), (max-width: 639px) and (max-height: 740px) {
+  .v3-victory { display: flex; align-items: center; width: auto; }
+  .v3-ribbon { width: calc(var(--size) * 2); margin: 0 0 0 calc(var(--size) * -0.19); padding: calc(var(--size) * 0.13) 0 calc(var(--size) * 0.14) calc(var(--size) * 0.1); gap: calc(var(--size) * 0.095); }
+  .v3-ribbon[data-gap] { width: calc(var(--size) * 2.53); }
+  .v3-ribbon span { font-size: calc(var(--size) * 0.13); }
+  .v3-ribbon p { font-size: calc(var(--size) * 0.345); }
+  .v3-ribbon[data-long] p { font-size: calc(var(--size) * 0.3); }
 }
 
 /* The narrowest phones: everything along the top and bottom edges draws in a little so that nothing touches */
@@ -662,8 +696,11 @@
   .v3-clock[data-long='1'] .v3-value { font-size: 26px; }
   .v3-clock[data-long='2'] .v3-value { font-size: 22px; }
   .v3-programme[data-open='true'] ~ .v3-corner .v3-rosette { right: -101px; }
+  .v3-ticket[data-tone='warn'] > .v3-paper { font-size: 19px; }
   .v3-steer { left: 10px; gap: 6px; }
   .v3-pedals { right: 12px; gap: 8px; }
+  .v3-programme[data-waiting='true'] { right: 14px; left: 14px; }
+  .v3-tab { gap: 7px; padding-right: 11px; padding-left: 10px; font-size: 13px; }
 }
 
 /* Phones on their side */
@@ -677,7 +714,7 @@
   .v3-clock[data-long='2'] .v3-value { font-size: 27px; }
   .v3-sheet { max-height: calc(100dvh - var(--top) - var(--strip) - 104px); }
   .v3-spine { padding: 12px 0; }
-  .v3-spine h1 { font-size: 30px; }
+  .v3-spine h1 { font-size: min(30px, (100dvh - 195px) * 0.154); }
   .v3-spine-badge { display: none; }
   .v3-scroll { display: flex; flex-direction: column; gap: 7px; padding: 10px 15px 12px 15px; }
   .v3-upper, .v3-lower { display: contents; }
@@ -697,17 +734,12 @@
   .v3-bestlap .v3-label { font-size: 11px; }
   .v3-rosette { width: 44px; height: 44px; font-size: 27px; }
 
-  .v3-dial { width: 122px; height: 122px; }
   .v3-map { display: none; }
   .v3-pedals { bottom: max(1rem, env(safe-area-inset-bottom)); }
   .v3-stack { gap: 12px; }
   .v3-start { --wide: 80px; top: 14px; }
   .v3-card { --throw: 6px; }
-  /* The wreath and its ribbon side by side, clear of the car */
-  .v3-victory { --size: 84px; top: 10px; display: flex; align-items: center; width: auto; }
-  .v3-ribbon { width: 168px; margin: 0 0 0 -16px; padding: 11px 0 12px 8px; gap: 8px; font-size: 40px; }
-  .v3-ribbon span { font-size: 11px; }
-  .v3-ribbon strong { font-size: 29px; }
+  .v3-victory { --size: 84px; top: 10px; }
 
   .v3-hud, .v3-desk {
     --frame: 8px;
@@ -718,10 +750,13 @@
     --start: calc(var(--from) + 24px);
     --type: min(calc((100vw - var(--start) - var(--form) - var(--beside) - 18px) / 5.86), 25vh);
     --line: calc(var(--tab) + 11px + var(--type) * 0.7);
-    --horizon: calc(var(--line) + var(--type) * 0.52);
-    --stand: calc(var(--horizon) + (100% - var(--horizon)) * 0.64);
+    /* However small the name, the tower grows with the car, so that both fit one lens and the car stays in the frame */
+    --tip: calc(var(--line) - var(--type) * 0.84);
+    --across: min((100dvh - var(--tip)) * 0.687, (100vw - var(--frame) - var(--beside) - var(--form)) * 0.56);
+    --horizon: calc(var(--tip) + var(--across) * 0.477);
+    --stand: calc(var(--horizon) + min((100% - var(--horizon)) * 0.64, var(--across) * 0.625));
   }
-  .v3-spot { --puff: 0.54; --wide: min(calc((100dvh - var(--horizon)) * 1.02), var(--room) * 0.56); }
+  .v3-spot { --puff: 0.54; --wide: var(--across); }
   .v3-gull { top: calc(var(--line) - var(--type) * 0.98); left: calc(var(--start) + var(--type) * 3); width: calc(var(--type) * 0.42); }
   .v3-imprint { bottom: 7px; left: calc(var(--from) + 24px); font-size: 7px; }
   .v3-programme[data-waiting='true'] { right: calc(var(--beside) + var(--form) + 20px); left: calc(var(--from) + 22px); justify-content: space-between; }
@@ -741,6 +776,16 @@
   .v3-tick { width: 18px; height: 18px; }
   .v3-tick svg { width: 26px; height: 26px; margin: -7px 0 0 -4px; }
   .v3-entry-go { height: 46px; font-size: 21px; }
+}
+/* The very smallest, on their side: what is said fits in between the ticket and the dial */
+@media (max-width: 639px) and (max-height: 499px) {
+  .v3-hud { --edge: 16px; }
+  .v3-start { left: calc((var(--left) + 100vw + 84px) / 2); }
+  .v3-victory { --size: 62px; left: calc(var(--left) + 226px); translate: none; }
+  .v3-victory[data-leaving] { translate: 0 -200%; }
+  .v3-ribbon[data-gap] { width: calc(var(--size) * 2); }
+  .v3-ribbon em { display: none; }
+  .v3-ticket[data-tone='warn'] > .v3-paper { padding-right: 16px; font-size: 17px; }
 }
 @media (max-height: 372px) {
   .v3-entry-note { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

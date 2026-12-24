@@ -7,7 +7,6 @@ import { memo, useEffect, useRef, useState, type CSSProperties, type PointerEven
 import { LEADERBOARD_LIMIT, type LeaderboardData, type LeaderboardEntry } from '../../../lib/leaderboardShared';
 import { PLAYER_COLORS } from '../../track';
 import { INK, liveryFor } from '../look';
-import { STAMP_ASPECT } from './stamp';
 import { Apex, Arrow, Fold, Lamp, Laurel, Moon, Sun, Unfold } from './marks';
 import { Poster } from './Poster';
 
@@ -94,6 +93,9 @@ export function Hud(props: HudProps) {
     lights: () => latest.current.lights(),
     reset: () => latest.current.reset(),
   }));
+  // One message at a time. A best lap and a record name the gap themselves, and
+  // make way for the first split of the next lap; a trick waits for its turn
+  const news = flash && (!moment || (flash.id > moment.id && flash.tone !== 'trick')) ? flash : null;
 
   return (
     <div className={`v3-print v3-hud ${night ? 'v3-night' : ''}`} style={inks}>
@@ -124,7 +126,7 @@ export function Hud(props: HudProps) {
         <div className="v3-tag">
           <span aria-hidden="true" className="v3-shade" />
           <div className="v3-paper">
-            <span className="v3-spoken" id="v3-look-tag">Graphics</span>
+            <span className="v3-label" id="v3-look-tag">Graphics</span>
             <Choice accent labelledBy="v3-look-tag" onPick={steady.look} options={props.looks} picked={props.look} />
           </div>
         </div>
@@ -136,9 +138,9 @@ export function Hud(props: HudProps) {
       {!waiting && (
         <>
           <div className="v3-corner" data-podium={podium !== null || undefined}>
-            <div aria-live="polite" className="v3-slot">
-              {flash && moment?.kind !== 'best' && <Ticket key={flash.id} text={flash.text} tone={flash.tone} />}
-              {moment?.kind === 'best' && <BestLap key={moment.id} moment={moment} />}
+            <div aria-live="polite" className="v3-slot" data-next={moment !== null || undefined}>
+              {moment?.kind === 'best' && <BestLap key={moment.id} leaving={news !== null} moment={moment} />}
+              {news && <Ticket key={news.id} text={news.text} tone={news.tone} />}
             </div>
             {podium && (
               <span aria-label={`Current lap is on ${podium.label} pace`} className="v3-rosette" role="img" style={{ '--medal': MEDALS[podium.place] } as CSSProperties} title={`Current lap is on ${podium.label} pace`}>
@@ -146,12 +148,12 @@ export function Hud(props: HudProps) {
               </span>
             )}
           </div>
-          {moment?.kind === 'record' && <Victory key={moment.id} moment={moment} />}
+          {moment?.kind === 'record' && <Victory key={moment.id} leaving={news !== null} moment={moment} />}
           <Countdown value={countdown} />
 
           <div className="v3-instruments">
             <canvas aria-label="Rev counter" className="v3-dial" ref={props.dial} role="img" />
-            {!stunt && <canvas aria-label="Track map" className="v3-map" ref={props.map} role="img" style={{ aspectRatio: STAMP_ASPECT }} />}
+            {!stunt && <canvas aria-label="Track map" className="v3-map" ref={props.map} role="img" />}
           </div>
 
           <div className="v3-steer v3-touch">
@@ -358,9 +360,9 @@ function Ticket({ text, tone }: Keyed<Omit<NonNullable<HudProps['flash']>, 'id'>
   );
 }
 
-function BestLap({ moment }: Keyed<{ moment: LapMoment }>) {
+function BestLap({ moment, leaving }: Keyed<{ moment: LapMoment; leaving: boolean }>) {
   return (
-    <div className="v3-ticket v3-bestlap">
+    <div className="v3-ticket v3-bestlap" data-leaving={leaving || undefined}>
       <span aria-hidden="true" className="v3-shade" />
       <span className="v3-paper">
         <span className="v3-label">Best lap</span>
@@ -372,14 +374,17 @@ function BestLap({ moment }: Keyed<{ moment: LapMoment }>) {
 }
 
 /** A place on the leaderboard: the winner's wreath. */
-function Victory({ moment }: Keyed<{ moment: LapMoment }>) {
+function Victory({ moment, leaving }: Keyed<{ moment: LapMoment; leaving: boolean }>) {
   return (
-    <div aria-live="polite" className="v3-victory" style={{ '--medal': MEDALS[(moment.place ?? 1) - 1] } as CSSProperties}>
+    <div aria-live="polite" className="v3-victory" data-leaving={leaving || undefined} style={{ '--medal': MEDALS[(moment.place ?? 1) - 1] } as CSSProperties}>
       <div className="v3-disc">
         <Laurel className="v3-laurel" />
         <b>{moment.place}</b>
       </div>
-      <div className="v3-ribbon"><span>New record</span><strong>{moment.time}</strong></div>
+      <div className="v3-ribbon" data-gap={moment.gap !== null || undefined} data-long={moment.time.length + (moment.gap?.length ?? 0) > 13 || undefined}>
+        <span>New record</span>
+        <p><strong>{moment.time}</strong>{moment.gap && <em>{moment.gap}</em>}</p>
+      </div>
     </div>
   );
 }

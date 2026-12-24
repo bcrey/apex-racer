@@ -9,10 +9,12 @@ import { APICE } from '../type/apice';
 
 type Ctx = CanvasRenderingContext2D;
 
-/** The stamp as printed: 150 wide, with room for its shadow. */
-const PAPER = { width: 150, height: 181 };
-export const STAMP_ASPECT = (PAPER.width + 6) / (PAPER.height + 4);
+/** The stamp as printed, 150 wide, and the room its shadow takes. */
+const WIDTH = 150;
+const SHADOW = { x: 6, y: 4 };
 const PICTURE = { left: 8, top: 8, width: 134, height: 149 };
+/** Narrower than this on screen, in CSS pixels, it goes without its line of type, which nobody could read. */
+const SMALL = 84;
 /** The part of the world in the picture. The circuit nearly fills it. */
 const VIEW = { left: -1690, top: -450, scale: PICTURE.height / 4900 };
 const TEETH = 7.5;
@@ -31,21 +33,21 @@ function outline(c: Ctx, points: readonly Point[], close = true) {
 }
 
 /** The paper, with the bites a sheet of stamps leaves along each edge. */
-function stampShape(c: Ctx) {
-  const { width, height } = PAPER;
+function stampShape(c: Ctx, height: number) {
   c.beginPath();
-  c.rect(0, 0, width, height);
-  const across = Math.round(width / TEETH), down = Math.round(height / TEETH);
+  c.rect(0, 0, WIDTH, height);
+  const across = Math.round(WIDTH / TEETH), down = Math.round(height / TEETH);
   const bite = (x: number, y: number) => { c.moveTo(x + 2.5, y); c.arc(x, y, 2.5, 0, Math.PI * 2, true); };
-  for (let i = 0; i <= across; i++) { bite((i / across) * width, 0); bite((i / across) * width, height); }
-  for (let i = 1; i < down; i++) { bite(0, (i / down) * height); bite(width, (i / down) * height); }
+  for (let i = 0; i <= across; i++) { bite((i / across) * WIDTH, 0); bite((i / across) * WIDTH, height); }
+  for (let i = 1; i < down; i++) { bite(0, (i / down) * height); bite(WIDTH, (i / down) * height); }
 }
 
 function paintStamp(line: readonly Point[], width: number, dpr: number, night: boolean) {
   const canvas = document.createElement('canvas');
-  const scale = (width * dpr) / (PAPER.width + 6);
+  const small = width < SMALL, height = small ? 165 : 182;
+  const scale = (width * dpr) / (WIDTH + SHADOW.x);
   canvas.width = Math.round(width * dpr);
-  canvas.height = Math.round((PAPER.height + 4) * scale);
+  canvas.height = Math.round((height + SHADOW.y) * scale);
   const c = canvas.getContext('2d')!;
   c.setTransform(scale, 0, 0, scale, 0, 0);
   c.lineJoin = 'round';
@@ -54,20 +56,20 @@ function paintStamp(line: readonly Point[], width: number, dpr: number, night: b
   c.fillStyle = 'rgba(14, 0, 92, 0.5)';
   c.save();
   c.translate(5, 3.4);
-  stampShape(c);
+  stampShape(c, height);
   c.fill('evenodd');
   c.restore();
   // The shadow must not show through the bites
   c.globalCompositeOperation = 'destination-out';
   c.beginPath();
-  c.rect(0, 0, PAPER.width, PAPER.height);
+  c.rect(0, 0, WIDTH, height);
   c.fill();
   c.globalCompositeOperation = 'source-over';
   c.fillStyle = INK.cream;
   c.save();
-  stampShape(c);
+  stampShape(c, height);
   c.clip('evenodd');
-  c.fillRect(0, 0, PAPER.width, PAPER.height);
+  c.fillRect(0, 0, WIDTH, height);
   c.restore();
 
   c.save();
@@ -75,7 +77,7 @@ function paintStamp(line: readonly Point[], width: number, dpr: number, night: b
   c.rect(PICTURE.left, PICTURE.top, PICTURE.width, PICTURE.height);
   c.clip();
   c.fillStyle = INK.sea;
-  c.fillRect(0, 0, PAPER.width, PAPER.height);
+  c.fillRect(0, 0, WIDTH, height);
   const shapes = capoGround();
   const coast = shapes.filter((shape) => shape.layer === 'land');
   for (const [ink, wide] of [[INK.turquoise, 9], [INK.cream, 2.6]] as const) {
@@ -95,7 +97,7 @@ function paintStamp(line: readonly Point[], width: number, dpr: number, night: b
   if (night) {
     c.globalCompositeOperation = 'multiply';
     c.fillStyle = '#56609c';
-    c.fillRect(0, 0, PAPER.width, PAPER.height);
+    c.fillRect(0, 0, WIDTH, height);
     c.globalCompositeOperation = 'source-over';
   }
 
@@ -121,15 +123,16 @@ function paintStamp(line: readonly Point[], width: number, dpr: number, night: b
     }
   }
   c.restore();
+  if (small) return canvas;
 
   c.fillStyle = INK.navy;
   c.textBaseline = 'alphabetic';
-  c.font = `700 11.5px ${APICE}, sans-serif`;
+  c.font = `700 13px ${APICE}, sans-serif`;
   c.textAlign = 'left';
-  c.fillText('CAPO APICE', PICTURE.left, 170.5);
+  c.fillText('CAPO APICE', PICTURE.left, 171.5);
   c.fillStyle = INK.vermilion;
   c.textAlign = 'right';
-  c.fillText('L.56', PICTURE.left + PICTURE.width, 170.5);
+  c.fillText('L.56', PICTURE.left + PICTURE.width, 171.5);
   return canvas;
 }
 
@@ -156,7 +159,7 @@ export function drawMap(canvas: HTMLCanvasElement, line: readonly Point[], you: 
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.clearRect(0, 0, canvas.width, canvas.height);
   c.drawImage(base, 0, 0);
-  const scale = (width * dpr) / (PAPER.width + 6);
+  const scale = (width * dpr) / (WIDTH + SHADOW.x);
   c.setTransform(scale, 0, 0, scale, 0, 0);
   // Markers keep their size on a small screen
   const k = Math.max(1, 122 / width);
