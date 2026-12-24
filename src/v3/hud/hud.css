@@ -127,7 +127,15 @@
   height: 3px;
   background: radial-gradient(circle at 3.5px 1.5px, var(--rule) 1.3px, transparent 1.5px) 0 0 / 7px 3px;
 }
-.v3-tag .v3-choice { height: 34px; font-size: 14px; }
+.v3-tag .v3-choice { height: 34px; font-size: 14px; transition: width 0.24s cubic-bezier(0.3, 0.9, 0.4, 1), grid-template-columns 0.24s cubic-bezier(0.3, 0.9, 0.4, 1); }
+/* After a few seconds only the look in use is left, and a press brings back the others */
+.v3-tag .v3-choice > button { min-width: 0; overflow: hidden; }
+.v3-tag .v3-pick { transition: transform 0.24s cubic-bezier(0.3, 0.9, 0.4, 1), width 0.24s cubic-bezier(0.3, 0.9, 0.4, 1); }
+.v3-tag[data-folded] { width: max-content; }
+.v3-tag[data-folded] .v3-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.v3-tag[data-folded] .v3-choice { width: 50px; }
+.v3-tag[data-folded] .v3-choice > button:not([data-on]) { visibility: hidden; }
+.v3-tag[data-folded] .v3-pick { width: 100%; transform: none; }
 .v3-programme[data-open='true'][data-waiting='false'] .v3-tag { visibility: hidden; transform: translateY(-110%); transition: transform 0.12s ease-in, visibility 0s 0.12s; }
 
 .v3-sheet {
@@ -563,6 +571,7 @@
   .v3-tag > .v3-paper::before { display: none; }
   .v3-tag .v3-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .v3-tag .v3-choice { width: 138px; height: 40px; font-size: 15px; }
+  .v3-tag[data-folded] .v3-choice { width: 50px; }
   /* It lies level with the ticket, whose shadow would eat into its frame, but comes out from behind it */
   .v3-programme[data-open='false'][data-waiting='false'] .v3-tag { z-index: 3; transition: transform 0.24s cubic-bezier(0.2, 0.85, 0.3, 1.06), visibility 0s, z-index 0s 0.24s; }
   .v3-programme[data-waiting='true'] .v3-tag > .v3-paper { padding-right: 5px; padding-bottom: 5px; padding-left: 5px; }

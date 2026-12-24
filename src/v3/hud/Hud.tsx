@@ -21,6 +21,8 @@ export type LapMoment = {
 };
 
 export type HudActions = {
+  /** Opens the switch between looks again. */
+  unfold: () => void;
   fold: () => void;
   level: (id: string) => void;
   look: (id: string) => void;
@@ -37,6 +39,8 @@ export type HudProps = {
   /** The title is up: nobody has joined, so there is no race to report. */
   waiting: boolean;
   open: boolean;
+  /** The switch between looks shows only the one in use. */
+  folded: boolean;
   night: boolean;
   muted: boolean;
   lights: boolean;
@@ -84,6 +88,7 @@ export function Hud(props: HudProps) {
   const latest = useRef(act);
   useEffect(() => { latest.current = act; });
   const [steady] = useState((): HudActions => ({
+    unfold: () => latest.current.unfold(),
     fold: () => latest.current.fold(),
     level: (id) => latest.current.level(id),
     look: (id) => latest.current.look(id),
@@ -123,11 +128,11 @@ export function Hud(props: HudProps) {
             </>
           )}
         </div>
-        <div className="v3-tag">
+        <div className="v3-tag" data-folded={props.folded || undefined}>
           <span aria-hidden="true" className="v3-shade" />
           <div className="v3-paper">
             <span className="v3-label" id="v3-look-tag">Graphics</span>
-            <Choice accent labelledBy="v3-look-tag" onPick={steady.look} options={props.looks} picked={props.look} title="Graphics (1, 2, 3)" />
+            <Choice accent folded={props.folded} labelledBy="v3-look-tag" onPick={props.folded ? steady.unfold : steady.look} options={props.looks} picked={props.look} title="Graphics (1, 2, 3)" />
           </div>
         </div>
         <Sheet act={steady} boardStatus={props.boardStatus} boards={props.boards} color={props.color} format={props.format} last={props.last}
@@ -291,14 +296,14 @@ function Row({ id, label, note, className = '', children }: { id?: string; label
 
 type Option = { id: string; label: string; mark?: ReactNode };
 
-/** One of a few, printed as a row of boxes with the chosen one inked in. */
-function Choice({ options, picked, onPick, labelledBy, accent, title }: { options: readonly Option[]; picked: string; onPick: (id: string) => void; labelledBy: string; accent?: boolean; title?: string }) {
+/** One of a few, printed as a row of boxes with the chosen one inked in. Folded, that one is all there is. */
+function Choice({ options, picked, onPick, labelledBy, accent, title, folded }: { folded?: boolean; options: readonly Option[]; picked: string; onPick: (id: string) => void; labelledBy: string; accent?: boolean; title?: string }) {
   const at = options.findIndex(({ id }) => id === picked);
   return (
-    <div aria-labelledby={labelledBy} className="v3-choice" data-accent={accent} role="radiogroup" style={{ '--of': options.length, '--at': at } as CSSProperties} title={title}>
+    <div aria-labelledby={labelledBy} className="v3-choice" data-accent={accent} role="radiogroup" style={{ '--of': options.length, '--at': at, gridTemplateColumns: folded === undefined ? undefined : options.map(({ id }) => (folded && id !== picked ? '0fr' : '1fr')).join(' ') } as CSSProperties} title={title}>
       <span aria-hidden="true" className="v3-pick" />
       {options.map(({ id, label, mark }) => (
-        <button aria-checked={id === picked} data-on={id === picked || undefined} key={id} onClick={() => onPick(id)} role="radio" type="button">{mark}{label}</button>
+        <button aria-checked={id === picked} aria-label={folded ? `${label}, show the other looks` : undefined} data-on={id === picked || undefined} key={id} onClick={() => onPick(id)} role="radio" type="button">{mark}{label}</button>
       ))}
     </div>
   );

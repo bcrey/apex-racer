@@ -288,9 +288,12 @@ function forgetAdminToken() {
   }
 }
 
-/** The V1/V2/V3 switch, in whichever HUD is on screen. V3 has one on its folded programme and one inside it. */
+/** How long the quick switch between looks stays open, once racing. */
+const SWITCH_FOLD_MS = 3000;
+
+/** The V1/V2/V3 switch, in whichever HUD is on screen. Each has one below its folded HUD and one inside it. */
 function findLookSwitch() {
-  return [...document.querySelectorAll('[aria-labelledby="graphics-mode-label"], [aria-labelledby="v3-look-tag"]')]
+  return [...document.querySelectorAll('[data-look-switch], [aria-labelledby="graphics-mode-label"], [aria-labelledby="v3-look-tag"]')]
     .find((found) => getComputedStyle(found).visibility === 'visible');
 }
 
@@ -641,6 +644,8 @@ export default function App() {
   const [initialsInput, setInitialsInput] = useState('');
   const [isCompactHud, setIsCompactHud] = useState(isCompactHudViewport);
   const [isHudOpen, setIsHudOpen] = useState(() => !isCompactHudViewport());
+  // The quick switch between looks folds to the look in use, out of the way of the road
+  const [isSwitchFolded, setIsSwitchFolded] = useState(false);
   // V3's programme folds apart from that. On the title it waits behind its
   // button. In the race the driver's own choice holds for the rest of the visit
   const [isTitleProgrammeOpen, setIsTitleProgrammeOpen] = useState(false);
@@ -913,6 +918,13 @@ export default function App() {
     switchPressed.current = pressed ? { top: pressed.getBoundingClientRect().top, focused: pressed.contains(document.activeElement) } : null;
     setGraphicsMode(look);
   };
+
+  // Not on the title, where there is no road to clear. A new look starts the wait again
+  useEffect(() => {
+    if (!playerInitials || isSwitchFolded) return;
+    const timer = window.setTimeout(() => setIsSwitchFolded(true), SWITCH_FOLD_MS);
+    return () => window.clearTimeout(timer);
+  }, [playerInitials, isSwitchFolded, graphicsMode]);
 
   // Each look has a HUD of its own, but the switch stays under the finger that
   // pressed it: a panel that scrolls is scrolled to match, as far as the switch
@@ -2263,30 +2275,39 @@ export default function App() {
   const isMissingInitials = isV3 && missedStarts > 0;
   const isProgrammeOpen = playerInitials ? programmeChoice ?? (isOnGrid && !isCompactHud) : isTitleProgrammeOpen;
   const graphicsIndex = GRAPHICS_MODES.findIndex(({ id }) => id === graphicsMode);
-  const graphicsToggle = (
-    <div className="mb-4 flex items-center justify-between gap-3">
-      <span id="graphics-mode-label" className="text-xs uppercase tracking-widest text-gray-400">Graphics</span>
+  /** `quick` is the one under the folded HUD, a little larger, for thumbs. */
+  const lookSwitch = (quick: boolean) => {
+    const isFolded = quick && isSwitchFolded;
+    return (
       <div
-        aria-labelledby="graphics-mode-label"
-        className="pointer-events-auto relative grid w-36 grid-cols-3 rounded-full border border-white/10 bg-white/5 p-1"
+        aria-label="Graphics"
+        className={`pointer-events-auto relative grid rounded-full border border-white/10 p-1 transition-[width,grid-template-columns] duration-300 ease-out motion-reduce:transition-none ${
+          quick ? `${isFolded ? 'w-14' : 'w-40'} self-start bg-black/70 shadow-xl backdrop-blur-md` : 'w-36 bg-white/5'
+        }`}
+        data-look-switch
         role="radiogroup"
+        style={{ gridTemplateColumns: GRAPHICS_MODES.map(({ id }) => (isFolded && id !== graphicsMode ? '0fr' : '1fr')).join(' ') }}
       >
         <span
           aria-hidden="true"
-          className="absolute inset-y-1 left-1 w-[calc((100%-8px)/3)] rounded-full bg-gradient-to-r from-rose-500 to-orange-400 shadow-lg transition-transform duration-300 ease-out"
-          style={{ transform: `translateX(${graphicsIndex * 100}%)` }}
+          className={`absolute inset-y-1 left-1 rounded-full bg-gradient-to-r from-rose-500 to-orange-400 shadow-lg transition-[transform,width] duration-300 ease-out motion-reduce:transition-none ${
+            isFolded ? 'w-[calc(100%-8px)]' : 'w-[calc((100%-8px)/3)]'
+          }`}
+          style={{ transform: `translateX(${isFolded ? 0 : graphicsIndex * 100}%)` }}
         />
         {GRAPHICS_MODES.map(({ id, label }) => (
           <button
             aria-checked={graphicsMode === id}
-            className={`relative z-10 rounded-full py-1 text-[10px] font-bold uppercase tracking-[0.12em] transition-colors ${
-              graphicsMode === id ? 'text-white' : 'text-white/50 hover:text-white/80'
+            aria-label={isFolded ? `${label}, show the other looks` : undefined}
+            className={`relative z-10 min-w-0 touch-manipulation overflow-hidden rounded-full ${isFolded && graphicsMode !== id ? 'invisible' : ''} font-bold uppercase tracking-[0.12em] transition-colors ${quick ? 'py-2 text-xs' : 'py-1 text-[10px]'} ${
+              graphicsMode === id ? 'text-white' : quick ? 'text-white/70' : 'text-white/50 hover:text-white/80'
             }`}
             key={id}
             onClick={() => {
               // A tap may be the first gesture since this look's sound was loaded
               playSound((target) => target.unlock());
-              chooseLook(id);
+              if (isFolded) setIsSwitchFolded(false);
+              else chooseLook(id);
             }}
             role="radio"
             type="button"
@@ -2295,6 +2316,12 @@ export default function App() {
           </button>
         ))}
       </div>
+    );
+  };
+  const graphicsToggle = (
+    <div className="mb-4 flex items-center justify-between gap-3">
+      <span className="text-xs uppercase tracking-widest text-gray-400">Graphics</span>
+      {lookSwitch(false)}
     </div>
   );
 
@@ -2512,12 +2539,16 @@ export default function App() {
       {print ? (
         <print.Hud
           act={{
+            unfold: () => {
+              playSound((target) => target.unlock());
+              setIsSwitchFolded(false);
+            },
             fold: () => (playerInitials ? setProgrammeChoice : setIsTitleProgrammeOpen)(!isProgrammeOpen),
             level: (id) => setLevel(id as LevelId),
             look: (id) => {
               if (playerInitials) playSound((target) => target.unlock());
-              // The other looks keep the switch in their panel: open, so that the way back is in sight
-              if (id !== 'v3') setIsHudOpen(true);
+              // Pressed inside the open programme, it is inside the other looks' panel too
+              if (id !== 'v3' && playerInitials && isProgrammeOpen) setIsHudOpen(true);
               chooseLook(id as GraphicsMode);
             },
             color: chooseColor,
@@ -2537,6 +2568,7 @@ export default function App() {
           countdown={countdown}
           dial={v3DialRef}
           flash={lapFlash}
+          folded={isSwitchFolded && !!playerInitials}
           format={formatTime}
           hold={holdKey}
           lap={lap}
@@ -2562,6 +2594,8 @@ export default function App() {
           {/* HUD */}
           <div className="pointer-events-none absolute top-[max(1rem,env(safe-area-inset-top))] left-[max(1rem,env(safe-area-inset-left))] z-20 flex flex-col gap-3 sm:top-[max(1.5rem,env(safe-area-inset-top))] sm:left-[max(1.5rem,env(safe-area-inset-left))]">
             {(isCompactHud || !isHudOpen) && compactHud}
+            {/* The open panel has the switch in it */}
+            {!isHudOpen && lookSwitch(true)}
             {isHudOpen && (isCompactHud ? (
               // Stops short of the driving controls at the bottom of the screen
               <div className="pointer-events-auto max-h-[min(28rem,calc(100dvh-13rem))] w-[min(18rem,calc(100vw-2rem))] overflow-y-auto rounded-3xl border border-white/10 bg-black/70 p-4 text-white shadow-2xl backdrop-blur-md">
