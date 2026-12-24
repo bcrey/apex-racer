@@ -117,23 +117,36 @@ function wall(site: Site, line: readonly Pair[], height = 9) {
 }
 
 /** Boards along a line, each facing the road. The ones whose back is to the camera are left out. */
-function boards(site: Site, line: readonly EdgePoint[], from = 64, to = Infinity) {
-  for (const p of spaced(line, 129, from, to)) {
-    const sign = SPONSORS[nextSponsor++ % SPONSORS.length];
+function boards(site: Site, line: readonly EdgePoint[], from = 64, dark = false) {
+  for (const p of spaced(line, 129, from)) {
+    const sign = SPONSORS[nextSponsor++ % SPONSORS.length], facing = Math.atan2(-p.ny, -p.nx);
     if (-p.ny < -0.2) continue;
-    board(site.land, p.x, p.y, Math.atan2(-p.ny, -p.nx), site.signs[sign], INK.cream);
+    board(site.land, p.x, p.y, facing, site.signs[sign], INK.cream);
+    if (dark) footlight(site, p.x, p.y, facing);
     keep(site, p.x - p.ny * 54, p.y + p.nx * 54, p.x + p.ny * 54, p.y - p.nx * 54, 18);
   }
 }
 
 /** Boards in a straight row, facing south. */
-function boardRow(site: Site, x0: number, x1: number, y: number) {
+function boardRow(site: Site, x0: number, x1: number, y: number, dark = false) {
   const count = Math.floor((x1 - x0) / 129);
   for (let i = 0; i < count; i++) {
     const x = (x0 + x1) / 2 + (i - (count - 1) / 2) * 129;
     board(site.land, x, y, SOUTH, site.signs[SPONSORS[nextSponsor++ % SPONSORS.length]], INK.cream);
+    if (dark) footlight(site, x, y, SOUTH);
     keep(site, x - 54, y, x + 54, y, 18);
   }
+}
+
+/** A small lamp in the grass that shines up at a board, where it is `dark` because no floodlight stands near. */
+function footlight(site: Site, x: number, y: number, facing: number, before = 3.2) {
+  const at = { x: x + Math.cos(facing) * before, y: y + Math.sin(facing) * before };
+  site.land.loose('box', { ...at, angle: facing, half: [2, 4], height: 3 }, () => {
+    const b = site.land.at(at.x, at.y, 0, facing);
+    b.ink(INK.navy).box(0, 0, 0, 4, 8, 3);
+    b.ink(INK.paper, SURFACE.lamp).face([[-1.2, -3.2, 3.1], [1.2, -3.2, 3.1], [1.2, 3.2, 3.1], [-1.2, 3.2, 3.1]]);
+  });
+  site.lamps.push({ ...at, height: 30, reach: 100, warm: 0.8, strength: 0.8 });
 }
 
 /** Tall lamps behind a line of tyres, leaning in over the road. */
@@ -151,7 +164,13 @@ function streetLamp(site: Site, x: number, y: number, reach = 170) {
   site.claim(x, y, 10);
 }
 
-/** Light spilling out of windows and doors. */
+/** Bulbs on a wire, in so many spans from x0 to x1. */
+function bulbs(site: Site, x0: number, x1: number, y: number, spans: number, height: number, strength: number) {
+  const poles = Array.from({ length: spans + 1 }, (_, i): Pair => [x0 + ((x1 - x0) * i) / spans, y]);
+  for (const at of festoon(site.land, poles, height)) site.lamps.push({ ...at, height: height - 4, reach: 105, warm: 1, strength });
+}
+
+/** Light spilling out of windows, doors and tents. */
 const glow = (site: Site, x: number, y: number, reach = 90, strength = 0.5) => site.lamps.push({ x, y, height: 18, reach, warm: 1, strength });
 
 function flagRow(site: Site, x0: number, y0: number, x1: number, y1: number, count: number, z = 0, height = 58) {
@@ -161,6 +180,7 @@ function flagRow(site: Site, x0: number, y0: number, x1: number, y1: number, cou
   }
 }
 
+/** Flags that follow a line. */
 function flagsAlong(site: Site, line: readonly EdgePoint[], gap: number, from: number, to = Infinity) {
   let i = 0;
   for (const p of spaced(line, gap, from, to)) {
@@ -277,6 +297,7 @@ function safety(site: Site) {
     for (const count of [3, 2, 1]) {
       const p = alongCorner(c, 'outside', 250, 330 + count * 92, 0)[0];
       countdownBoard(land, p.x, p.y, Math.atan2(c.inY, c.inX) - SOUTH, signs[`count${count}` as SignId]);
+      footlight(site, p.x, p.y, SOUTH, 14);
       site.claim(p.x, p.y, 24);
     }
   });
@@ -388,7 +409,7 @@ function turnOneAndTwo(site: Site) {
   railFence(land, [[1300, 256], [1424, 276], [1742, 594], [1744, 820]]);
   crowd(site, 1436, 298, 1616, 478, -Math.PI / 4, 24, 20, true);
   crowd(site, 1735, 640, 1735, 790, EAST, 7, 12, true);
-  for (const [x, y, inks] of [[1452, 352, [INK.vermilion, INK.cream]], [1576, 480, [INK.mustard, INK.cream]], [1662, 584, [INK.teal, INK.cream]]] as const) { shade(land, x, y, random, inks, 1.15); site.claim(x, y, 20); }
+  for (const [x, y, inks] of [[1452, 352, [INK.vermilion, INK.cream]], [1576, 480, [INK.mustard, INK.cream]], [1662, 584, [INK.teal, INK.cream]]] as const) { shade(land, x, y, random, inks, 1.15, { sun: true }); site.claim(x, y, 20); }
   for (let y = 446; y < 690; y += 48) { cypress(land, 1408 + random() * 5, y, random); site.claim(1408, y, 20); }
   for (const [x, y] of [[1492, 470], [1560, 640], [1650, 720], [1482, 690]]) { picnic(land, x, y, random); site.claim(x, y, 30); }
   site.scatter(26, [1390, 320, 1760, 850], { radius: 13, height: 12, avoid: ['path', 'paved'], verge: 40 }, (x, y) => bush(land, x, y, random, 0.75, random() < 0.6 ? INK.coral : INK.cream));
@@ -406,8 +427,16 @@ function eastStraight(site: Site) {
     carPark(land, x, 876, SOUTH, nose, 12, random);
     for (let y = 860; y < 1230; y += 40) site.claim(x, y, 32);
   }
-  site.scatter(34, [1080, 800, 1396, 1240], { radius: 27, height: 22, avoid: ['path', 'paved'], verge: 70 }, (x, y) => (random() < 0.28 ? vehicle(land, x, y, random() * 6, 'roulotte', random) : tent(land, x, y, random() * 0.8 - 0.4, random)));
-  boardRow(site, 1345, 1740, 1262);
+  let pitched = 0;
+  site.scatter(34, [1080, 800, 1396, 1240], { radius: 27, height: 22, avoid: ['path', 'paved'], verge: 70 }, (x, y) => {
+    if (random() < 0.28) vehicle(land, x, y, random() * 6, 'roulotte', random);
+    else {
+      tent(land, x, y, random() * 0.8 - 0.4, random);
+      // In every other one somebody is still up
+      if (pitched++ % 2) glow(site, x, y, 80, 0.7);
+    }
+  });
+  boardRow(site, 1345, 1740, 1262, true);
   crowd(site, 1350, 1240, 1720, 1240, SOUTH, 30, 14);
   // Pines along the fence, to throw their shade across the road
   for (const [x, y, size] of [[1702, 888, 0.8], [1712, 1024, 0.66], [1698, 1066, 0.84], [1708, 1196, 0.74]]) pine(land, x, y, random, size);
@@ -415,7 +444,7 @@ function eastStraight(site: Site) {
   // Seaward: a fence to lean on, the path behind it, and a few umbrella pines on the very edge
   railFence(land, [[2274, 742], [2274, 1156]]);
   crowd(site, 2281, 760, 2281, 1140, WEST, 26, 14, true);
-  shade(land, 2308, 868, random, [INK.vermilion, INK.cream], 1.1);
+  shade(land, 2308, 868, random, [INK.vermilion, INK.cream], 1.1, { sun: true });
   for (const [x, y, size] of [[2342, 806, 0.9], [2364, 962, 0.95], [2352, 1098, 0.8]]) { pine(land, x, y, random, size); site.claim(x, y, 40); }
   yacht(land, 2520, 1000, -2.2, random, { sailing: true, hull: INK.cream });
   yacht(land, 2610, 760, -2.4, random, { sailing: true, hull: INK.navy, size: 0.9 });
@@ -435,6 +464,7 @@ function harbour(site: Site) {
 
   // Café life along the north quay, behind a fence
   railFence(land, [[1112, 1757], [1350, 1757], [1588, 1757]]);
+  bulbs(site, 1112, 1588, 1752, 7, 36, 0.5);
   for (let x = 1120; x <= 1580; x += 154) streetLamp(site, x, 1801);
   for (const [x, inks] of [[1156, [INK.vermilion, INK.cream]], [1204, [INK.mustard, INK.cream]], [1246, [INK.teal, INK.cream]], [1482, [INK.coral, INK.cream]], [1528, [INK.vermilion, INK.cream]]] as const) {
     shade(land, x, 1781, random, inks, 0.95);
@@ -456,7 +486,9 @@ function harbour(site: Site) {
   };
   const rowing = (x: number, y: number, angle: number, ashore: readonly Pair[], options = {}) => berth(x, y, angle, 22, ashore, (...at) => rowingBoat(land, ...at, random, options));
   const sailed = (x: number, y: number, angle: number, ashore: readonly Pair[], options = {}) => berth(x, y, angle, 29, ashore, (...at) => gozzo(land, ...at, random, options));
-  const fishing = (x: number, y: number, angle: number, ashore: readonly Pair[], options = {}) => berth(x, y, angle, 46, ashore, (...at) => fishingBoat(land, ...at, random, options));
+  // The lamps over the stern light the water
+  const lit = (lamps: { x: number; y: number; height: number }) => { site.lamps.push({ ...lamps, reach: 130, warm: 1, strength: 0.7 }); };
+  const fishing = (x: number, y: number, angle: number, ashore: readonly Pair[], options = {}) => berth(x, y, angle, 46, ashore, (...at) => lit(fishingBoat(land, ...at, random, options)));
   rowing(1113, 1853, NORTH + 0.08, [[1109, 1806]], { paint: 1 });
   rowing(1139, 1856, NORTH - 0.13, [[1139, 1806]], { paint: 0, covered: INK.cream });
   sailed(1171, 1862, NORTH + 0.05, [[1166, 1806]], { paint: 3 });
@@ -512,7 +544,7 @@ function harbour(site: Site) {
   site.lamps.push({ x: 2342, y: 2056, height: 40, reach: 210, warm: 1, strength: 0.8 });
   onlookers(land, 2200, 2160, 2290, 2080, -2.3, 5, random, 6);
   for (const [x, y] of [[2249, 2204], [2179, 2273]]) angler(land, x, y, 0.8, random);
-  fishingBoat(land, 2191, 2115, -0.76, random, { paint: 5 });
+  lit(fishingBoat(land, 2191, 2115, -0.76, random, { paint: 5 }));
 }
 
 /** The fishing village between the harbour and the road out of Turn 4: two streets of houses and a lane that climbs between them. */
@@ -561,7 +593,7 @@ function village(site: Site) {
 /** Wheat, sunflowers and a farm outside Turns 4, 5 and 6. */
 function fields(site: Site) {
   const { land, random } = site;
-  boards(site, outside(4, 402, 120, 200), 60);
+  boards(site, outside(4, 402, 120, 200), 60, true);
   farm(land, 396, 1318, random);
   site.claim(420, 1330, 118);
   glow(site, 396, 1360, 110, 0.6);
@@ -573,7 +605,7 @@ function fields(site: Site) {
   floodlights(site, outside(6, 429, 120, 160), 330, 90);
   flagsAlong(site, outside(6, 434, 0, 0), 96, 210);
   crowdAlong(site, outside(6, 442, 0, 0), 150, 660, 38, 24);
-  for (const [x, y, inks] of [[92, 2752, [INK.mustard, INK.cream]], [216, 2890, [INK.vermilion, INK.cream]], [392, 2972, [INK.teal, INK.cream]]] as const) { shade(land, x, y, random, inks, 1.1); site.claim(x, y, 22); }
+  for (const [x, y, inks] of [[92, 2752, [INK.mustard, INK.cream]], [216, 2890, [INK.vermilion, INK.cream]], [392, 2972, [INK.teal, INK.cream]]] as const) { shade(land, x, y, random, inks, 1.1, { sun: true }); site.claim(x, y, 22); }
   carPark(land, -80, 2622, SOUTH, EAST, 6, random);
   keep(site, -80, 2622, -80, 2780, 34);
 
@@ -634,14 +666,14 @@ function vineyard(site: Site) {
     person(land, x, y, 0, facing, random, pose, { hat: random() < 0.6 ? 'straw' : 'scarf' });
     basket(land, x + 9, y + 5);
   }
-  boardRow(site, 700, 1150, 2262);
+  boardRow(site, 700, 1150, 2262, true);
   for (const x of [1130, 1210, 1262]) bush(land, x, 2752 + random() * 14, random, 0.7, INK.cream);
 }
 
 /** Boats hauled out behind Turn 7. */
 function boatyard(site: Site) {
   const { land, random } = site;
-  boards(site, outside(7, 417, 120, 250), 40);
+  boards(site, outside(7, 417, 120, 250), 40, true);
   // s runs down the road from Turn 7 to Turn 8, d out from the middle of it towards the water
   const at = (s: number, d: number): Pair => [1500 + (s + d) * Math.SQRT1_2, 2500 + (s - d) * Math.SQRT1_2];
   const [hx, hy] = at(353, 364);
@@ -667,7 +699,7 @@ function boatyard(site: Site) {
 /** Down the coast road from Turn 8, with nothing but air on the left. */
 function corniche(site: Site) {
   const { land, random } = site;
-  boards(site, outside(8, 434, 260, 60), 40);
+  boards(site, outside(8, 434, 260, 60), 40, true);
   armco(land, spacedLine([[2282, 3290], [2278, 3480], [2286, 3656]]));
   keep(site, 2282, 3290, 2282, 3656, 12);
   crowd(site, 2289, 3330, 2289, 3630, WEST, 17, 12, true);
@@ -687,7 +719,7 @@ function corniche(site: Site) {
   floodlights(site, outside(9, 427, 140, 160), 330, 70);
   flagsAlong(site, outside(9, 430, 0, 220), 92, 420);
   crowdAlong(site, outside(9, 436, 0, 230), 470, 900, 36, 12);
-  for (const x of [1802, 1904, 2018]) { shade(land, x, 4456, random, [INK.vermilion, INK.cream], 1.1); site.claim(x, 4456, 20); }
+  for (const x of [1802, 1904, 2018]) { shade(land, x, 4456, random, [INK.vermilion, INK.cream], 1.1, { sun: true }); site.claim(x, 4456, 20); }
 }
 
 function spacedLine(list: readonly Pair[]): EdgePoint[] {
@@ -723,16 +755,14 @@ function villa(site: Site) {
   // The avenue
   for (let x = 1236; x <= 1450; x += 31) for (const y of [3540, 3596]) { cypress(land, x, y, random, 0.95); site.claim(x, y, 14); }
   site.grid([480, 3570, 1196, 3738], [44, 42], 0, 5, { radius: 17, height: 32, only: 'garden', verge: 58 }, (x, y) => lemon(land, x, y, random));
-  boardRow(site, 480, 1220, 3764);
+  boardRow(site, 480, 1220, 3764, true);
 }
 
 function beach(site: Site) {
   const { land, random } = site;
   const inks: readonly (readonly [string, string])[] = [[INK.vermilion, INK.cream], [INK.teal, INK.cream], [INK.mustard, INK.cream], [INK.navy, INK.cream]];
   for (let x = 380; x <= 1640; x += 90) palm(land, x + (random() - 0.5) * 14, 4281, random, 0.7);
-  const poles: Pair[] = [];
-  for (let x = 346; x <= 1646; x += 65) poles.push([x, 4249]);
-  for (const { x, y } of festoon(land, poles, 30)) site.lamps.push({ x, y, height: 26, reach: 105, warm: 1, strength: 0.75 });
+  bulbs(site, 346, 1646, 4249, 20, 30, 0.75);
   onlookers(land, 360, 4262, 1640, 4262, NORTH, 60, random, 10);
   beachCabins(land, 640, 4302, 0, 8);
   beachCabins(land, 1290, 4302, 0, 9);
@@ -747,7 +777,7 @@ function beach(site: Site) {
       if (Math.abs(x - 965) < 26 || !site.plan.inside('sand', x, y)) continue;
       // Each bathing station has its own colours
       const [a, b] = inks[Math.floor((x - 366) / 320) % inks.length];
-      if (random() < 0.86) shade(land, x, y, random, [a, b], 0.74);
+      if (random() < 0.86) shade(land, x, y, random, [a, b], 0.74, { sun: true });
       if (random() < 0.75) sunbather(land, x + 13, y + 9, 1.2 + random() * 0.7, random);
     }
   }
@@ -822,6 +852,7 @@ function pineWood(site: Site) {
   // Those who came the night before have the best places
   const tents: readonly Pair[] = [[-764, 284], [-706, 230], [-642, 164]];
   for (const [x, y] of tents) { tent(land, x, y, 0.4, random); site.claim(x, y, 40); }
+  glow(site, -706, 230, 80, 0.7);
   railFence(land, [[-664, 278], [-444, 58]]);
   crowd(site, -668, 270, -452, 54, Math.PI / 4, 34, 24, true);
   pines(site, 190, [-1500, -420, -400, 780], { verge: 126 });
