@@ -224,6 +224,8 @@ export class V3Renderer {
     this.car.drawGhosts(frame.cars, uniforms);
     gl.bindVertexArray(this.empty);
     this.smoke.draw(camera, grainScale, frame.focus ? [frame.focus.x, frame.focus.y, 26] : [0, 0, 0], uniforms);
+    gl.bindVertexArray(this.empty);
+    world.drawAir?.(frame.time, this.mood.night, uniforms);
     gl.bindVertexArray(null);
   }
 
