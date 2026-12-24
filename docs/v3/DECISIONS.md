@@ -27,8 +27,8 @@ Turn 1 was mocked up in four styles (`style-mockups.jpg`):
 - **The camera always looks north**, as in V1 and V2. Turning it with the car would change how the game drives.
 - **It leads, gently.** It looks further ahead the faster you go, peers a little round the next bend, hangs back when you accelerate and runs on when you brake. It shows at least as much road as V2.
 - **The road is a warm plum grey, much darker than my first one.** A fresh pair of eyes found the first one as light as the grass, with nothing drawn on it. Now it was laid in sections and mended since, and a dark groove is worn in along the quick way round. The groove shows a new driver where to go and rises out of the dark in the headlights.
-- **Every shadow on the ground is one violet ink**, over road and grass alike.
-- **Trees and roofs open up round your car**, in a screen of printer's dots, so you never lose sight of it.
+- **Every shadow on the ground is one violet ink**, over road and grass alike. Vines, hedges and small bushes throw a whole one: thinned out like a tree's, it fell apart into crumbs.
+- **Trees and awnings open up round your car**, in a screen of printer's dots, so you never lose sight of it. Houses are torn instead: see below.
 - **The coast was drawn close to the road** so the sea and harbour are on screen while you race. The layout is untouched.
 
 ## Running into things
@@ -38,7 +38,7 @@ Turn 1 was mocked up in four styles (`style-mockups.jpg`):
 - **Water splashes.** Hits in the harbour throw spray and foam instead of dust, and driving in off the quay puts up a sheet of water.
 - **None of it costs any speed.** The physics has no collisions, and I was not to change it. This is only how a hit looks, sounds and feels. Walls that stop a car would belong in a new level.
 - **Each player sees their own mess.** When somebody else hits the tyres you see it happen, but where each tyre ends up is worked out on your machine.
-- **Drive into a building and the poster tears open over your car**, down to the bare paper, so you can see your way out. Fading the roof left a muddle nobody could read.
+- **Drive into a building and the poster tears open over your car**, down to the bare paper, so you can see your way out. Fading the roof left a muddle nobody could read. The tear runs straight from kink to kink, as paper does. One hole goes through all the houses it touches, and something of each is left standing.
 - **People walk back to their place** once the road is clear. Whatever else was knocked over is put back later, once it is out of sight. A lamp that is knocked over goes out.
 
 ## The car
@@ -70,9 +70,11 @@ Turn 1 was mocked up in four styles (`style-mockups.jpg`):
 - **The ground is painted for people who look down on it**: one great picture to a field, such as an octopus or a sun, with taxi lines from one to the next. The original is endless and looks the same everywhere, so this is also how you know where you are.
 - **The ramps are drawn exactly where the physics has them**, and the wheels follow the same height as the planks. No part of the bodywork goes through them: the physics only knows where the middle of the car is, so V3 lifts and tips the rest until it lies on the timber. The bounce after a landing is drawn at about half size, so the car feels heavy; how it drives is untouched.
 - **You see where you will land for the whole flight.** A flying car has one shadow, in its own shape and straight below it. The sun would throw a second one off to the side, and two shadows under one car looked like a mistake. At night a dark patch does the same job.
-- **A flying car trails green, cream and red**, so a spin can be read from above.
+- **A flying car trails green, cream and red**, so a spin can be read from above. The ribbons are drawn as one brushstroke that comes to a point.
+- **Headlights can be seen in the air during a jump.** The light on the ground starts far ahead of a flying car, and without the beams in between nothing joined the two.
+- **The boards of the ramps take one flat tone each.** Grain made new timber look dirty.
 - **Things and people at the edge of the pictures give way**, as they do on the circuit: crates, drums, giant skittles, a jury at its table. None of it costs speed.
-- **Gulls, beach balls and the flying boat are decoration.** The flying boat keeps to one side of you, so only its shadow crosses the car. Other players do not see yours.
+- **Gulls, beach balls and the flying boat are decoration.** Gulls leave to the side of a car that comes at them, never through it. The flying boat keeps to one side of you, so only its shadow crosses the car. Other players do not see yours.
 
 ## HUD and title
 
@@ -80,12 +82,13 @@ Turn 1 was mocked up in four styles (`style-mockups.jpg`):
 - **The programme folds up during a race, and the V1, V2, V3 switch stays outside it**, so the whole picture is free and the switch is always one press away.
 - **The keys 1, 2 and 3 flip the look as well.** The switch cannot be in the same place in all three, because V1 and V2 had to stay as they are, and nobody wants to chase it in the middle of a corner.
 - **The touch buttons are in the same places and the same size in all three looks**, so switching never moves the pedals.
-- **The title is a poster**: your car, in the colour you pick, caught mid-slide from the roadside with the village behind it. It is arranged separately for each shape of screen. The letters wander by a hair, as if printed by hand, and the smoke spreads out before it would cover them.
+- **The title is a poster**: your car, in the colour you pick, caught mid-slide from the roadside with the village behind it. It is arranged separately for each shape of screen. The letters wander by a hair, as if printed by hand, and the smoke spreads out before it would cover them. Its grain is that of the paper, the same over the whole print, and the car stands in front of its smoke. With grain of their own, the parts looked like a photo with a filter on it.
 - **START ENGINES never looks disabled.** Without initials it takes you to them.
 
 ## Modes
 
 - **New players start in V3.** Anyone who has played before stays in the look they had until they press V3.
+- **V3 never shows an empty canvas.** It comes on screen with its first picture already drawn. Before that rule, slow machines showed black for a moment.
 - **The first visit waits up to two and a half seconds on V3's own paper.** If V3 needs longer, V2 stands in until it is ready, and V2 stays if the browser cannot run V3 (it needs WebGL 2).
 - **V3 is a separate download**, so it does not slow down V1 or V2.
 - **If a phone takes the graphics memory back** from a page left in the background, V2 stands in and V3 rebuilds itself. The lap carries on.
