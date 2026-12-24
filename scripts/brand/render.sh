@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Renders the Open Graph card and icon PNGs into public/ with headless Chrome.
+# Renders the share card and icon PNGs into public/ with headless Chrome.
 # Usage: scripts/brand/render.sh   (needs Google Chrome and python3 with Pillow)
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -20,7 +20,7 @@ icon() { # <svg> <size> <out>
   shoot "file://$TMP/icon.html" "$2" "$2" "$3"
 }
 
-shoot "file://$BRAND/og-card.html" 1200 630 public/og-image.png
+scripts/brand/render-card.sh
 icon "$BRAND/icon-square.svg" 180 public/apple-touch-icon.png
 icon "$BRAND/icon-square.svg" 192 public/icon-192.png
 icon "$BRAND/icon-square.svg" 512 public/icon-512.png

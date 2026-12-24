@@ -2,6 +2,7 @@
   "redirects": [
     { "source": "/apexracer", "destination": "/" },
     { "source": "/apexracer/", "destination": "/" },
-    { "source": "/apexracer/:path+", "destination": "/:path+" }
+    { "source": "/apexracer/:path+", "destination": "/:path+" },
+    { "source": "/og-image.png", "destination": "/share-card.jpg" }
   ]
 }
