@@ -192,7 +192,7 @@ export function rock(land: Scenery, x: number, y: number, random: Random, size =
   const turn = random() * 6.28;
   const tone = mixRgb(rgb(INK.concrete), rgb(pick(random, [INK.rose, INK.sand, INK.joint])), between(random, 0.2, 0.6));
   const r = between(random, 9, 20) * size;
-  land.loose('heavy', { x, y, half: r * 0.8, height: r * 0.8 }, () => land.at(x, y, -2, turn).ink(tone, SURFACE.stone)
+  land.loose('heavy', { x, y, half: r * 0.95, height: r * 0.8 }, () => land.at(x, y, -2, turn).ink(tone, SURFACE.stone)
     .blob(0, 0, r * 0.25, r, r * between(random, 0.6, 0.95), r * between(random, 0.5, 0.8), { rough: 0.13, seed: Math.floor(random() * 1e6), coarse: true, under: 0.8 }));
 }
 

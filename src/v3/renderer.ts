@@ -198,6 +198,14 @@ export class V3Renderer {
     this.resize(1, 1, 1);
   }
 
+  /** Where a parked racer is by now, if somebody ran into it. */
+  private shoved(car: CarPose, alpha: number): CarPose {
+    const piece = this.loose.pieces.find(({ prop }) => prop.kind === 'heavy' && prop.x === car.x && prop.y === car.y);
+    if (!piece) return car;
+    const { x, y, angle, lean, towards } = piece.stance(alpha);
+    return { ...car, x, y, angle, pitch: -lean * Math.cos(towards - angle), roll: lean * Math.sin(towards - angle) };
+  }
+
   resize(width: number, height: number, pixelRatio: number) {
     this.pixelRatio = pixelRatio;
     this.canvas.width = Math.round(width * pixelRatio);
@@ -235,7 +243,7 @@ export class V3Renderer {
     this.placeShadow(shaded);
     const near = (car: CarPose) => car.x > seen.left - 60 && car.x < seen.right + 60 && car.y > seen.top - 60 && car.y < seen.bottom + 60;
     const cars: CarPose[] = frame.cars.map((car) => ({ ...car, aloft: this.aloft(car) }));
-    if (world.parked) cars.push(...world.parked.filter(near));
+    if (world.parked) cars.push(...world.parked.map((car) => this.shoved(car, frame.alpha ?? 1)).filter(near));
     const grainScale = this.grainScale(camera.scale);
     const uniforms = (program: Program) => this.sceneUniforms(program);
     const shadowUniforms = (program: Program) => this.shadowUniforms(program);

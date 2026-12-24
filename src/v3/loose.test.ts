@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { LooseThings, looseProp, overlap, type LooseKind, type LoosePatch, type LooseProp, type LooseShape } from './loose';
+import { createRandom } from './textures';
 
 const flat = () => 0;
 const prop = (kind: LooseKind, shape: LooseShape): LooseProp => ({ ...looseProp(kind, shape), order: new Uint32Array(3), casting: 3, castingAt: 0, quietAt: 3 });
@@ -88,22 +89,45 @@ describe('things that are not bolted down', () => {
     }
   });
 
-  it('keeps a parked car out of the way of the one that shoves it', () => {
-    const { things } = field(prop('heavy', { x: 0, y: 6, angle: Math.PI / 2, half: [24, 11], height: 18 }));
-    let worst = 0;
-    driveThrough(things, { speed: 3, steps: 300 }, (car) => {
+  it('never lets a car into something heavy, however fast it comes and whichever way it is turned', () => {
+    const random = createRandom(3);
+    for (let run = 0; run < 300; run++) {
+      const afloat = run % 3 === 0;
+      const half = [8 + random() * 40, 8 + random() * 10] as const;
+      const { things } = field(prop('heavy', { x: 0, y: 0, angle: random() * 6.3, half, height: 18, afloat }));
+      const course = random() * 6.3, speed = 0.6 + random() * 19, off = (random() - 0.5) * 70, turn = random() < 0.5 ? 0 : (random() - 0.5) * 0.05, slip = (random() - 0.5) * 2;
+      let [x, y, heading] = [-Math.cos(course) * 160 - Math.sin(course) * off, -Math.sin(course) * 160 + Math.cos(course) * off, course];
+      let [was, further] = [[0, 0], 0];
+      for (let i = 0; i < 260 / speed + 30; i++) {
+        heading += turn;
+        const [vx, vy] = [Math.cos(heading) * speed, Math.sin(heading) * speed];
+        [x, y] = [x + vx, y + vy];
+        const car = { x, y, z: 0, angle: heading + slip, vx, vy };
+        things.step([car], afloat ? () => -4.7 : flat);
+        const [piece] = things.pieces;
+        if (!piece) continue;
+        const inside = overlap({ ...car, half: [24, 13] }, piece.box)?.deep ?? 0;
+        assert.ok(inside < 0.01, `run ${run}: ${inside} units inside at ${speed}`);
+        further = Math.max(further, Math.hypot(piece.x - was[0], piece.y - was[1]));
+        was = [piece.x, piece.y];
+      }
+      assert.ok(further < 12 + speed * 1.7, `run ${run}: jumped ${further} in one step at ${speed}`);
+      for (let i = 0; i < 200; i++) things.step([], afloat ? () => -4.7 : flat);
       const [piece] = things.pieces;
-      if (piece) worst = Math.max(worst, overlap({ ...car, angle: 0, half: [24, 13] }, piece.box)?.deep ?? 0);
-    });
-    assert.ok(worst < 9, `the cars were ${worst} units inside each other`);
-    assert.ok(things.pieces[0].asleep);
-    assert.ok(Math.abs(placed(things.pieces[0], things.pieces[0].prop.x, things.pieces[0].prop.y, 0)[2]) < 0.2);
+      if (!piece) continue;
+      assert.ok(piece.asleep, `run ${run}: never came to rest`);
+      const [px, py, pz] = placed(piece, 0, 0, 0);
+      assert.ok(Math.abs(pz) < 0.2, `run ${run}: came to rest at ${pz}`);
+      assert.ok(Math.hypot(px, py) < 420, `run ${run}: went ${Math.hypot(px, py)} far`);
+    }
   });
 
   it('shoves a whole row when the first one is hit', () => {
     const row = [0, 25, 50].map((y) => prop('heavy', { x: 0, y, half: [24, 11], height: 18 }));
     const { things } = field(...row);
-    driveThrough(things, { speed: 9, y: -14 });
+    driveThrough(things, { speed: 9, y: -14 }, (car) => {
+      for (const piece of things.pieces) assert.ok((overlap({ ...car, angle: 0, half: [24, 13] }, piece.box)?.deep ?? 0) < 0.01, 'the car is inside one of them');
+    });
     assert.ok(things.pieces.length >= 2);
     for (const [a, b] of [[0, 1], [1, 2], [0, 2]]) {
       const [one, two] = [a, b].map((k) => things.pieces.find((p) => p.prop === row[k])?.box ?? row[k]);

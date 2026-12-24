@@ -241,7 +241,7 @@ export class GraphicsV3 {
     const [me] = bumpers;
     let felt = 0;
     for (const knock of this.renderer.loose.step(bumpers, ground)) {
-      this.effects.knock(knock);
+      this.effects.knock(knock, this.renderer.world.surfaceAt(knock.x, knock.y, false) === 'water');
       if (Math.hypot(knock.x - me.x, knock.y - me.y) < 90) felt = Math.max(felt, knock.hard * WEIGHT[knock.kind]);
     }
     this.sinceKnock++;

@@ -1,6 +1,6 @@
 // What stands on Capo Apice, stretch by stretch round the lap. capo.ts is the
 // map underneath; the numbers here are world units on it.
-import { boatAshore, bollard, buoy, fishingBoat, gozzo, mooring, rowingBoat, runabout, tackle, yacht } from './boats';
+import { afloat, boatAshore, BOATS, bollard, buoy, fishingBoat, gozzo, mooring, rowingBoat, runabout, tackle, yacht } from './boats';
 import { beachCabins, blockWall, campanile, cat, chapel, coping, dryWall, fountain, house, jetty, lighthouse, PLASTER, pot, steps, terrace, washing } from './buildings';
 import { trackPoints } from '../track';
 import type { CarPose } from './car';
@@ -381,10 +381,13 @@ function pits(site: Site): CarPose[] {
 
   // A few of the field, noses out of the garages
   const field: readonly (readonly [number, string, string])[] = [[1, '#eab308', '7'], [3, '#14b8a6', '12'], [6, '#a855f7', '21'], [8, '#84cc16', '36']];
-  return field.map(([i, color, initials]) => ({
+  const cars = field.map(([i, color, initials]) => ({
     x: 345 + 88 * (i + 0.5) + (random() - 0.5) * 12, y: 294, z: 0, angle: NORTH + (random() - 0.5) * 0.25, roll: 0, pitch: 0, heave: 0, steer: (random() - 0.5) * 0.5,
     spinFront: random() * 6, spinRear: random() * 6, blur: 0, brake: 0, lamps: 0, lie: { pitch: 0, roll: 0 }, ride: [0, 0, 0, 0] as [number, number, number, number], color, initials, flame: 0,
   }));
+  // They are drawn like any racing car, but give way like any parked one
+  for (const { x, y, angle } of cars) land.loose('heavy', { x, y, angle, half: [24, 13], height: 14 }, () => {});
+  return cars;
 }
 
 function turnOneAndTwo(site: Site) {
@@ -477,19 +480,22 @@ function harbour(site: Site) {
   onlookers(land, 1510, 1764, 1584, 1764, NORTH, 4, random, 3, true);
 
   // Who lies where, as the harbour master has it: along the quay, bow to the stones, a line ashore from each
-  const berth = (x: number, y: number, angle: number, half: number, ashore: readonly Pair[], build: (x: number, y: number, angle: number) => void) => {
-    build(x, y, angle);
-    ashore.forEach(([bx, by], i) => {
-      const end = i % 2 ? -half : half;
-      bollard(land, bx, by);
-      mooring(land, x + Math.cos(angle) * end, y + Math.sin(angle) * end, 9, bx, by, 5);
+  const berth = (x: number, y: number, angle: number, kind: keyof typeof BOATS, ashore: readonly Pair[], build: (x: number, y: number, angle: number) => void) => {
+    for (const [bx, by] of ashore) bollard(land, bx, by);
+    // Run down, a boat takes its lines along
+    afloat(land, x, y, angle, BOATS[kind], () => {
+      build(x, y, angle);
+      ashore.forEach(([bx, by], i) => {
+        const end = BOATS[kind][0] * (i % 2 ? -0.475 : 0.475);
+        mooring(land, x + Math.cos(angle) * end, y + Math.sin(angle) * end, 9, bx, by, 5);
+      });
     });
   };
-  const rowing = (x: number, y: number, angle: number, ashore: readonly Pair[], options = {}) => berth(x, y, angle, 22, ashore, (...at) => rowingBoat(land, ...at, random, options));
-  const sailed = (x: number, y: number, angle: number, ashore: readonly Pair[], options = {}) => berth(x, y, angle, 29, ashore, (...at) => gozzo(land, ...at, random, options));
+  const rowing = (x: number, y: number, angle: number, ashore: readonly Pair[], options = {}) => berth(x, y, angle, 'rowing', ashore, (...at) => rowingBoat(land, ...at, random, options));
+  const sailed = (x: number, y: number, angle: number, ashore: readonly Pair[], options = {}) => berth(x, y, angle, 'gozzo', ashore, (...at) => gozzo(land, ...at, random, options));
   // The lamps over the stern light the water
   const lit = (lamps: { x: number; y: number; height: number }) => { site.lamps.push({ ...lamps, reach: 130, warm: 1, strength: 0.7 }); };
-  const fishing = (x: number, y: number, angle: number, ashore: readonly Pair[], options = {}) => berth(x, y, angle, 46, ashore, (...at) => lit(fishingBoat(land, ...at, random, options)));
+  const fishing = (x: number, y: number, angle: number, ashore: readonly Pair[], options = {}) => berth(x, y, angle, 'fishing', ashore, (...at) => lit(fishingBoat(land, ...at, random, options)));
   rowing(1113, 1853, NORTH + 0.08, [[1109, 1806]], { paint: 1 });
   rowing(1139, 1856, NORTH - 0.13, [[1139, 1806]], { paint: 0, covered: INK.cream });
   sailed(1171, 1862, NORTH + 0.05, [[1166, 1806]], { paint: 3 });
@@ -497,7 +503,7 @@ function harbour(site: Site) {
   rowing(1334, 1855, NORTH + 0.2, [[1340, 1806]], { paint: 4 });
   rowing(1356, 1859, NORTH + 0.03, [[1357, 1806]], { paint: 5 });
   sailed(1398, 1863, NORTH - 0.09, [[1394, 1806]], { paint: 6, awning: [INK.teal, INK.cream] });
-  berth(1457, 1839, WEST - 0.05, 35, [[1417, 1806], [1500, 1806]], (...at) => runabout(land, ...at, random));
+  berth(1457, 1839, WEST - 0.05, 'runabout', [[1417, 1806], [1500, 1806]], (...at) => runabout(land, ...at, random));
   sailed(1522, 1861, NORTH + 0.12, [[1527, 1806]], { paint: 0, sail: INK.coral });
   rowing(1549, 1853, NORTH - 0.02, [[1549, 1806]], { paint: 7, covered: INK.coral });
   rowing(1573, 1857, NORTH + 0.1, [[1575, 1806]], { paint: 1 });
@@ -530,8 +536,10 @@ function harbour(site: Site) {
   yacht(land, 1478, 1952, -0.14, random, { hull: INK.cream });
   yacht(land, 1640, 1996, 2.9, random, { hull: INK.vermilion, size: 0.9 });
   runabout(land, 1256, 1936, -2.8, random);
-  rowingBoat(land, 1402, 2030, 0.45, random, { paint: 5, rowed: true });
-  person(land, 1400, 2029, 5, WEST + 0.45, random, 'sits', { hat: 'straw', shirt: INK.cream }, 4);
+  afloat(land, 1402, 2030, 0.45, BOATS.rowing, () => {
+    rowingBoat(land, 1402, 2030, 0.45, random, { paint: 5, rowed: true });
+    person(land, 1400, 2029, 5, WEST + 0.45, random, 'sits', { hat: 'straw', shirt: INK.cream }, 4);
+  });
   yacht(land, 1980, 2040, -0.5, random, { sailing: true, hull: INK.cream });
   for (const [x, y] of [[1720, 1968], [1870, 1994], [1780, 2080], [2150, 1990]]) buoy(land, x, y, random, random() < 0.5 ? INK.vermilion : INK.mustard);
 

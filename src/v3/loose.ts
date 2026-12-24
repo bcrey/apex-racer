@@ -36,6 +36,8 @@ export type LooseShape = {
   slant?: number;
   /** For a person: lying in the sun, and has to get up first. */
   lying?: boolean;
+  /** Something heavy that lies in the water: it glides on for longer, and never sinks. */
+  afloat?: boolean;
 };
 
 export type LooseProp = {
@@ -49,6 +51,7 @@ export type LooseProp = {
   rest: number;
   slant: number;
   lying: boolean;
+  afloat: boolean;
   /** Its own triangles: those that throw shadows, then those that do not, and where each part sits in the patch's list. */
   order: Uint32Array;
   casting: number;
@@ -57,7 +60,7 @@ export type LooseProp = {
 };
 
 export const looseProp = (kind: LooseKind, shape: LooseShape) => ({
-  kind, x: shape.x, y: shape.y, z: shape.z ?? 0, angle: shape.angle ?? 0, height: shape.height, rest: shape.rest ?? 1.5, slant: shape.slant ?? 0, lying: shape.lying ?? false,
+  kind, x: shape.x, y: shape.y, z: shape.z ?? 0, angle: shape.angle ?? 0, height: shape.height, rest: shape.rest ?? 1.5, slant: shape.slant ?? 0, lying: shape.lying ?? false, afloat: shape.afloat ?? false,
   half: typeof shape.half === 'number' ? [shape.half, shape.half] as const : shape.half,
 });
 
@@ -114,12 +117,17 @@ const reach = ({ angle, half }: Omit<Box, 'x' | 'y'>, x: number, y: number) => {
   return half[0] * Math.abs(cos * x + sin * y) + half[1] * Math.abs(cos * y - sin * x);
 };
 
+/** The ways two boxes can be told apart: square to each of their sides. */
+const sides = (a: Box, b: Box) => {
+  const [ac, as, bc, bs] = [Math.cos(a.angle), Math.sin(a.angle), Math.cos(b.angle), Math.sin(b.angle)];
+  return [[ac, as], [-as, ac], [bc, bs], [-bs, bc]] as const;
+};
+
 /** How far two boxes on the ground overlap, and which way is out for the second. */
 export function overlap(a: Box, b: Box): { x: number; y: number; deep: number } | null {
   const dx = b.x - a.x, dy = b.y - a.y;
-  const [ac, as, bc, bs] = [Math.cos(a.angle), Math.sin(a.angle), Math.cos(b.angle), Math.sin(b.angle)];
   let out: { x: number; y: number; deep: number } | null = null;
-  for (const [x, y] of [[ac, as], [-as, ac], [bc, bs], [-bs, bc]]) {
+  for (const [x, y] of sides(a, b)) {
     const away = dx * x + dy * y;
     const deep = reach(a, x, y) + reach(b, x, y) - Math.abs(away);
     if (deep <= 0) return null;
@@ -127,6 +135,18 @@ export function overlap(a: Box, b: Box): { x: number; y: number; deep: number } 
     if (!out || deep < out.deep) out = { x: x * side, y: y * side, deep };
   }
   return out;
+}
+
+/** How far the second of two boxes that overlap has to go to be clear of the first, if it goes towards `x, y`. */
+function clearing(a: Box, b: Box, x: number, y: number) {
+  let least = Infinity;
+  for (const [u, v] of sides(a, b)) {
+    const along = x * u + y * v;
+    if (Math.abs(along) < 1e-3) continue;
+    const away = ((b.x - a.x) * u + (b.y - a.y) * v) * Math.sign(along);
+    least = Math.min(least, (reach(a, u, v) + reach(b, u, v) - away) / Math.abs(along));
+  }
+  return least;
 }
 
 /** One thing that is not where it was put. */
@@ -159,6 +179,8 @@ export class Piece {
   /** Steps until it can be hit afresh, and the side it was hit towards. */
   private free = 0;
   private side = 1;
+  /** Something heavy that is up against a car goes where the car lets it. */
+  private pushed = false;
   private readonly tumbles: boolean;
 
   constructor(readonly prop: LooseProp, readonly patch: LoosePatch) {
@@ -192,18 +214,25 @@ export class Piece {
     if (prop.kind === 'heavy') {
       this.free = 14;
       if (by.shoved) {
-        this.at[0] += out.x * out.deep * 0.8;
-        this.at[1] += out.y * out.deep * 0.8;
+        this.at[0] += out.x * out.deep;
+        this.at[1] += out.y * out.deep;
+        if (!fresh) return false;
+        v[0] += (sx * 0.24 + fx * 0.10) * pace;
+        v[1] += (sy * 0.24 + fy * 0.10) * pace;
       } else {
-        // Off to the side, because the bumper keeps coming; a slow one takes it along for a bit
-        const aside = clamp(reach(by, sx, sy) + reach(this.box, sx, sy) - offset * this.side, 0, 1.5 + pace * 0.6);
-        const ahead = Math.min(out.deep, pace * clamp(1.25 - pace / 9, 0.15, 1));
-        this.at[0] += sx * aside + fx * ahead;
-        this.at[1] += sy * aside + fy * ahead;
+        // Off to the side, because the bumper keeps coming, and along in front of it until it is out of the way
+        const aside = Math.min(clearing(by, this.box, sx, sy), 0.25 + pace * 0.55);
+        this.at[0] += sx * aside;
+        this.at[1] += sy * aside;
+        const ahead = overlap(by, this.box) ? clearing(by, this.box, fx, fy) : 0;
+        this.at[0] += fx * ahead;
+        this.at[1] += fy * ahead;
+        // What it is left with when the bumper lets go of it
+        this.pushed = true;
+        v[0] = (sx * 0.28 + fx * 0.5) * pace;
+        v[1] = (sy * 0.28 + fy * 0.5) * pace;
+        if (!fresh) return false;
       }
-      if (!fresh) return false;
-      v[0] += (sx * 0.24 + fx * 0.10) * pace;
-      v[1] += (sy * 0.24 + fy * 0.10) * pace;
       // Caught off its middle it swings round
       const arm = (this.at[0] - by.x) * fx + (this.at[1] - by.y) * fy - prop.half[0] * 0.5;
       this.yawSpeed = clamp(-this.side * (0.012 + pace * 0.005) * Math.sign(arm || 1), -0.09, 0.09);
@@ -258,6 +287,14 @@ export class Piece {
     }
     this.leanSpeed += 0.022 + pace * 0.0075;
     return true;
+  }
+
+  /** Turned or tipped, it may have swung back into a car. */
+  clear(by: Bumper) {
+    const out = overlap(by, this.box);
+    if (!out) return;
+    this.at[0] += out.x * out.deep;
+    this.at[1] += out.y * out.deep;
   }
 
   /** Somebody sees a car coming and leaps out of its way, towards `x, y`. */
@@ -336,13 +373,17 @@ export class Piece {
 
   private topple(floor: (x: number, y: number) => number) {
     const { prop, at, v } = this;
-    const ground = floor(at[0], at[1]);
-    at[0] += v[0];
-    at[1] += v[1];
+    const ground = prop.afloat ? Math.max(0, floor(at[0], at[1])) : floor(at[0], at[1]);
+    if (!this.pushed) {
+      at[0] += v[0];
+      at[1] += v[1];
+    }
+    this.pushed = false;
     this.yaw += this.yawSpeed;
     if (prop.kind === 'heavy') {
-      v[0] *= 0.86;
-      v[1] *= 0.86;
+      const drag = prop.afloat ? 0.91 : 0.86;
+      v[0] *= drag;
+      v[1] *= drag;
       this.yawSpeed *= 0.86;
       this.leanSpeed = (this.leanSpeed - this.lean * 0.075) * 0.90;
       this.lean += this.leanSpeed;
@@ -435,6 +476,12 @@ export class Piece {
     if (this.prop.kind === 'tree') this.lean = 0;
   }
 
+  /** For something that is drawn as what it is, and not as triangles: where it stands, which way it has turned, and how it leans over which way. */
+  stance(alpha: number) {
+    const { at, was } = this;
+    return { x: was[0] + (at[0] - was[0]) * alpha, y: was[1] + (at[1] - was[1]) * alpha, z: was[2] + (at[2] - was[2]) * alpha, angle: this.prop.angle + this.yaw - this.yawSpeed * (1 - alpha), lean: this.lean, towards: this.towards };
+  }
+
   /** Where to draw it: whatever stood `from` there now stands at `to`, turned by the matrix. `alpha` is the share of the step to show. */
   pose(alpha: number, turn: Float32Array, from: Float32Array, to: Float32Array) {
     const { prop, at, was, turn: q, turned: p } = this;
@@ -453,6 +500,8 @@ export class Piece {
 }
 
 const CAR: readonly [number, number] = [24, 13];
+/** From this high up a car clears it. */
+const top = (prop: LooseProp) => prop.z + prop.height * 0.8;
 /** How near a bumper has to be for any of this to matter. */
 const NEAR = 190;
 
@@ -523,13 +572,14 @@ export class LooseThings<Patch extends LoosePatch = LoosePatch> {
     const knocks: Knock[] = [];
     for (const piece of this.pieces) piece.begin();
     this.clock++;
-    for (const car of cars) {
-      const by = { ...car, half: CAR };
+    const bumpers = cars.map((car): Bumper => ({ ...car, half: CAR }));
+    for (const by of bumpers) {
       this.bump(by, floor, knocks, null);
       this.scrape(by, floor, knocks);
     }
-    // What was shoved shoves in turn
-    for (const piece of [...this.pieces]) {
+    // What was shoved shoves in turn, all the way down the row
+    for (let i = 0; i < this.pieces.length; i++) {
+      const piece = this.pieces[i];
       if (piece.prop.kind !== 'heavy' || piece.asleep) continue;
       const [vx, vy] = piece.way;
       this.bump({ ...piece.box, z: 0, vx: vx * 0.8, vy: vy * 0.8, shoved: true }, floor, knocks, piece);
@@ -538,6 +588,7 @@ export class LooseThings<Patch extends LoosePatch = LoosePatch> {
     for (const piece of this.pieces) {
       if (piece.prop.kind === 'person') piece.mind(!cars.some((car) => Math.abs(car.x - piece.x) < SAFE && Math.abs(car.y - piece.y) < SAFE));
       piece.step(floor);
+      if (piece.prop.kind === 'heavy' && !piece.asleep) for (const by of bumpers) if (by.z - floor(by.x, by.y) <= top(piece.prop)) piece.clear(by);
       home ||= piece.home;
     }
     if (home) this.drop((piece) => piece.home, false);
@@ -565,9 +616,10 @@ export class LooseThings<Patch extends LoosePatch = LoosePatch> {
           if (up < 14 && !known?.flees) this.warn(by, pace, prop, patch, known, dx, dy);
           continue;
         }
-        if (self && prop.kind !== 'heavy') continue;
+        // Once it is sliding, something heavy sweeps the small things along
+        if (self && prop.kind !== 'heavy' && pace < 1.5) continue;
         const near = by.half[0] + by.half[1] + prop.half[0] + prop.half[1];
-        if (dx * dx + dy * dy > near * near || up > prop.z + prop.height * 0.8) continue;
+        if (dx * dx + dy * dy > near * near || up > top(prop)) continue;
         const out = overlap(by, known ? known.box : prop);
         if (!out) continue;
         const piece = known ?? this.pick(prop, patch);

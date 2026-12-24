@@ -18,7 +18,9 @@ export type Contact = { airborne: boolean; landed: boolean; fall: number; height
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const jitter = (by: number) => (Math.random() - 0.5) * by;
-const FOAM: Rgb = [0.98, 0.95, 0.86];
+const FOAM = { ink: [0.98, 0.95, 0.86] as Rgb, glow: -1 };
+/** Foam that lies on the water. */
+const CREST = { ...FOAM, z: 0.5, vz: 0, heavy: 0, tumble: 0, roll: 0, spin: 0 };
 const STREAK: Rgb = [0.93, 0.87, 0.82];
 
 /** Bits that come off, for a hard hit. */
@@ -37,6 +39,8 @@ export class CarEffects {
   private chirp = 0;
   private bite = 0;
   private owed = 0;
+  /** Steps since it was last in the water. */
+  private dry = 0;
   private heat = 0;
 
   constructor(private readonly id: string, private readonly stage: Stage) {}
@@ -58,9 +62,12 @@ export class CarEffects {
       this.wasAirborne = true;
       return;
     }
-    if (landed) this.touchDown(m, fall, height);
+    const wet = surface === 'water';
+    if (wet && (landed || this.dry > 20)) this.plunge(m, cos, sin, clamp01((landed ? fall * 0.16 : 0) + (pace - 1) / 11));
+    else if (landed) this.touchDown(m, fall, height);
+    this.dry = wet ? 0 : this.dry + 1;
     this.wasAirborne = false;
-    if (jolt > 0) this.runUp(m, jolt, height);
+    if (jolt > 0 && !wet) this.runUp(m, jolt, height);
     // Marks are left on the ground, not on the timber above it
     if (height > 3) this.lift();
 
@@ -90,7 +97,7 @@ export class CarEffects {
       return;
     }
 
-    if (surface === 'water') return this.wade(m, cos, sin, pace);
+    if (wet) return this.wade(m, cos, sin, pace);
 
     const kind = surface === 'sand' ? MARK.sand : MARK.grass;
     const dig = clamp01(pace / 3.2) * 0.85;
@@ -128,16 +135,51 @@ export class CarEffects {
     if (push < 0.15) return;
     const { chips } = this.stage;
     const at = (ahead: number, aside: number) => ({ x: m.x + ahead * cos - aside * sin, y: m.y + ahead * sin + aside * cos });
-    const flat = { z: 0.5, vz: 0, heavy: 0, tumble: 0, roll: 0, ink: FOAM };
     for (const side of [-1, 1]) {
       // Brush strokes, like the crests out at sea: long ones for the wave, dabs where the tail stirs it up
       const out = (0.5 + Math.random() * 0.2) * push * side;
-      if (Math.random() < 0.6 * push) chips.add({ ...flat, ...at(18 + jitter(5), side * 12), vx: -sin * out, vy: cos * out, turn: m.angle - side * 0.32 + jitter(0.2), spin: 0, size: 0.55 + Math.random() * 0.35, stretch: 5 + Math.random() * 5, life: 60 + Math.random() * 30, drag: 0.99 });
-      if (Math.random() < 0.5 * push) chips.add({ ...flat, ...at(-25 + jitter(6), jitter(22)), vx: m.vx * 0.12 + jitter(0.3), vy: m.vy * 0.12 + jitter(0.3), turn: m.angle + jitter(1.2), spin: jitter(0.02), size: 0.7 + Math.random() * 0.9, stretch: 1.6 + Math.random() * 1.6, life: 34 + Math.random() * 34, drag: 0.97 });
+      if (Math.random() < 0.6 * push) chips.add({ ...CREST, ...at(18 + jitter(5), side * 12), vx: -sin * out, vy: cos * out, turn: m.angle - side * 0.32 + jitter(0.2), size: 0.55 + Math.random() * 0.35, stretch: 5 + Math.random() * 5, life: 60 + Math.random() * 30, drag: 0.99 });
+      if (Math.random() < 0.5 * push) chips.add({ ...CREST, ...at(-25 + jitter(6), jitter(22)), vx: m.vx * 0.12 + jitter(0.3), vy: m.vy * 0.12 + jitter(0.3), turn: m.angle + jitter(1.2), spin: jitter(0.02), size: 0.7 + Math.random() * 0.9, stretch: 1.6 + Math.random() * 1.6, life: 34 + Math.random() * 34, drag: 0.97 });
       for (let n = 0.35 * push + clamp01(pace / 9) * 4; Math.random() < n; n--) {
         const spray = side * (0.4 + Math.random() * 1.0);
-        chips.add({ ...at(16 + jitter(6), side * 12), z: 1, vx: m.vx * 0.5 - sin * spray, vy: m.vy * 0.5 + cos * spray, vz: 0.7 + Math.random() * (1.0 + pace * 0.25), size: 0.4 + Math.random() * 0.5, ink: FOAM, life: 14 + Math.random() * 12 });
+        chips.add({ ...at(16 + jitter(6), side * 12), z: 1, vx: m.vx * 0.5 - sin * spray, vy: m.vy * 0.5 + cos * spray, vz: 0.7 + Math.random() * (1.0 + pace * 0.25), size: 0.4 + Math.random() * 0.5, ...FOAM, life: 14 + Math.random() * 12 });
       }
+    }
+  }
+
+  /** Off the quay and in: a sheet of water goes up round the nose, and leaves a ring of foam. */
+  private plunge(m: Motion, cos: number, sin: number, hard: number) {
+    if (hard <= 0) return;
+    const { chips, smoke } = this.stage;
+    /** Somewhere on the edge of the car, and which way is out from there. */
+    const edge = () => {
+      const a = Math.random() * Math.PI * 2, ahead = 6 + Math.cos(a) * 21, aside = Math.sin(a) * 14;
+      return { x: m.x + ahead * cos - aside * sin, y: m.y + ahead * sin + aside * cos, way: a + m.angle };
+    };
+    for (let i = 0; i < 10 + hard * 90; i++) {
+      const { x, y, way } = edge(), out = 0.4 + Math.random() * (0.8 + hard * 2.8), along = 0.25 + Math.random() * 0.45;
+      chips.add({ ...FOAM, x, y, vx: m.vx * along + Math.cos(way) * out, vy: m.vy * along + Math.sin(way) * out, vz: 0.8 + Math.random() * (1.2 + hard * 4.4), size: 0.4 + Math.random() ** 2 * (0.7 + hard * 1.1), life: 16 + Math.random() * 28 });
+    }
+    for (let i = 0; i < 3 + hard * 12; i++) {
+      const { x, y, way } = edge(), out = 0.5 + Math.random() * (0.6 + hard * 1.4);
+      smoke.puff({ x, y, vx: m.vx * 0.3 + Math.cos(way) * out, vy: m.vy * 0.3 + Math.sin(way) * out, size: 0.34 + hard * 0.3, dense: 0.5 + hard * 0.5, late: 0, life: 0.16 + hard * 0.16, rise: 0.25 });
+    }
+    for (let i = 0; i < 8 + hard * 26; i++) {
+      const { x, y, way } = edge(), out = 0.4 + Math.random() * (0.6 + hard * 1.2);
+      chips.add({ ...CREST, x, y, vx: m.vx * 0.12 + Math.cos(way) * out, vy: m.vy * 0.12 + Math.sin(way) * out, turn: way + Math.PI / 2 + jitter(0.5), size: 0.7 + Math.random() * 0.9, stretch: 3 + Math.random() * 6, life: 50 + Math.random() * 50, drag: 0.95 });
+    }
+  }
+
+  /** Two things meet in the water: drops go up between them, and foam is left where they were. */
+  private splash(x: number, y: number, vx: number, vy: number, hard: number) {
+    const { chips } = this.stage;
+    for (let i = 0; i < 6 + hard * 34; i++) {
+      const along = 0.1 + Math.random() * 0.6;
+      chips.add({ x: x + jitter(18), y: y + jitter(18), z: 1, vx: vx * along + jitter(3.4), vy: vy * along + jitter(3.4), vz: 1 + Math.random() * (1.4 + hard * 3.6), size: 0.45 + Math.random() * 0.75, ...FOAM, life: 16 + Math.random() * 20 });
+    }
+    for (let i = 0; i < 3 + hard * 9; i++) {
+      const a = Math.random() * Math.PI * 2, out = 0.4 + Math.random() * (0.6 + hard * 1.6);
+      chips.add({ ...CREST, x: x + Math.cos(a) * 10, y: y + Math.sin(a) * 10, vx: vx * 0.2 + Math.cos(a) * out, vy: vy * 0.2 + Math.sin(a) * out, turn: a + Math.PI / 2 + jitter(0.7), size: 0.6 + Math.random() * 0.7, stretch: 3 + Math.random() * 5, life: 40 + Math.random() * 34, drag: 0.95 });
     }
   }
 
@@ -282,10 +324,11 @@ export class CarEffects {
     }
   }
 
-  /** Something was hit: whatever comes off it, and the dust it stood in. */
-  knock({ kind, x, y, z, height, hard, vx, vy }: Knock) {
+  /** Something was hit: whatever comes off it, and the dust it stood in, or the water. */
+  knock({ kind, x, y, z, height, hard, vx, vy }: Knock, wet = false) {
     if (kind === 'person') return;
     const { smoke, chips } = this.stage;
+    if (wet) this.splash(x, y, vx, vy, hard);
     if (kind === 'fixed') {
       // Metal on stone: sparks off the wall, and a little of the wall
       for (let i = 0; i < 3 + hard * 26; i++) {
@@ -297,12 +340,12 @@ export class CarEffects {
       for (let i = 0; i < hard * 9; i++) {
         chips.add({ x: x + jitter(8), y: y + jitter(8), z: z + 3 + Math.random() * 8, vx: vx * 0.2 + jitter(2.4), vy: vy * 0.2 + jitter(2.4), vz: 1 + Math.random() * 2, size: 0.8 + Math.random() * 0.9, stretch: 1.2, ink: chipInk.stone(), life: 40 + Math.random() * 40 });
       }
-      if (hard > 0.3) for (let i = 0; i < hard * 4; i++) {
+      if (hard > 0.3 && !wet) for (let i = 0; i < hard * 4; i++) {
         smoke.puff({ x: x + jitter(10), y: y + jitter(10), z: z + 3, vx: vx * 0.1 + jitter(1.4), vy: vy * 0.1 + jitter(1.4), size: 0.36 + hard * 0.3, dense: 0.2 + hard * 0.2, dust: 1, life: 0.4 + hard * 0.3, rise: 0.08 });
       }
       return;
     }
-    for (let i = 0; i < 1 + hard * (kind === 'tyre' ? 2 : 5); i++) {
+    if (!wet) for (let i = 0; i < 1 + hard * (kind === 'tyre' ? 2 : 5); i++) {
       smoke.puff({ x: x + jitter(14), y: y + jitter(14), z: z + 1, vx: vx * 0.2 + jitter(1.6), vy: vy * 0.2 + jitter(1.6), size: 0.32 + hard * 0.3, dense: 0.16 + hard * 0.22, dust: 1, life: 0.35 + hard * 0.3, rise: 0.08 });
     }
     if (kind === 'tree') {

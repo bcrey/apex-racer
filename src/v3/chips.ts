@@ -46,18 +46,22 @@ out vec4 outColor;
 void main() {
   // Sparks taper to a point behind them
   if (vGlow > 0.0 && abs(vAt.y) > 0.15 + 0.85 * smoothstep(-1.0, 0.7, vAt.x) * (1.0 - smoothstep(0.75, 1.0, vAt.x) * 0.6)) discard;
+  float grain = texture(uGrain, vWorld.xy * 0.04).r - 0.5;
+  // Water: a drop, or a dab of a dry brush
+  if (vGlow < 0.0 && dot(vAt, vAt) + (texture(uGrain, vWorld.xy * 0.13).r - 0.5) * min(1.6, vStretch * 0.35) > 0.9) discard;
   vec3 n = normalize(vNormal);
   if (dot(n, uEye - vWorld) < 0.0) n = -n;
-  float grain = texture(uGrain, vWorld.xy * 0.04).r - 0.5;
   vec3 color = printInk(vInk, n, moonlit(sunlight(vWorld, 0.5)), grain, 1.0) + vInk * lamps(vWorld, n);
-  outColor = vec4(mix(color, vInk, vGlow), 1.0);
+  outColor = vec4(mix(color, vInk, max(vGlow, 0.0)), 1.0);
 }
 `;
 
 type Chip = {
   x: number; y: number; z: number; vx: number; vy: number; vz: number;
   size: number; stretch: number; turn: number; tumble: number; spin: number; roll: number;
-  ink: Rgb; glow: number; age: number; life: number; heavy: number; drag: number; bounce: number;
+  ink: Rgb;
+  /** How much it shines by itself, as sparks do. Below 0 it is water: round, not cut from paper. */
+  glow: number; age: number; life: number; heavy: number; drag: number; bounce: number;
 };
 
 export type ChipSeed = Partial<Omit<Chip, 'ink' | 'age'>> & { x: number; y: number; ink: Rgb };
