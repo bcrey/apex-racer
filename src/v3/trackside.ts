@@ -220,7 +220,8 @@ export function lantern(land: Scenery, x: number, y: number, height = 50) {
   b.ink(INK.navy).lathe([[3.4, 0], [2, 5], [1.2, 9], [1, height - 9]], 6, [0.5, 0.9, 1, 1]);
   b.lathe([[1, height - 9], [3, height - 6.4]], 6);
   // A milk-glass globe, so the light shows from above as well
-  b.ink(INK.paper, SURFACE.lamp).blob(0, 0, height - 1.6, 4.9, 4.9, 4.9, { coarse: true, under: 0.2 });
+  const r = 4.9, z = height - 1.6;
+  b.ink(INK.paper, SURFACE.lamp).lathe([-1, -0.72, -0.28, 0.2, 0.62, 0.9, 1].map((h) => [Math.sqrt(1 - h * h) * r, z + h * r] as const), 16, [0.4, 0.6, 0.85, 1, 1, 1, 1]);
   b.ink(INK.navy).lathe([[1.5, height + 2.8], [0, height + 5.4]], 5);
 }
 

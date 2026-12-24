@@ -165,8 +165,8 @@ void main() {
     grit = mix(grit, ${color('earth')}, smoothstep(0.62, 0.82, rake + grain * 0.5) * 0.55 * raked);
     ink = mix(ink, grit, smoothstep(1.2, -1.2, sand));
   }
-  // Concrete, cast in slabs
-  float paved = f1.a;
+  // Concrete, cast in slabs. A quay runs right to the water, however the waves wander
+  float paved = f1.a - 14.0 * smoothstep(-16.0, -6.0, f1.r);
   if (paved < 2.0) {
     vec2 slab = abs(fract(p / 64.0) - 0.5);
     float joint = smoothstep(0.482, 0.492, max(slab.x, slab.y));
@@ -200,7 +200,7 @@ void main() {
     foam = max(foam, smoothstep(1.6, 0.8, abs(shore - 17.0 - swell * 1.6) + grain * 2.4) * 0.8);
     water = mix(water, ${color('cream')}, foam);
     // Wet sand or rock where the last wave reached
-    ink = mix(ink, ink * vec3(0.78, 0.74, 0.78), smoothstep(-12.0, -8.0, shore - swell));
+    ink = mix(ink, ink * vec3(0.78, 0.74, 0.78), smoothstep(-0.7, 0.7, shore - swell + 9.0 + grain * 3.0));
     ink = mix(ink, water, smoothstep(-0.6, 0.6, shore - swell * 0.4));
     float wet = smoothstep(0.0, 1.0, shore);
     sun = mix(sun, 1.0 - (1.0 - sun) * 0.6, wet);
