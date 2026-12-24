@@ -23,6 +23,9 @@ export type Landmark = {
   marks: Mark[];
 };
 
+/** All the ground a picture covers, with the jump it is painted round. */
+export const groundOf = ({ keep, ramp }: Landmark): readonly Area[] => (ramp ? [...keep, areaOf(ramp)] : keep);
+
 const GRID = getGridSlotPosition(0);
 /** The start: ten boxes on the runway, and the station's own sign ahead of them. */
 export const GRID_AREA: Area = { x: GRID.x - 194, y: 0, angle: 0, long: 300, wide: 128 };

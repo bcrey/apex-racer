@@ -8,9 +8,9 @@ import { strut } from './buildings';
 import type { Light } from './lights';
 import { INK, mixRgb, rgb } from './look';
 import type { LooseKind, LooseShape } from './loose';
-import { STAGE, type Landmark } from './landmarks';
+import { groundOf, STAGE, type Landmark } from './landmarks';
 import type { LotPainter } from './lotPaint';
-import { areaOf, chance, disc, FIELD, gapTo, note, type Area, type Card } from './lotPlan';
+import { chance, disc, FIELD, gapTo, note, touching, type Area, type Card } from './lotPlan';
 import { Scenery, SURFACE, type MeshBuilder } from './mesh';
 import { angler, person, table } from './people';
 import { parkRacer, RACER } from './seaplanes';
@@ -241,9 +241,11 @@ export class Attendants {
   /** Puts up whatever stands in one cell. */
   raise(land: Scenery, lamps: Light[], i: number, j: number, random: Random) {
     const inside = ({ x, y }: { x: number; y: number }) => Math.floor(x / STUNT_CELL) === i && Math.floor(y / STUNT_CELL) === j;
+    const half = STUNT_CELL / 2, cell: Area = { x: i * STUNT_CELL + half, y: j * STUNT_CELL + half, angle: 0, long: half, wide: half };
     if (inside(STAGE)) stage(land, lamps, random);
-    for (const picture of this.painter.gallery.around((i + 0.5) * STUNT_CELL, (j + 0.5) * STUNT_CELL, STUNT_CELL)) {
-      if (picture.keep.includes(STAGE)) continue;
+    for (const picture of this.painter.gallery.around(cell.x, cell.y, STUNT_CELL)) {
+      // Everybody stands right at the edge, so most pictures need no asking
+      if (picture.keep.includes(STAGE) || !groundOf(picture).some((area) => touching(area, cell, ROOM + 14))) continue;
       const post = this.beside(picture);
       if (post && inside(post)) GROUPS[picture.card](land, post, random);
       if (picture.card === 'target') for (const spot of this.straw(picture)) if (inside(spot)) bale(land, spot, random);
@@ -263,10 +265,10 @@ export class Attendants {
   }
 
   /** The nearest free spot at the edge of a picture, looking at it. In front of it, if that can be. */
-  private beside({ x, y, keep, card, ramp }: Landmark): Post | null {
-    const key = `${x},${y}`, known = this.posts.get(key);
+  private beside(picture: Landmark): Post | null {
+    const { x, y, keep, card } = picture, key = `${x},${y}`, known = this.posts.get(key);
     if (known !== undefined) return known;
-    const whole = ramp ? [...keep, areaOf(ramp)] : keep, room = card === 'swallow' ? 26 : ROOM;
+    const whole = groundOf(picture), room = card === 'swallow' ? 26 : ROOM;
     const open = this.painter.clearing(x, y, 760, keep), first = Math.PI * (0.3 + chance(Math.round(x), Math.round(y), 71) * 0.4);
     let post: Post | null = null;
     for (let k = 0; k < 16 && !post; k++) {

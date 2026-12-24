@@ -59,7 +59,7 @@ export class LotPainter {
       if (landing) taken.push(landing);
     }
     this.runways(marks, [x0, y0], inside, taken);
-    const routes = linksRound(cx, cy).flatMap((link) => this.taxiways.at(...link) ?? []);
+    const routes = this.taxiways.near(cx, cy, STUNT_CELL);
     for (const { legs, from, to } of routes) {
       this.taxi(marks, legs, cell, inside);
       const inTheWay = () => [...taken, ...routes.flatMap((other) => (other.legs === legs ? [] : other.legs.map(beside)))];
@@ -96,7 +96,7 @@ export class LotPainter {
       GRID_AREA,
       ...rampsInRect(x - far, y - far, x + far, y + far).flatMap((ramp) => (ramp.kind === 'kicker' ? [areaOf(ramp), flightOf(ramp)] : [areaOf(ramp)])),
       ...this.gallery.around(x, y, reach).flatMap((picture) => picture.keep.filter((area) => !own.includes(area))),
-      ...linksRound(x, y).flatMap((link) => this.taxiways.at(...link)?.legs.map(beside) ?? []),
+      ...this.taxiways.near(x, y, reach).flatMap(({ legs }) => legs.map(beside)),
     ].filter((area) => touching(area, here));
     return (area) => runwayGap(area.x, area.y) > area.long + 24 && !taken.some((t) => touching(area, t, 12));
   }
@@ -269,13 +269,6 @@ const beside = ({ x, y, angle, length }: Leg): Area => ({ x: x + (length / 2) * 
 /** The fields nearby, nearest first. */
 const AROUND = Array.from({ length: 121 }, (_, k) => [(k % 11) - 5, Math.floor(k / 11) - 5] as const).sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
 const within = (reach: number) => AROUND.filter(([i, j]) => Math.max(Math.abs(i), Math.abs(j)) <= reach);
-
-/** Every line that may pass this way: the field it starts from, and whether it goes down the page. */
-function linksRound(x: number, y: number) {
-  const [i, j] = fieldAt(x, y), links: [number, number, boolean][] = [];
-  for (let near = -1; near <= 1; near++) for (let along = -2; along <= 1; along++) links.push([i + along, j + near, false], [i + near, j + along, true]);
-  return links;
-}
 
 /** Which of two crews was here first. */
 const senior = (a: Ramp, b: Ramp) => seniority(a) > seniority(b);
