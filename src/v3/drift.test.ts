@@ -6,7 +6,7 @@ import { DriftJudge, GREAT } from './drift';
 import { CarRig } from './rig';
 
 /** Arrives at `pace`, holds the handbrake until the nose has come round by `turn` degrees, then drives on. Returns every time the tail was caught. */
-function corner(turn: number, pace: number, gas = true) {
+function corner(turn: number, pace: number, gas = true, clear = true) {
   const car: CarState = { x: 0, y: 0, vx: pace, vy: 0, angle: 0 };
   const rig = new CarRig(), judge = new DriftJudge();
   const caught: number[] = [];
@@ -17,7 +17,7 @@ function corner(turn: number, pace: number, gas = true) {
     car.x = car.y = 0;
     const info = stepCar(car, input);
     rig.step({ ...car, z: 0, input, onRoad: true });
-    const good = judge.step(info, rig.slip, false);
+    const good = judge.step(info, rig.slip, false, clear);
     if (good) caught.push(good);
   }
   return caught;
@@ -37,6 +37,10 @@ test('a flick through half a corner is worth a smaller answer', () => {
     assert.equal(caught.length, 1);
     assert.ok(caught[0] > 0.2 && caught[0] < 0.7, `${caught[0]} at ${pace}`);
   }
+});
+
+test('sliding off the road is never a great drift', () => {
+  for (const good of corner(88, 16, true, false)) assert.ok(good < 0.5, `${good}`);
 });
 
 test('spinning on the spot, or sliding to a stop, is worth nothing', () => {

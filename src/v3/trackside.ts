@@ -23,6 +23,7 @@ export function startGantry(land: Scenery, x: number, half: number, sign: SignRe
   const high = (y: number) => low + 20 * Math.cos((y / half) * (Math.PI / 2));
   for (const y of [-half, half]) {
     const b = land.at(x, y);
+    land.fixed({ x, y, angle: 0, half: [11, 9], height: low });
     b.ink(INK.concrete, SURFACE.stone).box(0, 0, 0, 28, 24, foot, INK.cream);
     b.ink(INK.navy);
     // Four legs that come together a little on the way up, laced from corner to corner
@@ -85,6 +86,7 @@ const TEAMS: readonly (readonly [string, string])[] = [[INK.vermilion, INK.cream
 /** Ten garages in a row with a terrace on the roof. The pit lane runs along the north side. */
 export function pitBuilding(land: Scenery, x0: number, y: number, bay: number, numbers: readonly SignRect[], random: Random) {
   const deep = 58, high = 32;
+  land.fixed({ x: x0 + (numbers.length / 2) * bay, y, angle: 0, half: [(numbers.length / 2) * bay, deep / 2], height: high });
   numbers.forEach((number, i) => {
     const x = x0 + (i + 0.5) * bay;
     const [ink, pale] = TEAMS[i % TEAMS.length];
