@@ -79,10 +79,15 @@ export class Site {
     this.taken.push({ x, y, r });
   }
 
+  /** Whether something already stands within `r` of here. */
+  isTaken(x: number, y: number, r: number) {
+    return this.taken.some((t) => Math.hypot(t.x - x, t.y - y) < t.r + r);
+  }
+
   /** Whether something fits here. */
   clear(x: number, y: number, { radius, height = 0, spread = radius, avoid = ['sand', 'paved', 'path'], only, verge = 24 }: Clearance) {
     if (lapPosition(x, y).off < HALF_TRACK_WIDTH + verge + radius) return false;
-    if (this.taken.some((t) => Math.hypot(t.x - x, t.y - y) < t.r + radius)) return false;
+    if (this.isTaken(x, y, radius)) return false;
     if (!this.plan.inside('land', x, y) || this.plan.edge('land', x, y) < radius * 0.8) return false;
     if (only && !this.plan.inside(only, x, y)) return false;
     for (const layer of avoid) {
