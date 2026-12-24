@@ -33,11 +33,14 @@ export const SURFACE = {
   kerb: 11,
   /** A start lamp. Openness times 4 is the count at which it comes on, and past the point how near the middle of the glass. */
   signal: 12,
+  /** A parasol against the sun, folded for the night. u is the way out from its pole, v how far out, in `PARASOL_SPAN` units. */
+  parasol: 13,
 } as const;
 export type Surface = (typeof SURFACE)[keyof typeof SURFACE];
 
 /** World units covered by a texture coordinate of 1 on tiled roofs. */
 export const TILE_SPAN = 400;
+export const PARASOL_SPAN = 64;
 
 /** Bytes per vertex: position, normal and openness, ink and surface, atlas coordinates. */
 export const STRIDE = 24;

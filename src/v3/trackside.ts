@@ -2,7 +2,7 @@
 // tents, and people everywhere there is something to see.
 import { house, stripedAwning, strut } from './buildings';
 import { INK, mixRgb, rgb, type Rgb } from './look';
-import { SURFACE, type MeshBuilder, type Scenery } from './mesh';
+import { PARASOL_SPAN, SURFACE, type Scenery } from './mesh';
 import { person, SKIN } from './people';
 import { basket } from './plants';
 import type { SignRect } from './props';
@@ -111,29 +111,27 @@ export function pitBuilding(land: Scenery, x0: number, y: number, bay: number, n
     // Guests up on the roof, some of them under a parasol
     const guests = 2 + Math.floor(random() * 5);
     for (let k = 0; k < guests; k++) person(land, x + between(random, -bay * 0.4, bay * 0.4), y + between(random, -deep * 0.38, -deep * 0.1), high, -Math.PI / 2 + between(random, -0.6, 0.6), random, pick(random, ['stands', 'watches', 'proud', 'points', 'cheers']));
-    if (i % 3 === 1) shade(land, x - bay * 0.18, y + 10, random, TEAMS[(i + 2) % 5], 1.05, high);
+    if (i % 3 === 1) shade(land, x - bay * 0.18, y + 10, random, TEAMS[(i + 2) % 5], 1.05, { z: high, sun: true });
   });
 }
 
-/** A parasol that can stand on something. */
-export function shade(land: Scenery, x: number, y: number, random: Random, inks: readonly [string, string], size = 1, z = 0) {
-  const build = () => openParasol(land, x, y, z, random, inks, size);
+/** A parasol. One that is there for the `sun` is folded at night; over a café table it stays open. */
+export function shade(land: Scenery, x: number, y: number, random: Random, inks: readonly [string, string], size = 1, { z = 0, sun = false }: { z?: number; sun?: boolean } = {}) {
+  const build = () => {
+    const turn = random() * 6, b = land.at(x, y, z, turn, size);
+    b.ink(INK.cream).box(0, 0, 0, 1.4, 1.4, 27);
+    const r = 17, parts = 10, whole = Math.PI * 2;
+    const rim = (i: number) => [Math.cos((i / parts) * whole) * r, Math.sin((i / parts) * whole) * r, 21];
+    const out = (i: number) => [(turn / whole + i / parts) % 1, (r * size) / PARASOL_SPAN];
+    for (let i = 0; i < parts; i++) {
+      b.ink(inks[i % 2], sun ? SURFACE.parasol : SURFACE.plain);
+      b.face([rim(i), rim(i + 1), [0, 0, 29]], 1, [out(i), out(i + 1), [0, 0]]);
+      b.face([rim(i + 1), rim(i), [0, 0, 27.6]], 0.3, [out(i + 1), out(i), [0, 0]]);
+    }
+  };
   // Knocked over, it comes to rest on its foot and its rim
   if (z) build();
   else land.loose('pole', { x, y, half: 7 * size, height: 28 * size, rest: 0.89 }, build);
-}
-
-function openParasol(land: Scenery, x: number, y: number, z: number, random: Random, inks: readonly [string, string], size: number) {
-  const b = land.at(x, y, z, random() * 6, size);
-  b.ink(INK.cream).box(0, 0, 0, 1.4, 1.4, 27);
-  const r = 17, parts = 10;
-  for (let i = 0; i < parts; i++) {
-    const [a, c] = [(i / parts) * Math.PI * 2, ((i + 1) / parts) * Math.PI * 2];
-    b.ink(inks[i % 2]);
-    const p = [Math.cos(a) * r, Math.sin(a) * r, 21], q = [Math.cos(c) * r, Math.sin(c) * r, 21];
-    b.face([p, q, [0, 0, 29]]);
-    b.face([q, p, [0, 0, 27.6]], 0.3);
-  }
 }
 
 /** Marshal's hut with its number, and the marshal beside it holding a flag. */

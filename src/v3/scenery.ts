@@ -3,7 +3,7 @@ import { createBuffer, Program, type GL } from './gl';
 import type { Rect } from './camera';
 import type { LooseProp, Piece } from './loose';
 import type { StaticMesh } from './mesh';
-import { meshArray, SURFACE, TILE_SPAN } from './mesh';
+import { meshArray, PARASOL_SPAN, SURFACE, TILE_SPAN } from './mesh';
 import { KERB_SPAN } from './kerbs';
 import { INK, rgb } from './look';
 import { LIGHTING, PRECISION, SHADOW_POSITION } from './shaders';
@@ -17,6 +17,7 @@ layout(location = 2) in vec4 aInk;        // w: surface
 layout(location = 3) in vec2 aUv;
 uniform float uTime;
 uniform float uCheer;
+uniform float uNight;
 uniform mat3 uTurn;     // for a thing that was knocked over: how it is turned, and where its pivot was and is
 uniform vec3 uFrom;
 uniform vec3 uTo;
@@ -49,6 +50,10 @@ vec3 stir(vec3 p, int surface) {
     // A few beats, then a glide
     float beat = smoothstep(-0.2, 0.5, sin(uTime * 0.9 + aUv.x * 70.0));
     p.z += (sin(uTime * 11.0 + aUv.x * 90.0) * beat + 0.25) * aUv.y * 7.0;
+  } else if (surface == ${SURFACE.parasol}) {
+    // The rim comes in to the pole and hangs down beside it. Knocked over, it bursts open and lies on its rim, as by day
+    float a = aUv.x * 6.28318, wide = aUv.y * ${PARASOL_SPAN.toFixed(1)} * uNight * smoothstep(0.65, 1.0, uTurn[2][2]);
+    p -= vec3(vec2(cos(a), sin(a)) * wide * 0.86, wide * 0.62);
   }
   return p;
 }
@@ -271,9 +276,9 @@ export class SceneryRenderer {
     this.drawPatches(this.program, patches, knocked, view, 'count');
   }
 
-  drawShadow(patches: StaticMesh[], knocked: Knocked, view: Rect, frame: { time: number; cheer: number }, setUniforms: (program: Program) => void) {
+  drawShadow(patches: StaticMesh[], knocked: Knocked, view: Rect, frame: { time: number; cheer: number; night: number }, setUniforms: (program: Program) => void) {
     setUniforms(this.shadow.use());
-    this.shadow.f('uTime', frame.time).f('uCheer', frame.cheer).i('uGrain', 0);
+    this.shadow.f('uTime', frame.time).f('uCheer', frame.cheer).f('uNight', frame.night).i('uGrain', 0);
     this.drawPatches(this.shadow, patches, knocked, view, 'casting');
   }
 }

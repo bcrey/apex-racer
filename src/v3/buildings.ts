@@ -259,6 +259,7 @@ export function cat(land: Scenery, x: number, y: number, z: number, angle: numbe
 /** A stone fountain in a square, with water in it. */
 export function fountain(land: Scenery, x: number, y: number, size = 1) {
   const b = land.at(x, y, 0, 0, size);
+  land.fixed({ x, y, angle: 0, half: [17 * size, 17 * size], height: 7.5 * size });
   b.ink(INK.concrete, SURFACE.stone).lathe([[25, 0], [25, 2], [21, 2.1]], 16, [0.6, 1, 1]);
   b.ink(INK.cream, SURFACE.stone).lathe([[19, 2], [20, 7.5], [16.6, 7.6], [16.6, 4.5]], 16, [0.6, 1, 1, 0.5]);
   b.ink(INK.turquoise).lathe([[16.6, 5.4], [0, 5.5]], 16);
@@ -301,7 +302,7 @@ export function campanile(land: Scenery, x: number, y: number, angle: number, he
       // Rounded heads
       for (const [k, h] of [[3.4, 24.5], [2, 26]] as const) panel(b, side, size / 2 + 0.5, s - k, s + k, belfry + h - 2.5, belfry + h, 0.2, lit);
     }
-    // The clock, at ten past ten
+    // The clock, at ten past ten, with a light behind it
     const dial = (out: number, points: readonly Turn[]) => b.face(points.map(([h, v]) => onSide(side, size / 2 + out, h, belfry - 19 + v)));
     const ring = (r: number) => Array.from({ length: 14 }, (_, i): Turn => [Math.sin((i / 14) * Math.PI * 2) * r, Math.cos((i / 14) * Math.PI * 2) * r]);
     const hand = (turn: number, long: number, wide: number) => {
@@ -310,7 +311,7 @@ export function campanile(land: Scenery, x: number, y: number, angle: number, he
     };
     b.ink(INK.navy);
     dial(0.6, ring(10));
-    b.ink(INK.cream);
+    b.ink(INK.paper, SURFACE.lamp);
     dial(0.9, ring(8.4));
     b.ink(INK.navy);
     hand(-1.02, 5, 1.5);

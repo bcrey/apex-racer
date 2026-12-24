@@ -223,7 +223,7 @@ export class V3Renderer {
     const grainScale = this.grainScale(camera.scale);
     const uniforms = (program: Program) => this.sceneUniforms(program);
     const shadowUniforms = (program: Program) => this.shadowUniforms(program);
-    const stage = { time: frame.time, cheer: frame.cheer, start: frame.start ?? 0, grainScale, fade: frame.focus && !world.open ? [frame.focus.x, frame.focus.y, 58] : [0, 0, -1], screen: 6 * this.pixelRatio };
+    const stage = { time: frame.time, cheer: frame.cheer, night: this.mood.night, start: frame.start ?? 0, grainScale, fade: frame.focus && !world.open ? [frame.focus.x, frame.focus.y, 58] : [0, 0, -1], screen: 6 * this.pixelRatio };
 
     // Shadows. The map is laid out in world directions, which mirrors nothing,
     // so faces keep their usual winding there

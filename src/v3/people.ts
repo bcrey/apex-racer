@@ -295,7 +295,7 @@ export function angler(land: Scenery, x: number, y: number, facing: number, rand
   land.loose('box', { x: px, y: py, half: 3, height: 5 }, () => land.at(px, py).ink(INK.teal).lathe([[2.6, 0], [3.1, 5], [2.4, 5], [0, 1.4]], 7, [0.6, 1, 0.8, 0.4]));
 }
 
-/** A blanket on the grass with a basket and a few people round it. */
+/** A blanket on the grass with a basket, a lantern for later and a few people round it. */
 export function picnic(land: Scenery, x: number, y: number, random: Random) {
   const angle = random() * 6.28, inks = pick(random, STRIPES);
   const b = land.at(x, y, 0, angle);
@@ -306,6 +306,15 @@ export function picnic(land: Scenery, x: number, y: number, random: Random) {
   const [bx, by] = [x + Math.cos(angle) * 3, y + Math.sin(angle) * 3];
   land.loose('box', { x: bx, y: by, angle, half: [3, 2], height: 3.8 }, () => land.at(bx, by, 0, angle).ink(INK.earth).box(0, 0, 0.4, 6, 4, 3.4, INK.straw));
   const guests = 2 + Math.floor(random() * 3);
+  // Clear of everybody's legs
+  const free = angle - Math.PI / guests;
+  const [lx, ly] = [x + Math.cos(free) * 8.5, y + Math.sin(free) * 8.5];
+  land.loose('box', { x: lx, y: ly, half: 1.5, height: 5.6 }, () => {
+    const b = land.at(lx, ly);
+    b.ink(INK.navy).lathe([[1.6, 0.4], [1.6, 1.4]], 6);
+    b.lathe([[1.7, 4.4], [0, 5.8]], 6);
+    b.ink(INK.paper, SURFACE.lamp).lathe([[1.3, 1.4], [1.3, 4.4]], 6);
+  });
   for (let i = 0; i < guests; i++) {
     const a = angle + (i / guests) * 6.28 + between(random, -0.4, 0.4);
     person(land, x + Math.cos(a) * 14, y + Math.sin(a) * 11, 0.6, a + Math.PI + between(random, -0.5, 0.5), random, random() < 0.6 ? 'lounges' : 'sits', {}, 8.5);

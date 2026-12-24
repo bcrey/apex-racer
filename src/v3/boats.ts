@@ -171,7 +171,7 @@ export function gozzo(land: Scenery, x: number, y: number, angle: number, random
   b.moving(0, 0);
 }
 
-/** A boat that goes out at night: a wheelhouse, nets on deck, and lamps over the stern to call the fish. */
+/** A boat that goes out at night: a wheelhouse, nets on deck, and lamps over the stern to call the fish. Returns where those hang. */
 export function fishingBoat(land: Scenery, x: number, y: number, angle: number, random: Random, { paint = Math.floor(random() * PAINTS.length), size = 1 }: BoatOptions = {}) {
   const b = land.at(x, y, 0, angle, size);
   b.moving(random(), 0);
@@ -203,6 +203,7 @@ export function fishingBoat(land: Scenery, x: number, y: number, angle: number, 
   for (const k of [-1, 1]) strut(b, [-44, k * 11, 11], [-46, k * 11, 24], 0.7);
   for (const k of [-8, 0, 8]) b.ink(INK.paper, SURFACE.lamp).lathe([[0.8, 19.4], [3.1, 21.4], [3.1, 23.6], [0, 25.6]], 8, 1, -46, k);
   b.moving(0, 0);
+  return { x: x - Math.cos(angle) * 46 * size, y: y - Math.sin(angle) * 46 * size, height: 22 * size };
 }
 
 /** A net thrown down in folds, with its floats round the edge. */
