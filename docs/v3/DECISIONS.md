@@ -48,8 +48,8 @@ Turn 1 was mocked up in four styles (`style-mockups.jpg`):
 
 ## A great drift
 
-- **It is a slide held through a right-angled corner, on the gas, and caught cleanly.** A flick through half a corner gets a smaller answer. My first rule asked for more than any corner here has room for, so nobody would have seen it.
-- **The answer comes at once**: the tail snaps straight, a last burst of smoke, a flame from the pipes, the crowd on its feet, and a word beside the car. The word comes at most every five seconds so it stays special.
+- **It is a slide held through a right-angled corner, on the gas, and caught cleanly**, with road still ahead of you. A flick through half a corner gets a smaller answer. My first rule asked for more than any corner here has room for, so nobody would have seen it.
+- **The answer comes at once**: the tail snaps straight, a last burst of smoke, a flame from the pipes, the crowd on its feet, and a word beside the car. The word does not come every time, so it stays special.
 - **It scores nothing.** Lap times are the score.
 
 ## Night

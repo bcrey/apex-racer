@@ -33,8 +33,8 @@ export class DriftJudge {
     this.quality = this.bravo = this.best = this.left = 0;
   }
 
-  /** Returns how good a slide was on the step the tail is caught, and 0 on all others. */
-  step(info: StepInfo, slip: number, airborne: boolean) {
+  /** Returns how good a slide was on the step the tail is caught, and 0 on all others. `clear` is whether there is road ahead: a slide into the barrier is not a good one. */
+  step(info: StepInfo, slip: number, airborne: boolean, clear = true) {
     const angle = Math.abs(slip);
     const pace = Math.abs(info.speed);
     const sliding = info.isOnTrack && !airborne && angle > SWEET_FROM && angle < SWEET_TO && pace > FAST_ENOUGH;
@@ -43,7 +43,7 @@ export class DriftJudge {
       this.best = Math.max(this.best, this.quality);
       this.left = TO_CATCH;
     }
-    const caught = this.left > 0 && !sliding && info.isOnTrack && angle < SWEET_FROM && pace > 9 ? this.best : 0;
+    const caught = this.left > 0 && !sliding && info.isOnTrack && angle < SWEET_FROM && pace > 9 ? (clear ? this.best : Math.min(this.best, GOOD)) : 0;
     if (!sliding) this.left = Math.max(0, this.left - 1);
     if (caught || this.left === 0) this.best = this.left = 0;
     this.bravo = caught ? caught ** 2 : this.bravo * 0.955;

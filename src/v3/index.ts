@@ -3,6 +3,7 @@
 // switching to V3 in the middle of a lap finds the car already leaning, the
 // tyre marks where they were laid, and nothing starting afresh.
 import { V2_TOP_SPEED } from '../graphicsV2';
+import { HALF_TRACK_WIDTH } from '../track';
 import type { CarState, DriveInput, StepInfo } from '../physics';
 import { RaceSoundV3 } from './audio/raceSound';
 import type { CarPose } from './car';
@@ -75,8 +76,10 @@ const SMALLEST_SCALE = 0.55;
 const MOST_PIXELS = 5.6e6;
 /** Steps the crowd stays on its feet. */
 const CHEER_STEPS = 170;
-/** A great drift gets a word, but not at every corner: at least this many steps apart. */
-const SHOUT_APART = 300;
+/** A great drift is sure of a word when the last one was this many steps ago. The sooner it comes, the less likely, or the words wear out. */
+const SHOUT_APART = 900;
+/** A slide is only driven out of well if there is still road this many steps on. */
+const ROAD_AHEAD = 12;
 
 /** How much of a hit is felt in the car. */
 const WEIGHT: Record<Knock['kind'], number> = { tyre: 0.45, box: 0.5, pole: 0.35, panel: 0.5, heavy: 1, tree: 0.9, person: 0, fixed: 1 };
@@ -187,7 +190,8 @@ export class GraphicsV3 {
       this.director.shove(-info.rightX * input.steer * 3.4, -info.rightY * input.steer * 3.4, 0.016);
     }
     this.sideways = info.isDrifting && !airborne;
-    const caught = this.drift.step(info, this.rig.slip, airborne);
+    const clear = this.level === 'stunt' || lapPosition(car.x + car.vx * ROAD_AHEAD, car.y + car.vy * ROAD_AHEAD).off < HALF_TRACK_WIDTH;
+    const caught = this.drift.step(info, this.rig.slip, airborne, clear);
     if (caught) {
       this.rig.catch(caught);
       this.rig.pop(caught);
@@ -197,7 +201,7 @@ export class GraphicsV3 {
     if (caught >= GREAT) {
       this.effects.flourish(motion);
       this.cheer();
-      if (this.sinceShout > SHOUT_APART) {
+      if (Math.random() < this.sinceShout / SHOUT_APART) {
         this.sinceShout = 0;
         const outside = Math.sign(this.rig.slip) || 1;
         this.shouting = {
@@ -215,7 +219,7 @@ export class GraphicsV3 {
       present.add(other.id);
       let follower = this.remotes.get(other.id);
       if (!follower) this.remotes.set(other.id, follower = { rig: new CarRig(), effects: new CarEffects(other.id, this.renderer) });
-      const onRoad = this.level === 'stunt' || lapPosition(other.x, other.y).off <= 200;
+      const onRoad = this.level === 'stunt' || lapPosition(other.x, other.y).off < HALF_TRACK_WIDTH;
       const theirs = world.surfaceAt(other.x, other.y, onRoad);
       const move: Motion = { x: other.x, y: other.y, angle: other.angle, vx: other.vx, vy: other.vy, z: other.z, onRoad: theirs === 'road', ground };
       follower.effects.step(move, theirs, follower.rig.step(move));
