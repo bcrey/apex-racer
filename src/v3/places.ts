@@ -746,6 +746,7 @@ function villa(site: Site) {
   glow(site, 1580, 3660, 170, 0.8);
   // Steps, a round pool, clipped hedges
   const pool = land.at(1580, 3718);
+  land.fixed({ x: 1580, y: 3718, angle: 0, half: [18, 18], height: 5 });
   pool.ink(INK.cream, SURFACE.stone).lathe([[21, 0], [21, 5], [17, 5], [17, 2]], 18, [0.6, 1, 1, 0.5]);
   pool.ink(INK.turquoise).lathe([[17, 2.6], [0, 2.7]], 18);
   pool.ink(INK.cream, SURFACE.stone).lathe([[3, 2], [2, 11], [7, 13], [0, 14]], 10);

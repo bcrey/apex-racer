@@ -67,7 +67,8 @@ export function lemon(land: Scenery, x: number, y: number, random: Random, size 
 
 /** A small one in a clay pot, as they stand on every square and terrace in Italy. */
 export function pottedLemon(land: Scenery, x: number, y: number, random: Random) {
-  land.loose('tree', { x, y, half: 5, height: 24 }, () => {
+  // No roots: it goes over, and comes to rest on its crown
+  land.loose('pole', { x, y, half: 5, height: 24, rest: 1.12 }, () => {
     const b = land.at(x, y);
     b.ink(INK.clay).lathe([[4, 0], [5.4, 6.4], [6.2, 6.6], [6.2, 8.4], [5, 8.4], [5, 7.4]], 10, [0.4, 0.8, 0.9, 1, 1, 0.5]);
     b.ink(INK.bark).lathe([[5, 7.4], [0, 7.6]], 10, 0.6);

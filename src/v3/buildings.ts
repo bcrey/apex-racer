@@ -259,6 +259,7 @@ export function cat(land: Scenery, x: number, y: number, z: number, angle: numbe
 /** A stone fountain in a square, with water in it. */
 export function fountain(land: Scenery, x: number, y: number, size = 1) {
   const b = land.at(x, y, 0, 0, size);
+  land.fixed({ x, y, angle: 0, half: [17 * size, 17 * size], height: 7.5 * size });
   b.ink(INK.concrete, SURFACE.stone).lathe([[25, 0], [25, 2], [21, 2.1]], 16, [0.6, 1, 1]);
   b.ink(INK.cream, SURFACE.stone).lathe([[19, 2], [20, 7.5], [16.6, 7.6], [16.6, 4.5]], 16, [0.6, 1, 1, 0.5]);
   b.ink(INK.turquoise).lathe([[16.6, 5.4], [0, 5.5]], 16);
