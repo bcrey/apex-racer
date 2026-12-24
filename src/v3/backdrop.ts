@@ -8,7 +8,10 @@ import { APICE } from './type/apice';
 
 /** One letter of the name: where its left edge and its foot are, and its size, in CSS pixels. */
 export type SetLetter = { text: string; x: number; foot: number; size: number };
+/** A gull hanging in the wind: its middle, and how far its wings span, in CSS pixels. */
+export type SetGull = { x: number; y: number; span: number };
 
+const GULLS = 3;
 /** Pixels of the letters' picture for each CSS pixel: coarse, so the crayon has an edge to eat into. */
 const DETAIL = 1.25;
 /** Room round the letters, and how far their shadow falls: a share of their size. */
@@ -33,6 +36,7 @@ uniform vec4 uTypeRect;      // left, top, 1 / size
 uniform vec2 uSize;          // the picture, in CSS pixels
 uniform float uRatio;        // device pixels for each of those
 uniform float uHorizon;      // from the top
+uniform vec4 uGulls[${GULLS}];   // middle, half the span, how high the wings are
 uniform float uNight;
 out vec4 outColor;
 
@@ -70,6 +74,23 @@ void main() {
     color = mix(color, mix(mix(${ink('navy')}, ${ink('deep')}, 0.30), vec3(0.045, 0.060, 0.160), uNight), smoothstep(0.42, 0.58, type.g));
     color = mix(color, mix(${ink('cream')}, ${ink('mustard')}, uNight), smoothstep(0.42, 0.58, type.r));
   }
+  // Gulls, two strokes of the brush each: white, shaded below, with ink on the tips of the wings
+  for (int i = 0; i < ${GULLS}; i++) {
+    vec4 gull = uGulls[i];
+    vec2 q = (px - gull.xy) / max(gull.z, 1.0);
+    // They lean into the wind
+    q += vec2(q.y, -q.x) * 0.16;
+    float out_ = abs(q.x + 0.05);
+    if (uNight > 0.35 || gull.z < 1.0 || out_ > 1.05 || abs(q.y) > 0.8) continue;
+    float bend = -gull.w * (1.5 * out_ - 1.15 * out_ * out_) + 0.10 * out_ * out_;
+    float thick = mix(0.105, 0.030, smoothstep(0.0, 0.95, out_)) * smoothstep(1.02, 0.86, out_);
+    float body = length((q - vec2(0.03, 0.02)) * vec2(0.42, 1.0)) - 0.085;
+    float wing = abs(q.y - bend) - thick;
+    float edge = min(wing, body) * gull.z + (fine.r - 0.5) * 1.1;
+    vec3 plume = mix(vec3(1.0, 0.985, 0.94), vec3(0.62, 0.58, 0.74), smoothstep(-0.02, 0.03, body < wing ? q.y - 0.035 : q.y - bend - thick * 0.15));
+    plume = mix(plume, ${ink('navy')}, smoothstep(0.76, 0.82, out_ + (fine.r - 0.5) * 0.1));
+    color = mix(color, plume, smoothstep(0.55, -0.55, edge));
+  }
   outColor = vec4(color, 1.0);
 }
 `;
@@ -78,6 +99,7 @@ export class Backdrop {
   private readonly program: Program;
   private type: WebGLTexture | null = null;
   private readonly rect = [0, 0, 1, 1];
+  private readonly flock = new Float32Array(GULLS * 4);
 
   constructor(private readonly gl: GL) {
     this.program = new Program(gl, 'backdrop', VERTEX, FRAGMENT);
@@ -115,14 +137,25 @@ export class Backdrop {
     this.rect.splice(0, 4, box.left, box.top, DETAIL / canvas.width, DETAIL / canvas.height);
   }
 
-  /** `horizon` is where the land ends, in CSS pixels from the top. Expects an empty vertex array to be bound. */
-  draw(width: number, height: number, horizon: number, setUniforms: (program: Program) => void) {
+  /** `horizon` is where the land ends, in CSS pixels from the top, and `time` is in seconds. Expects an empty vertex array to be bound. */
+  draw(width: number, height: number, horizon: number, gulls: readonly SetGull[], time: number, setUniforms: (program: Program) => void) {
     const { gl } = this;
+    this.flock.fill(0);
+    gulls.slice(0, GULLS).forEach(({ x, y, span }, i) => {
+      // A few beats, then a glide, always giving a little to the wind
+      const beat = Math.min(1, Math.max(0, Math.sin(time * 0.8 + i * 2.1) * 1.6 - 0.35));
+      const wander = time * 0.17 + i * 1.9;
+      this.flock.set([
+        x + Math.sin(wander) * span * 0.7, y + Math.sin(wander * 1.7 + 1) * span * 0.16 - beat * Math.sin(time * 7.5 + i) * span * 0.02,
+        span / 2, 0.36 + beat * Math.sin(time * 7.5 + i) * 0.42,
+      ], i * 4);
+    });
     setUniforms(this.program.use());
     gl.activeTexture(gl.TEXTURE4);
     gl.bindTexture(gl.TEXTURE_2D, this.type);
     this.program.i('uType', 4).f4('uTypeRect', this.type ? this.rect : [0, 0, 0, 0]).f2('uSize', width, height)
       .f('uRatio', gl.drawingBufferWidth / width).f('uHorizon', horizon);
+    gl.uniform4fv(this.program.location('uGulls'), this.flock);
     gl.depthFunc(gl.LEQUAL);
     gl.depthMask(false);
     gl.drawArrays(gl.TRIANGLES, 0, 3);

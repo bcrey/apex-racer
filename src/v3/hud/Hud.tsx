@@ -101,23 +101,36 @@ export function Hud(props: HudProps) {
       <section aria-label="Race programme" className="v3-programme" data-open={open} data-waiting={waiting}>
         <div className="v3-strip">
           <span aria-hidden="true" className="v3-shade" />
+          {waiting ? (
+            <button aria-expanded={open} className="v3-fold v3-tab" onClick={steady.fold} type="button">
+              {open ? <Fold size={18} /> : <Unfold size={18} />}Programme
+            </button>
+          ) : (
+            <>
+              <div className="v3-paper">
+                {stunt ? <Clock label="Stunt Park" text={String(stunt.jumps)} unit={stunt.jumps === 1 ? 'jump' : 'jumps'} /> : (
+                  <>
+                    <Figure className="v3-lap" label="Lap" value={String(props.lap)} />
+                    <Clock label="Time" text={props.time} />
+                  </>
+                )}
+              </div>
+              <button aria-expanded={open} aria-label={open ? 'Collapse race HUD' : 'Expand race HUD'} className="v3-fold" onClick={steady.fold} type="button">
+                {open ? <Fold size={20} /> : <Unfold size={22} />}
+              </button>
+            </>
+          )}
+        </div>
+        <div className="v3-tag">
+          <span aria-hidden="true" className="v3-shade" />
           <div className="v3-paper">
-            {waiting ? <Cover /> : stunt ? (
-              <Clock label="Stunt Park" text={String(stunt.jumps)} unit={stunt.jumps === 1 ? 'jump' : 'jumps'} />
-            ) : (
-              <>
-                <Figure className="v3-lap" label="Lap" value={String(props.lap)} />
-                <Clock label="Time" text={props.time} />
-              </>
-            )}
+            <span className="v3-spoken" id="v3-look-tag">Graphics</span>
+            <Choice accent labelledBy="v3-look-tag" onPick={steady.look} options={props.looks} picked={props.look} />
           </div>
-          <button aria-expanded={open} aria-label={open ? 'Collapse race HUD' : 'Expand race HUD'} className="v3-fold" onClick={steady.fold} type="button">
-            {open ? <Fold size={20} /> : <Unfold size={22} />}
-          </button>
         </div>
         <Sheet act={steady} boardStatus={props.boardStatus} boards={props.boards} color={props.color} format={props.format} last={props.last}
-          best={props.best} level={level} levels={props.levels} look={props.look} looks={props.looks} muted={props.muted} night={night} open={open}
-          resetting={props.admin ? props.admin.resetting : null} stunt={stunt} taken={props.taken} />
+          best={props.best} level={level} levels={props.levels} look={props.look} looks={props.looks} muted={props.muted} night={night}
+          resetting={props.admin ? props.admin.resetting : null} stunt={stunt} taken={props.taken} waiting={waiting} />
       </section>
 
       {!waiting && (
@@ -163,15 +176,6 @@ export function Hud(props: HudProps) {
   );
 }
 
-function Cover() {
-  return (
-    <div className="v3-cover">
-      <Apex className="v3-cover-badge" />
-      <span><b>Capo Apice</b>Race programme</span>
-    </div>
-  );
-}
-
 /** A label over a figure, like a column on a timekeeper's card. */
 function Figure({ label, value, className = '' }: { label: string; value: string; className?: string }) {
   // A capital S after a number reads as a 5
@@ -196,43 +200,50 @@ function Clock({ label, text, unit }: { label: string; text: string; unit?: stri
   );
 }
 
-type SheetProps = Pick<HudProps, 'open' | 'night' | 'muted' | 'look' | 'looks' | 'level' | 'levels' | 'color' | 'taken' | 'last' | 'best' | 'stunt' | 'boards' | 'boardStatus' | 'format'>
+type SheetProps = Pick<HudProps, 'waiting' | 'night' | 'muted' | 'look' | 'looks' | 'level' | 'levels' | 'color' | 'taken' | 'last' | 'best' | 'stunt' | 'boards' | 'boardStatus' | 'format'>
   & { act: HudActions; resetting: boolean | null };
 
-/** The part of the programme that folds away: settings and results. */
-const Sheet = memo(function Sheet({ open, night, muted, look, looks, level, levels, color, taken, last, best, stunt, boards, boardStatus, format, act, resetting }: SheetProps) {
+/** The part of the programme that folds away: settings and results. On the title the card has the level, and the tag the look. */
+const Sheet = memo(function Sheet({ waiting, night, muted, look, looks, level, levels, color, taken, last, best, stunt, boards, boardStatus, format, act, resetting }: SheetProps) {
+  const paint = (
+    <Row id="v3-car" label="Car" note={liveryFor(color).name}>
+      <div aria-labelledby="v3-car" className="v3-paints" role="radiogroup">
+        {PLAYER_COLORS.map((paint) => <Paint color={paint} key={paint} mine={paint === color} onPick={act.color} taken={paint !== color && taken.includes(paint)} />)}
+      </div>
+    </Row>
+  );
   return (
     <div className="v3-sheet">
       <span aria-hidden="true" className="v3-shade" />
       <div className="v3-paper">
         <div className="v3-scroll">
-          <div className="v3-upper">
-            <div className="v3-times" data-count={stunt ? 3 : 2}>
-              {stunt ? (
-                <>
-                  <Figure label="Last air" value={stunt.lastAir ?? '--'} />
-                  <Figure label="Best air" value={stunt.bestAir ?? '--'} />
-                  <Figure label="Best spin" value={stunt.bestSpin ?? '--'} />
-                </>
-              ) : (
-                <>
-                  <Figure label="Last lap" value={last ?? '--:--.--'} />
-                  <Figure label="Best lap" value={best ?? '--:--.--'} />
-                </>
-              )}
-            </div>
-            <Row id="v3-level" label="Level">
-              <Choice labelledBy="v3-level" onPick={act.level} options={levels.map(({ id, name }) => ({ id, label: id === 'stunt' ? 'Stunt' : name }))} picked={level} />
-            </Row>
-            <Row id="v3-car" label="Car" note={liveryFor(color).name}>
-              <div aria-labelledby="v3-car" className="v3-paints" role="radiogroup">
-                {PLAYER_COLORS.map((paint) => <Paint color={paint} key={paint} mine={paint === color} onPick={act.color} taken={paint !== color && taken.includes(paint)} />)}
+          {waiting ? paint : (
+            <>
+              <div className="v3-upper">
+                <div className="v3-times" data-count={stunt ? 3 : 2}>
+                  {stunt ? (
+                    <>
+                      <Figure label="Last air" value={stunt.lastAir ?? '--'} />
+                      <Figure label="Best air" value={stunt.bestAir ?? '--'} />
+                      <Figure label="Best spin" value={stunt.bestSpin ?? '--'} />
+                    </>
+                  ) : (
+                    <>
+                      <Figure label="Last lap" value={last ?? '--:--.--'} />
+                      <Figure label="Best lap" value={best ?? '--:--.--'} />
+                    </>
+                  )}
+                </div>
+                <Row id="v3-level" label="Level">
+                  <Choice labelledBy="v3-level" onPick={act.level} options={levels.map(({ id, name }) => ({ id, label: id === 'stunt' ? 'Stunt' : name }))} picked={level} />
+                </Row>
+                {paint}
               </div>
-            </Row>
-          </div>
-          <Row className="v3-looks" id="graphics-mode-label" label="Graphics">
-            <Choice accent labelledBy="graphics-mode-label" onPick={act.look} options={looks} picked={look} />
-          </Row>
+              <Row className="v3-looks" id="graphics-mode-label" label="Graphics">
+                <Choice accent labelledBy="graphics-mode-label" onPick={act.look} options={looks} picked={look} />
+              </Row>
+            </>
+          )}
           <div className="v3-lower">
             <Row id="v3-light" label="Light">
               <Choice
@@ -248,24 +259,18 @@ const Sheet = memo(function Sheet({ open, night, muted, look, looks, level, leve
               </button>
             </Row>
             {stunt ? <p className="v3-hint">Hit the ramps with speed. Steer in the air to spin.</p> : (
-              <div className="v3-boards">
-                <Board entries={boards.allTime} format={format} status={boardStatus} title={`Top ${LEADERBOARD_LIMIT} all time`} />
-                <Board entries={boards.today} format={format} status={boardStatus} title={`Top ${LEADERBOARD_LIMIT} today`}>
-                  {resetting !== null && (
-                    <button className="v3-reset" disabled={resetting || boardStatus === 'loading'} onClick={act.reset} type="button">{resetting ? 'Wait...' : 'Reset'}</button>
-                  )}
-                </Board>
-                {boardStatus === 'error' && <p className="v3-error">Leaderboard unavailable</p>}
-              </div>
+              <Boards boards={boards} format={format} onReset={act.reset} resetting={resetting} status={boardStatus} />
             )}
             <p className="v3-keys"><span><b>WASD</b> or <b>arrows</b> to drive</span> <span><b>L</b> for lights</span> <span><b>M</b> for sound</span> <span><b>N</b> for night</span></p>
           </div>
         </div>
       </div>
-      <div className="v3-spine">
-        <h1>Apex Racer</h1>
-        <Apex className="v3-spine-badge" dot={INK.cream} />
-      </div>
+      {!waiting && (
+        <div className="v3-spine">
+          <h1>Apex Racer</h1>
+          <Apex className="v3-spine-badge" dot={INK.cream} />
+        </div>
+      )}
     </div>
   );
 });
@@ -308,22 +313,36 @@ function Paint({ color, mine, taken, onPick }: Keyed<{ color: string; mine: bool
   );
 }
 
-function Board({ title, entries, status, format, children }: { title: string; entries: LeaderboardEntry[]; status: HudProps['boardStatus']; format: (ms: number) => string; children?: ReactNode }) {
+/** The results, once there are any. */
+function Boards({ boards: { allTime, today }, status, format, resetting, onReset }: { boards: LeaderboardData; status: HudProps['boardStatus']; format: (ms: number) => string; resetting: boolean | null; onReset: () => void }) {
+  const lists = Number(allTime.length > 0) + Number(today.length > 0);
+  return (
+    <>
+      {lists > 0 && (
+        <div className="v3-boards" data-lists={lists}>
+          {allTime.length > 0 && <Board entries={allTime} format={format} title={`Top ${LEADERBOARD_LIMIT} all time`} />}
+          {today.length > 0 && (
+            <Board entries={today} format={format} title={`Top ${LEADERBOARD_LIMIT} today`}>
+              {resetting !== null && <button className="v3-reset" disabled={resetting || status === 'loading'} onClick={onReset} type="button">{resetting ? 'Wait...' : 'Reset'}</button>}
+            </Board>
+          )}
+        </div>
+      )}
+      {status === 'loading' && lists === 0 && <p className="v3-note">Loading top scores...</p>}
+      {status === 'error' && <p className="v3-note v3-error">Leaderboard unavailable</p>}
+    </>
+  );
+}
+
+function Board({ title, entries, format, children }: { title: string; entries: LeaderboardEntry[]; format: (ms: number) => string; children?: ReactNode }) {
   return (
     <div className="v3-board">
       <div className="v3-board-head"><span>{title}</span>{children}</div>
-      {status === 'loading' ? <p className="v3-loading">Loading top scores...</p> : (
-        <ol aria-label={title}>
-          {Array.from({ length: LEADERBOARD_LIMIT }, (_, i) => {
-            const entry = entries[i];
-            return (
-              <li data-none={!entry || undefined} key={i}>
-                <i>{i + 1}</i> <b>{entry?.initials ?? '---'}</b><span aria-hidden="true" className="v3-dots" /><span>{entry ? format(entry.timeMs) : '--:--.--'}</span>
-              </li>
-            );
-          })}
-        </ol>
-      )}
+      <ol aria-label={title}>
+        {entries.map(({ initials, timeMs }, i) => (
+          <li key={i}><i>{i + 1}</i> <b>{initials}</b><span aria-hidden="true" className="v3-dots" /><span>{format(timeMs)}</span></li>
+        ))}
+      </ol>
     </div>
   );
 }

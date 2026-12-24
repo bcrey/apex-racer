@@ -220,6 +220,8 @@ export class V3Renderer {
     gl.enable(gl.CULL_FACE);
     gl.frontFace(gl.CW);
     this.car.draw(cars, uniforms);
+    // Seen from below, a gull's wings need their undersides
+    if (camera.low) gl.disable(gl.CULL_FACE);
     this.scenery.draw(world.patches, camera.visibleRect(TALLEST), stage, uniforms);
     gl.disable(gl.CULL_FACE);
     gl.bindVertexArray(this.empty);

@@ -15,9 +15,11 @@ import { drawPaper, drawTag, type PaperBit } from './overlay';
 import { Pace } from './pace';
 import { CarRig, type Motion } from './rig';
 import { V3Renderer, type V3Level } from './renderer';
+import { TitlePicture, type TitleMarks } from './title';
 import { loadApice } from './type/apice';
 
 export type { V3Level } from './renderer';
+export type { TitleMarks } from './title';
 
 export type V3Pose = { x: number; y: number; angle: number; z?: number };
 
@@ -63,17 +65,9 @@ export type V3Title = {
   night: boolean;
   /** Nothing moves, for people who asked for less motion. */
   still: boolean;
-  /** Where on screen the car belongs, in CSS pixels, and how close to stand. */
-  at: { x: number; y: number };
-  zoom: number;
+  /** Where the layout wants the parts of the picture. The same object until that changes. */
+  marks: TitleMarks;
 };
-
-/** On the title the car rolls along at this many units a second. */
-const STROLL = 62;
-/** Points on the racing line are this far apart, near enough. */
-const LINE_STEP = 24;
-/** Where along the line the title opens: above the harbour promenade, with the village and the church still to come. */
-const TITLE_START = 4000;
 
 const SMALLEST_SCALE = 0.55;
 /** More than this many pixels a frame is wasted on anything but the biggest screens. */
@@ -103,8 +97,7 @@ export class GraphicsV3 {
     input: { gas: false, brake: false, steer: 0 }, slide: 0, pace: 0, surface: 'road', airborne: false,
   };
   private cheering = 0;
-  /** How far the car has rolled along the line on the title. */
-  private strolled = TITLE_START;
+  private picture: TitlePicture | null = null;
   private width = 1;
   private height = 1;
 
@@ -139,6 +132,7 @@ export class GraphicsV3 {
   /** The car is on the grid again. */
   start(level: V3Level) {
     this.level = level;
+    this.picture?.strike();
     this.renderer.enter(level);
     this.rig.reset();
     this.drift.reset();
@@ -250,32 +244,21 @@ export class GraphicsV3 {
     });
   }
 
-  /**
-   * The picture on the title: the car on a lap of honour and the camera
-   * strolling along with it. Only draws: nothing is heard, timed or sent.
-   */
-  title({ time, frameMs, color, initials, lights, night, still, at, zoom }: V3Title) {
-    const { line } = this.renderer.enter('circuit');
-    if (!line) return;
+  /** The picture on the title. Only draws: nothing is heard, timed or sent. */
+  title({ time, frameMs, color, initials, lights, night, still, marks }: V3Title) {
     if (this.pace.frame(time)) this.fit();
-    this.level = 'circuit';
+    this.renderer.enter(this.level = 'circuit');
     const target = night ? 1 : 0;
     this.night = this.night === null || still ? target : approach(this.night, target, frameMs / 2200);
-    if (!still) this.strolled += (STROLL * frameMs) / 1000;
-    const clock = still ? 0 : time / 1000;
-    const pointAt = (distance: number) => {
-      const i = distance / LINE_STEP, whole = Math.floor(i);
-      const a = line[whole % line.length], b = line[(whole + 1) % line.length];
-      return { x: a.x + (b.x - a.x) * (i - whole), y: a.y + (b.y - a.y) * (i - whole) };
-    };
-    const here = pointAt(this.strolled), behind = pointAt(this.strolled + line.length * LINE_STEP - 30), ahead = pointAt(this.strolled + 30);
-    const pose = { ...here, angle: Math.atan2(ahead.y - behind.y, ahead.x - behind.x) };
-    const car: CarPose = { ...restingPose, ...pose, color, initials, lamps: lights, ...this.followGhost(pose) };
-    const lamps: Light[] = [];
-    carLights(car, 0, this.night, lamps, true);
-    this.renderer.render({
-      time: clock, camera: this.director.stroll(here, { time: clock, width: this.width, height: this.height, at, zoom }),
-      cars: [car], night: this.night, cheer: 0, focus: here, lights: lamps,
+    this.beams = this.beams === null || still ? lights : approach(this.beams, lights, frameMs / 160);
+    this.picture ??= new TitlePicture(this.renderer);
+    this.picture.draw({
+      marks, width: this.width, height: this.height, frameMs, still, night: this.night, color, initials, lamps: this.beams,
+      lights: (pose) => {
+        const lamps: Light[] = [];
+        carLights(pose, 0, this.night!, lamps, true);
+        return lamps;
+      },
     });
   }
 

@@ -19,9 +19,10 @@ export const Tick = ({ on }: { on: boolean }) => <span aria-hidden="true" classN
 /**
  * The initials as they are typed, one letter to a box, laid under the real
  * input. That keeps the focus, the keyboard and the screen reader; this only
- * shows what is in it.
+ * shows what is in it. `missed` counts how often someone tried to start
+ * without any: the boxes shake their heads.
  */
-export function Plates({ value, input }: { value: string; input: RefObject<HTMLInputElement | null> }) {
+export function Plates({ value, input, missed }: { value: string; input: RefObject<HTMLInputElement | null>; missed: number }) {
   const [caret, setCaret] = useState<number | null>(null);
   useEffect(() => {
     const field = input.current;
@@ -38,7 +39,7 @@ export function Plates({ value, input }: { value: string; input: RefObject<HTMLI
     };
   }, [input, value]);
   return (
-    <div aria-hidden="true" className="v3-plates">
+    <div aria-hidden="true" className="v3-plates" data-missed={missed > 0 || undefined} key={missed}>
       {Array.from({ length: PLACES }, (_, i) => (
         <span data-caret={(caret !== null && Math.min(caret, PLACES - 1) === i) || undefined} data-empty={!value[i] || undefined} key={i}>
           {value[i] ?? 'ABC'[i]}

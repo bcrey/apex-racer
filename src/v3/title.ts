@@ -1,9 +1,9 @@
-// The picture on the title. A photographer lies beside the road before the
-// harbour bend and catches a car in the middle of a slide, with the village
-// behind it and the name of the game in the sky. The car and the marks it left
+// The picture on the title. A photographer lies in the grass beside the road
+// and catches a car in the middle of a slide, with the village behind it and
+// the name of the game in the sky. The car and the marks it left
 // are held still; smoke, flags, water and gulls go on. It is only a picture:
 // nothing here is driven, timed, heard or sent.
-import { Backdrop, type SetLetter } from './backdrop';
+import { Backdrop, type SetGull, type SetLetter } from './backdrop';
 import { Camera, type CameraView } from './camera';
 import type { CarPose } from './car';
 import { AXLE_REAR, TRACK_REAR } from './car';
@@ -18,12 +18,15 @@ export type TitleMarks = {
   tower: { x: number; top: number; horizon: number };
   /** The car: its middle, where it stands on the road, and how wide it is. */
   car: { x: number; y: number; width: number };
+  /** How large the smoke is drawn. Less than in the race, to suit a car seen from so close. */
+  puff: number;
   letters: SetLetter[];
+  gulls: SetGull[];
 };
 
 const TOWER = { x: 948, y: 2176, top: 206 };
 /** How far down the road's width the car is, and the way it was going. */
-const ROW = 2610;
+const ROW = 2664;
 const TRAVEL = 0.14;
 const SLIP = 0.64;
 const RADIUS = 84;
@@ -36,8 +39,8 @@ const HOLD = 30;
 const HULL = [[-27, -13], [-27, 13], [27, -13], [27, 13]] as const;
 /** Smoke goes by at this share of its real speed. */
 const SLOW = 0.34;
-/** And is drawn this much smaller, to suit a car seen from so close. */
-const PUFF = 0.42;
+/** Seconds on the clock of flags, boats and gulls when the picture goes up: the gulls are over the village then. */
+const MOMENT = 20.6;
 
 const heading = TRAVEL + SLIP;
 const cos = Math.cos(heading), sin = Math.sin(heading);
@@ -83,6 +86,7 @@ export class TitlePicture {
   private size = [0, 0];
   private shot!: ReturnType<typeof compose>;
   private pose!: Omit<CarPose, 'color' | 'initials' | 'lamps'>;
+  private clock = MOMENT;
   /** Share of a step that the smoke is into the next one. */
   private part = 0;
 
@@ -121,7 +125,7 @@ export class TitlePicture {
     // The marks are real, but the smoke from here on is thrown by a car that holds still
     smoke.clear();
     chips.clear();
-    smoke.size = PUFF;
+    smoke.size = marks.puff;
     for (let i = 0; i < 190; i++) this.pour();
   }
 
@@ -131,34 +135,38 @@ export class TitlePicture {
     const { x, y } = this.shot;
     for (const side of [-1, 1]) {
       const at = { x: x + AXLE_REAR * cos - side * TRACK_REAR * sin, y: y + AXLE_REAR * sin + side * TRACK_REAR * cos };
-      const throwAt = (speed: number, spread: number) => {
-        const way = TRAVEL + Math.PI + (Math.random() - 0.5) * spread;
+      const throwAt = (speed: number) => {
+        const way = TRAVEL + Math.PI + (Math.random() - 0.5) * 0.3;
         return { vx: Math.cos(way) * speed, vy: Math.sin(way) * speed };
       };
-      const root = throwAt(2.4 + Math.random() * 2, 0.3);
+      const root = throwAt(2.4 + Math.random() * 2);
       smoke.puff({ ...at, ...root, size: 0.6 + Math.random() * 0.2, dense: 0.9, life: 0.34, trail: { x: root.vx * 0.8, y: root.vy * 0.8 } });
-      // The further back it is thrown, the higher it piles up
+      // Now and then a billow: the further it is thrown, the bigger it grows and the higher it climbs
       const far = Math.random();
-      if (Math.random() < 0.9) smoke.puff({ ...at, ...throwAt(3.4 + far * 6, 0.3), z: 3, size: 0.56 + far * 0.5, dense: 1, life: 0.42 + far * 0.95, rise: 0.02 + far * far * 0.42 });
+      if (Math.random() < 0.28) smoke.puff({ ...at, ...throwAt(3.4 + far * 6), z: 3, size: 0.55 + far * 0.6, dense: 1, life: 0.5 + far * 0.95, rise: 0.02 + far * far * 0.48 });
     }
     smoke.step();
   }
 
-  draw({ marks, width, height, clock, frameMs, still, night, color, initials, lamps, lights }: {
-    marks: TitleMarks; width: number; height: number; clock: number; frameMs: number; still: boolean; night: number;
+  draw({ marks, width, height, frameMs, still, night, color, initials, lamps, lights }: {
+    marks: TitleMarks; width: number; height: number; frameMs: number; still: boolean; night: number;
     color: string; initials: string; lamps: number; lights: (pose: CarPose) => Light[];
   }) {
     if (marks !== this.marks || width !== this.size[0] || height !== this.size[1]) this.stage(marks, width, height);
     if (!still) {
+      this.clock += frameMs / 1000;
       this.part += (frameMs / 1000) * 60 * SLOW;
       for (; this.part >= 1; this.part--) this.pour();
     }
     const { x, y, view } = this.shot;
     const pose: CarPose = { ...this.pose, color, initials, lamps };
+    // The tail lamps burn into the smoke behind them
+    const glow = lamps * night;
+    const tail: Light = { x: x - 34 * cos, y: y - 34 * sin, reach: 250, height: 22, color: [0.85 * glow, 0.12 * glow, 0.10 * glow] };
     this.renderer.render({
-      time: clock, camera: view, cars: [pose], night, cheer: 0, lights: lights(pose), alpha: this.part,
+      time: this.clock, camera: view, cars: [pose], night, cheer: 0, lights: [...lights(pose), tail], alpha: this.part,
       near: { left: x - 620, right: x + 520, top: y - 760, bottom: y + 260 },
-      backdrop: (uniforms) => this.backdrop.draw(width, height, marks.tower.horizon, uniforms),
+      backdrop: (uniforms) => this.backdrop.draw(width, height, marks.tower.horizon, marks.gulls, this.clock, uniforms),
     });
   }
 

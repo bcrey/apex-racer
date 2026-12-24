@@ -50,16 +50,38 @@ void main() {
 const PUFF_FRAGMENT = `
 ${PRECISION}
 uniform sampler2D uGrain;
+uniform float uUpright;
 in vec2 vAt;
 in vec2 vCloth;
 flat in vec4 vOut;
 flat in float vSeed;
 flat in float vTorn;
 out vec4 outColor;
+
+// Seen from close by a puff is a head of cauliflower: one ball with smaller ones growing out of it
+float knobs(vec2 q, float size) {
+  float top = size * size * 0.62 - dot(q, q);
+  float high = top > 0.0 ? sqrt(top) : 0.0;
+  for (int i = 0; i < 7; i++) {
+    float turn = vSeed + float(i) * 0.898;
+    float odd = fract(sin(vSeed * 91.7 + float(i) * 47.3) * 437.5);
+    vec2 d = q - vec2(cos(turn), sin(turn)) * size * (0.44 + 0.22 * odd);
+    float knob = size * size * (0.075 + 0.075 * fract(odd * 7.3)) - dot(d, d);
+    if (knob > 0.0) high = max(high, sqrt(knob) + size * 0.36);
+  }
+  return high;
+}
+
 void main() {
   // No puff is quite round
   vec2 q = vAt * 1.15 + 0.13 * sin(vAt.yx * vec2(4.3, 4.9) + vSeed * vec2(1.0, 1.7));
   float hill = 1.0 - dot(q, q);
+  if (uUpright > 0.0) {
+    hill = knobs(vAt, sqrt(1.0 - vTorn));
+    if (hill <= 0.0) discard;
+    outColor = vec4(vOut.rgb * (0.05 + hill), vOut.a * hill);
+    return;
+  }
   // An old puff is eaten away from its edge and from holes within, but what is left keeps its shape
   float left = hill - vTorn * (0.1 + 1.6 * texture(uGrain, vCloth).g);
   if (left < 0.0) discard;
@@ -100,7 +122,7 @@ void main() {
   float grain = fine.r - 0.5;
   // Pushes the outline about, so a row of puffs reads as one torn cloud
   vec2 pull = vec2(texture(uGrain, drift * 0.0050).g, texture(uGrain, drift.yx * 0.0056 + 0.41).g) - 0.5;
-  vec2 uv = vUv + pull * 13.0 * uUnit;
+  vec2 uv = vUv + pull * 13.0 * mix(1.0, 0.4, uUpright) * uUnit;
   vec4 s = texture(uSmoke, uv);
   float top = s.a * ${SMOKE_TALL.toFixed(1)};
   float thick = max(s.r + s.g, 0.001);
@@ -120,12 +142,12 @@ void main() {
   vec2 slope = vec2(relief(uv + vec2(2.2 * uUnit.x, 0.0)) - top, top - relief(uv + vec2(0.0, 2.2 * uUnit.y))) / 2.2;
   vec3 n = normalize(vec3(-slope, 1.35));
   // Seen from the side, the sun stands over the smoke and not behind the viewer
-  vec3 sunny = mix(uSun, normalize(vec3(uSun.x, -uSun.z, uSun.y + 0.3)), uUpright);
+  vec3 sunny = mix(uSun, normalize(vec3(uSun.x, -uSun.z, 0.6)), uUpright);
   vec2 way = normalize(sunny.xy) * vec2(1.0, -1.0) * uUnit;
   float climb = length(sunny.xy) / sunny.z;
   float behind = max(relief(uv + way * 11.0) - top - 11.0 / climb, relief(uv + way * 30.0) - top - 30.0 / climb * 0.7);
   float sun = sunlight(at + vec3(0.0, 0.0, 2.0), 2.0);
-  float light = dot(n, sunny) - smoothstep(-6.0, 9.0, behind) * 0.62 - (1.0 - sun) * 0.42 + grain * 0.13;
+  float light = dot(n, sunny) - smoothstep(-6.0, 9.0, behind) * mix(0.62, 0.30, uUpright) - (1.0 - sun) * 0.42 + grain * 0.13;
 
   // Dust and smoke are two inks: they meet along a ragged edge and never blend
   float dusty = smoothstep(0.44, 0.56, s.g / thick + grain * 0.35 + pull.x * 0.5);
@@ -135,7 +157,7 @@ void main() {
   vec3 ink = mix(deep, mid, smoothstep(0.03, 0.09, light));
   ink = mix(ink, lit, smoothstep(0.43, 0.49, light));
   vec3 color = ink * mix(vec3(1.0), uInkLit * 1.05, uNight);
-  color += ink * lamps(vec3(at.xy, min(at.z, 6.0)), vec3(0.0)) * 0.9;
+  color += ink * lamps(vec3(at.xy, mix(min(at.z, 6.0), at.z, uUpright)), vec3(0.0)) * 0.9;
   outColor = vec4(color, cover);
 }
 `;
@@ -266,6 +288,8 @@ export class Smoke {
     const width = Math.max(64, Math.round(camera.width * DETAIL)), height = Math.max(64, Math.round(camera.height * DETAIL));
     if (!this.target || this.target.width !== width || this.target.height !== height) {
       disposeTarget(gl, this.target);
+      // Not in the place of the grain, which the puffs are cut with
+      gl.activeTexture(gl.TEXTURE4);
       this.target = createColorTarget(gl, width, height, true);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.target.framebuffer);
