@@ -110,6 +110,13 @@ export function pitBuilding(land: Scenery, x0: number, y: number, bay: number, n
 
 /** A parasol that can stand on something. */
 export function shade(land: Scenery, x: number, y: number, random: Random, inks: readonly [string, string], size = 1, z = 0) {
+  const build = () => openParasol(land, x, y, z, random, inks, size);
+  // Knocked over, it comes to rest on its foot and its rim
+  if (z) build();
+  else land.loose('pole', { x, y, half: 7 * size, height: 28 * size, rest: 0.89 }, build);
+}
+
+function openParasol(land: Scenery, x: number, y: number, z: number, random: Random, inks: readonly [string, string], size: number) {
   const b = land.at(x, y, z, random() * 6, size);
   b.ink(INK.cream).box(0, 0, 0, 1.4, 1.4, 27);
   const r = 17, parts = 10;
@@ -124,40 +131,50 @@ export function shade(land: Scenery, x: number, y: number, random: Random, inks:
 
 /** Marshal's hut with its number, and the marshal beside it holding a flag. */
 export function marshalPost(land: Scenery, x: number, y: number, number: SignRect, random: Random) {
-  const b = land.at(x, y);
-  b.ink(INK.cream).box(0, 0, 0, 20, 17, 23);
-  b.ink(INK.mustard);
-  b.face([[-12.5, -11, 24], [12.5, -11, 24], [12.5, 11.5, 27.5], [-12.5, 11.5, 27.5]].map(([px, py, pz]) => [px, py, pz]));
-  b.box(0, 10.6, 24, 25, 1.6, 3.4);
-  b.ink('#ffffff', SURFACE.sign).face([[6.5, 8.9, 5], [-6.5, 8.9, 5], [-6.5, 8.9, 18], [6.5, 8.9, 18]], 1, [[number.u1, number.v1], [number.u0, number.v1], [number.u0, number.v0], [number.u1, number.v0]]);
+  land.loose('heavy', { x, y, half: [11, 9], height: 27 }, () => {
+    const b = land.at(x, y);
+    b.ink(INK.cream).box(0, 0, 0, 20, 17, 23);
+    b.ink(INK.mustard);
+    b.face([[-12.5, -11, 24], [12.5, -11, 24], [12.5, 11.5, 27.5], [-12.5, 11.5, 27.5]].map(([px, py, pz]) => [px, py, pz]));
+    b.box(0, 10.6, 24, 25, 1.6, 3.4);
+    b.ink('#ffffff', SURFACE.sign).face([[6.5, 8.9, 5], [-6.5, 8.9, 5], [-6.5, 8.9, 18], [6.5, 8.9, 18]], 1, [[number.u1, number.v1], [number.u0, number.v1], [number.u0, number.v0], [number.u1, number.v0]]);
+  });
   // White overalls, one arm up with the flag
   const m = 1.05;
-  person(land, x + 19, y + 5, 0, Math.PI / 2, random, 'waves', { dress: false, shirt: INK.cream, trousers: INK.cream, hat: 'cap', hatInk: INK.vermilion, size: m });
-  const f = land.at(x + 19 + 7.4 * m, y + 5.6);
-  f.ink(INK.cream).box(0, 0, 20, 0.9, 0.9, 19);
-  const ink = pick(random, [INK.mustard, INK.mustard, INK.teal, INK.vermilion]);
-  for (let i = 0; i < 4; i++) {
-    const [p, q] = [(i / 4) * 15, ((i + 1) / 4) * 15];
-    const quad = [[p, 0, 28], [q, 0, 28], [q, 0, 38], [p, 0, 38]], uv = [[i / 4, 0], [(i + 1) / 4, 0], [(i + 1) / 4, 1], [i / 4, 1]];
-    f.ink(ink, SURFACE.cloth).face(quad, 1, uv);
-    f.face([...quad].reverse(), 1, [...uv].reverse());
-  }
+  land.loose('person', { x: x + 19, y: y + 5, half: 3, height: 18 }, () => {
+    person(land, x + 19, y + 5, 0, Math.PI / 2, random, 'waves', { dress: false, shirt: INK.cream, trousers: INK.cream, hat: 'cap', hatInk: INK.vermilion, size: m });
+    const f = land.at(x + 19 + 7.4 * m, y + 5.6);
+    f.ink(INK.cream).box(0, 0, 20, 0.9, 0.9, 19);
+    const ink = pick(random, [INK.mustard, INK.mustard, INK.teal, INK.vermilion]);
+    for (let i = 0; i < 4; i++) {
+      const [p, q] = [(i / 4) * 15, ((i + 1) / 4) * 15];
+      const quad = [[p, 0, 28], [q, 0, 28], [q, 0, 38], [p, 0, 38]], uv = [[i / 4, 0], [(i + 1) / 4, 0], [(i + 1) / 4, 1], [i / 4, 1]];
+      f.ink(ink, SURFACE.cloth).face(quad, 1, uv);
+      f.face([...quad].reverse(), 1, [...uv].reverse());
+    }
+  });
 }
 
 /** Ridge tent, open at the end that faces +y. */
 export function tent(land: Scenery, x: number, y: number, angle: number, random: Random, ink: Ink = pick(random, [INK.mustard, INK.coral, INK.teal, INK.cream, INK.scrub, INK.vermilion])) {
-  const b = land.at(x, y, 0, angle);
   const [w, l, h] = [between(random, 13, 17), between(random, 17, 22), between(random, 19, 23)];
-  b.ink(ink);
-  b.face([[0, -l, h], [w, -l, 0], [w, l, 0], [0, l + 2, h]], [1, 0.8, 0.8, 1]);
-  b.face([[-w, -l, 0], [0, -l, h], [0, l + 2, h], [-w, l, 0]], [0.8, 1, 1, 0.8]);
-  b.ink(mixRgb(typeof ink === 'string' ? rgb(ink) : ink, rgb(INK.navy), 0.7)).face([[w, l, 0], [-w, l, 0], [0, l + 1, h]], 0.6);
-  b.ink(INK.cream).box(0, l + 2, 0, 1, 1, h);
-  for (const k of [-1, 1]) strut(b, [0, k * (l + 1), h], [0, k * (l + 16), 0], 0.35);
+  land.loose('heavy', { x, y, angle, half: [w, l], height: h }, () => {
+    const b = land.at(x, y, 0, angle);
+    b.ink(ink);
+    b.face([[0, -l, h], [w, -l, 0], [w, l, 0], [0, l + 2, h]], [1, 0.8, 0.8, 1]);
+    b.face([[-w, -l, 0], [0, -l, h], [0, l + 2, h], [-w, l, 0]], [0.8, 1, 1, 0.8]);
+    b.ink(mixRgb(typeof ink === 'string' ? rgb(ink) : ink, rgb(INK.navy), 0.7)).face([[w, l, 0], [-w, l, 0], [0, l + 1, h]], 0.6);
+    b.ink(INK.cream).box(0, l + 2, 0, 1, 1, h);
+    for (const k of [-1, 1]) strut(b, [0, k * (l + 1), h], [0, k * (l + 16), 0], 0.35);
+  });
 }
 
 /** Square marquee with a peaked roof and a pennant. */
 export function marquee(land: Scenery, x: number, y: number, angle: number, inks: readonly [string, string], size = 56) {
+  land.loose('heavy', { x, y, angle, half: size / 2, height: 40 }, () => pitchMarquee(land, x, y, angle, inks, size));
+}
+
+function pitchMarquee(land: Scenery, x: number, y: number, angle: number, inks: readonly [string, string], size: number) {
   const b = land.at(x, y, 0, angle);
   const s = size / 2, [low, high] = [24, 46], per = 6;
   for (let side = 0; side < 4; side++) {
@@ -193,9 +210,11 @@ export function railFence(land: Scenery, line: readonly (readonly [number, numbe
     for (let k = 0; k < parts; k++) {
       const t = k / parts, u = (k + 1) / parts;
       const [ax, ay, bx, by] = [x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, x0 + (x1 - x0) * u, y0 + (y1 - y0) * u];
-      const b = land.at(ax, ay);
-      b.ink(INK.cream).box(0, 0, 0, 2, 2, height);
-      for (const z of [height * 0.45, height * 0.85]) strut(b, [0, 0, z], [bx - ax, by - ay, z], 0.8);
+      land.loose('panel', { x: (ax + bx) / 2, y: (ay + by) / 2, angle: Math.atan2(y1 - y0, x1 - x0), half: [length / parts / 2, 1.5], height }, () => {
+        const b = land.at(ax, ay);
+        b.ink(INK.cream).box(0, 0, 0, 2, 2, height);
+        for (const z of [height * 0.45, height * 0.85]) strut(b, [0, 0, z], [bx - ax, by - ay, z], 0.8);
+      });
     }
   }
 }
@@ -212,6 +231,10 @@ export function cargo(land: Scenery, x: number, y: number, random: Random, count
 
 /** Street lamp with a round globe. */
 export function lantern(land: Scenery, x: number, y: number, height = 50) {
+  land.loose('pole', { x, y, half: 3, height }, () => castLantern(land, x, y, height));
+}
+
+function castLantern(land: Scenery, x: number, y: number, height: number) {
   const b = land.at(x, y);
   b.ink(INK.navy).lathe([[3.4, 0], [2, 5], [1.2, 9], [1, height - 9]], 6, [0.5, 0.9, 1, 1]);
   b.lathe([[1, height - 9], [3, height - 6.4]], 6);
@@ -225,7 +248,8 @@ export function lantern(land: Scenery, x: number, y: number, height = 50) {
 export function festoon(land: Scenery, line: readonly (readonly [number, number])[], height = 34) {
   const spans: { x: number; y: number }[] = [];
   line.forEach(([x, y], i) => {
-    land.at(x, y).ink(INK.cream).lathe([[1.7, 0], [1, height]], 5, [0.5, 1]);
+    // Only the pole goes over when it is hit: the wire still hangs from all the others
+    land.loose('pole', { x, y, half: 2, height }, () => land.at(x, y).ink(INK.cream).lathe([[1.7, 0], [1, height]], 5, [0.5, 1]));
     const next = line[i + 1];
     if (!next) return;
     const [dx, dy] = [next[0] - x, next[1] - y];
@@ -249,17 +273,23 @@ export function sunbather(land: Scenery, x: number, y: number, angle: number, ra
   const [ink, pale] = pick(random, [[INK.vermilion, INK.cream], [INK.teal, INK.cream], [INK.mustard, INK.cream], [INK.navy, INK.cream], [INK.coral, INK.paper]] as const);
   for (let i = 0; i < 5; i++) b.ink(i % 2 ? pale : ink).face([[-11 + i * 4.4, -5, 0.5], [-6.6 + i * 4.4, -5, 0.5], [-6.6 + i * 4.4, 5, 0.5], [-11 + i * 4.4, 5, 0.5]]);
   if (random() < 0.3) return;
+  // The towel stays behind when its owner has to get up
   const skin = pick(random, SKIN);
-  b.ink(skin).box(-5, 0, 0.6, 9, 3.4, 1.8);
-  b.ink(pick(random, [INK.vermilion, INK.navy, INK.turquoise, INK.mustard])).box(1, 0, 0.6, 4, 4, 2.2);
-  b.ink(skin).box(4.6, 0, 0.6, 4, 4.4, 2.2);
-  b.blob(8.6, 0, 2.2, 2, 2, 1.9, { tiny: true });
+  land.loose('person', { x: x - Math.cos(angle) * 9.5, y: y - Math.sin(angle) * 9.5, half: 3, height: 18, lying: true, angle }, () => {
+    const b = land.at(x, y, 0, angle);
+    b.ink(skin).box(-5, 0, 0.6, 9, 3.4, 1.8);
+    b.ink(pick(random, [INK.vermilion, INK.navy, INK.turquoise, INK.mustard])).box(1, 0, 0.6, 4, 4, 2.2);
+    b.ink(skin).box(4.6, 0, 0.6, 4, 4.4, 2.2);
+    b.blob(8.6, 0, 2.2, 2, 2, 1.9, { tiny: true });
+  });
 }
 
 /** Stacks of tyres and a trolley: the back of a garage. */
 export function tyreStack(land: Scenery, x: number, y: number, random: Random, high = 3) {
-  const b = land.at(x, y, 0, random() * 6);
-  for (let i = 0; i < high; i++) b.ink(INK.rubber).lathe([[6, i * 5], [6.6, i * 5 + 2.4], [6, i * 5 + 4.8], [3.4, i * 5 + 4.4]], 9, [0.5, 0.9, 1, 0.3]);
+  const turn = random() * 6;
+  for (let i = 0; i < high; i++) {
+    land.loose('tyre', { x, y, z: i * 5, half: 6.6, height: 4.8 }, () => land.at(x, y, i * 5, turn).ink(INK.rubber).lathe([[0, 1], [6, 0], [6.6, 2.4], [6, 4.8], [3.4, 4.4], [0, 2]], 9, [0.1, 0.5, 0.9, 1, 0.3, 0.05]));
+  }
 }
 
 /** Gulls crossing the headland, each on its own heading, for ever. */

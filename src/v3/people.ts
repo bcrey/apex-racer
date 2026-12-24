@@ -168,6 +168,13 @@ export type Pose = keyof typeof POSES;
 
 /** Someone looking along `facing`. On a `seat` their hips are at z and their feet that far in front of them. */
 export function person(land: Scenery, x: number, y: number, z: number, facing: number, random: Random, pose: Pose, over: Partial<Outfit> = {}, seat = 0) {
+  const build = () => figure(land, x, y, z, facing, random, pose, over, seat);
+  // Nobody up on a stand or a roof has to run from a car. Whoever does so out of a chair lands on the seat of his trousers
+  if (z > 8) build();
+  else land.loose('person', { x, y, z, half: 3, height: 18 }, build);
+}
+
+function figure(land: Scenery, x: number, y: number, z: number, facing: number, random: Random, pose: Pose, over: Partial<Outfit>, seat: number) {
   const look = outfit(random, over);
   const b = land.at(x, y, z - (seat ? 7.6 * look.size : 0), facing - Math.PI / 2, look.size);
   const phase = random();
@@ -204,6 +211,10 @@ export function person(land: Scenery, x: number, y: number, z: number, facing: n
 }
 
 export function dog(land: Scenery, x: number, y: number, facing: number, random: Random) {
+  land.loose('person', { x, y, half: 3, height: 9 }, () => pet(land, x, y, facing, random));
+}
+
+function pet(land: Scenery, x: number, y: number, facing: number, random: Random) {
   const b = land.at(x, y, 0, facing - Math.PI / 2, between(random, 0.8, 1.15));
   b.moving(random(), 0).ink(pick(random, [INK.cream, INK.bark, INK.rubber, INK.earth]), SURFACE.crowd);
   limb(b, [0, -4, 5], [0, 3.6, 5.4], 1.9, 2.1);
@@ -258,8 +269,11 @@ export function onlookers(land: Scenery, x0: number, y0: number, x1: number, y1:
         const [x, y] = [x0 + ux * s + bx * d, y0 + uy * s + by * d];
         const way = facing + turn + between(random, -0.3, 0.3);
         const leaning = rail && !k && pose !== 'films' && pose !== 'carries' && random() < 0.6;
-        person(land, x, y, 0, way, random, leaning ? 'leans' : pose, over);
-        if (pose === 'carries') person(land, x, y, 15.4, way, random, 'cheers', { size: 0.6 }, 3.4);
+        // A child up on somebody's shoulders goes wherever they go
+        land.loose('person', { x, y, half: 3, height: 18 }, () => {
+          person(land, x, y, 0, way, random, leaning ? 'leans' : pose, over);
+          if (pose === 'carries') person(land, x, y, 15.4, way, random, 'cheers', { size: 0.6 }, 3.4);
+        });
       }, random);
       if (random() < 0.05) dog(land, x0 + ux * (at + 14) + bx * behind, y0 + uy * (at + 14) + by * behind, random() * 6.28, random);
       at += party.wide / 2;
@@ -269,13 +283,16 @@ export function onlookers(land: Scenery, x0: number, y0: number, x1: number, y1:
 
 /** Somebody with a rod, legs over the edge of a quay. */
 export function angler(land: Scenery, x: number, y: number, facing: number, random: Random) {
-  person(land, x, y, 3.4, facing, random, 'sits', { hat: 'straw' }, 5);
-  const b = land.at(x, y, 0, facing);
-  b.ink(INK.earth);
-  strut(b, [7, 0, 13], [36, 3, 33], 0.45);
-  b.ink(INK.cream);
-  strut(b, [36, 3, 33], [40, 3, 0], 0.22);
-  b.ink(INK.teal).lathe([[2.6, 0], [3.1, 5]], 7, [0.6, 1], -4, 11);
+  land.loose('person', { x, y, z: 3.4, half: 3, height: 18 }, () => {
+    person(land, x, y, 3.4, facing, random, 'sits', { hat: 'straw' }, 5);
+    const b = land.at(x, y, 0, facing);
+    b.ink(INK.earth);
+    strut(b, [7, 0, 13], [36, 3, 33], 0.45);
+    b.ink(INK.cream);
+    strut(b, [36, 3, 33], [40, 3, 0], 0.22);
+  });
+  const [px, py] = [x - Math.cos(facing) * 4 - Math.sin(facing) * 11, y - Math.sin(facing) * 4 + Math.cos(facing) * 11];
+  land.loose('box', { x: px, y: py, half: 3, height: 5 }, () => land.at(px, py).ink(INK.teal).lathe([[2.6, 0], [3.1, 5], [2.4, 5], [0, 1.4]], 7, [0.6, 1, 0.8, 0.4]));
 }
 
 /** A blanket on the grass with a basket and a few people round it. */
@@ -296,17 +313,21 @@ export function picnic(land: Scenery, x: number, y: number, random: Random) {
 
 /** A café table with chairs round it, most of them taken. */
 export function table(land: Scenery, x: number, y: number, random: Random, chairs = 3) {
-  const b = land.at(x, y);
-  b.ink(INK.navy).box(0, 0, 0, 1.4, 1.4, 8.4);
-  b.ink(INK.cream).lathe([[6.4, 8], [6.4, 9], [0, 9.1]], 10, [0.6, 1, 1]);
-  for (let i = 0; i < 2; i++) b.ink(pick(random, [INK.vermilion, INK.mustard, INK.coral, INK.teal])).box(between(random, -3, 3), between(random, -3, 3), 9, 1.4, 1.4, 2);
+  land.loose('box', { x, y, half: 6.4, height: 9 }, () => {
+    const b = land.at(x, y);
+    b.ink(INK.navy).box(0, 0, 0, 1.4, 1.4, 8.4);
+    b.ink(INK.cream).lathe([[0, 7.9], [6.4, 8], [6.4, 9], [0, 9.1]], 10, [0.3, 0.6, 1, 1]);
+    for (let i = 0; i < 2; i++) b.ink(pick(random, [INK.vermilion, INK.mustard, INK.coral, INK.teal])).box(between(random, -3, 3), between(random, -3, 3), 9, 1.4, 1.4, 2);
+  });
   const from = random() * 6.28;
   for (let i = 0; i < chairs; i++) {
     const a = from + (i / chairs) * 6.28 + between(random, -0.3, 0.3);
     const [cx, cy] = [x + Math.cos(a) * 12, y + Math.sin(a) * 12];
-    const chair = land.at(cx, cy, 0, a - Math.PI / 2 + Math.PI);
-    chair.ink(INK.earth).box(0, 0, 0, 5, 5, 5.4, INK.straw);
-    chair.box(0, -2.8, 5.4, 5, 0.8, 5);
+    land.loose('box', { x: cx, y: cy, half: 2.8, height: 10.4 }, () => {
+      const chair = land.at(cx, cy, 0, a - Math.PI / 2 + Math.PI);
+      chair.ink(INK.earth).box(0, 0, 0, 5, 5, 5.4, INK.straw);
+      chair.box(0, -2.8, 5.4, 5, 0.8, 5);
+    });
     if (random() < 0.8) person(land, cx, cy, 5.6, a + Math.PI, random, 'sits', {}, 5);
   }
 }
