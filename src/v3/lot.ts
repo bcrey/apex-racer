@@ -127,11 +127,11 @@ float daylight(vec3 p, float grain, float patchy) {
     float wide = car.z * 0.062;
     float d = distance(p.xy, car.xy - uShear * car.z);
     soft = max(soft, wide * smoothstep(58.0 + wide * 2.0, 34.0 + wide, d));
-    // Wide and faint from the top of a jump, dark and the size of the car just before it lands
-    float high = smoothstep(2.0, 130.0, car.z), size = 1.0 + 0.3 * high, edge = mix(2.5, 17.0, high);
+    // Larger and paler from the top of a jump, dark and the size of the car just before it lands
+    float high = smoothstep(2.0, 150.0, car.z), size = 1.0 + 0.4 * high, edge = mix(2.0, 5.0, high);
     vec2 q = abs(turned(p.xy - car.xy, -car.w)) - (vec2(27.0, 15.0) - 8.0) * size;
     float gap = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 8.0 * size;
-    under = min(under, 1.0 - mix(0.70, 0.30, high) * smoothstep(edge, -edge, gap + grain * (3.0 + edge * 0.4)));
+    under = min(under, 1.0 - mix(0.96, 0.66, high) * smoothstep(edge, -edge, gap + grain * (4.0 + edge)));
   }
   float sun;
   if (soft < 0.4) {
