@@ -130,7 +130,7 @@
   width: var(--page);
   max-height: calc(100dvh - var(--top) - var(--strip) - 24px);
   transform-origin: 50% 0;
-  transition: transform 0.36s cubic-bezier(0.2, 0.85, 0.3, 1.06);
+  transition: transform 0.36s cubic-bezier(0.2, 0.85, 0.3, 1.06), max-height 0.5s cubic-bezier(0.6, 0, 0.3, 1);
 }
 .v3-programme[data-open='false'] .v3-sheet {
   transform: perspective(1200px) rotateX(-90deg);
@@ -139,8 +139,11 @@
 }
 .v3-sheet > .v3-paper { display: flex; flex: 1; min-width: 0; background-color: var(--leaf); }
 .v3-scroll { flex: 1; min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 13px 14px var(--pad); pointer-events: auto; scrollbar-width: none;
-  /* While there is more below, the foot of the page is in shadow */
-  background: linear-gradient(var(--leaf) 0 0) 0 100% / 100% 14px no-repeat local, linear-gradient(var(--cast) 0 0) 0 100% / 100% 5px no-repeat;
+  /* While there is more below, the foot of the page is in shadow and a small arrow in the margin says so */
+  background:
+    linear-gradient(var(--leaf) 0 0) 0 100% / 100% 14px no-repeat local,
+    conic-gradient(from -45deg at 50% 100%, var(--accent) 90deg, transparent 0) calc(100% - 2px) calc(100% - 8px) / 10px 5px no-repeat,
+    linear-gradient(var(--cast) 0 0) 0 100% / 100% 5px no-repeat;
 }
 .v3-spine {
   position: relative;
@@ -201,14 +204,17 @@
 .v3-choice > button:not([data-on]):hover { color: var(--accent); }
 
 .v3-paints { display: grid; grid-template-columns: repeat(5, 20px); justify-content: space-between; gap: 5px 0; width: var(--control); pointer-events: auto; }
+/* The rim is the body colour, so a band the colour of the paper does not cut the chip in two */
 .v3-paint {
+  --rim: inset 0 0 0 1.5px var(--body);
   position: relative;
   height: 20px;
   border-radius: 50%;
+  box-shadow: var(--rim);
   background: linear-gradient(114deg, var(--body) 36%, var(--band) 36% 64%, var(--body) 64%);
 }
-.v3-paint:not(:disabled):hover { box-shadow: 0 0 0 2px var(--leaf), 0 0 0 3.5px var(--rule); }
-.v3-paint[aria-checked='true'] { box-shadow: 0 0 0 2px var(--leaf), 0 0 0 4.5px var(--ink); }
+.v3-paint:not(:disabled):hover { box-shadow: var(--rim), 0 0 0 2px var(--leaf), 0 0 0 3.5px var(--rule); }
+.v3-paint[aria-checked='true'] { box-shadow: var(--rim), 0 0 0 2px var(--leaf), 0 0 0 4.5px var(--ink); }
 /* Taken: struck off the list */
 .v3-paint:disabled { cursor: not-allowed; background: var(--body); box-shadow: inset 0 0 0 20px color-mix(in srgb, var(--leaf) 62%, transparent); }
 .v3-paint:disabled::after { content: ''; position: absolute; inset: calc(50% - 1.25px) -4px; background: var(--ink); transform: rotate(-45deg); }
@@ -356,17 +362,15 @@
 
 /* --------------------------------------------------------------- the poster */
 
-.v3-poster, .v3-desk {
+.v3-hud, .v3-desk {
   --frame: 20px;
   --side: 42px;
   /* The name fills the width; on a low, wide window its height decides and the words move apart */
   --cap: min(calc((100vw - var(--side) * 2) * 0.1262), 19vh);
   --under: 34px;
   --foot: calc(var(--cap) + var(--under) + 22px);
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
 }
+.v3-poster, .v3-desk { position: absolute; inset: 0; pointer-events: none; }
 .v3-poster { overflow: hidden; }
 .v3-night .v3-margin { background-color: var(--navy); }
 .v3-margin {
@@ -481,16 +485,26 @@
 
 /* A wide window: the name keeps to the left and the form has the full height beside it */
 @media (min-width: 768px) and (min-height: 500px) and (max-height: 760px), (min-width: 768px) and (min-height: 500px) and (min-aspect-ratio: 17/10) {
-  .v3-poster, .v3-desk { --cap: min(calc((100vw - 490px) * 0.1262), 19vh); }
+  .v3-hud, .v3-desk { --cap: min(calc((100vw - 490px) * 0.1262), 19vh); }
   .v3-name { right: auto; gap: 0.3em; }
   .v3-entry { top: 50%; right: 44px; }
   .v3-window { right: 376px; }
 }
 
-/* On the title the programme stops short of the name: results come in as the window allows */
+/* On the title the programme stays inside the picture. In a low window the two boards
+   share a line, and anything that still does not fit is a turn of the wheel away */
 .v3-programme[data-waiting='true'] .v3-keys { display: none; }
-@media (min-width: 768px) and (max-height: 860px) { .v3-programme[data-waiting='true'] .v3-board + .v3-board { display: none; } }
-@media (min-width: 768px) and (max-height: 700px) { .v3-programme[data-waiting='true'] :is(.v3-boards, .v3-spine-badge) { display: none; } }
+.v3-programme[data-waiting='true'] .v3-sheet { max-height: calc(100dvh - var(--top) - var(--strip) - var(--foot) - 6px); }
+@media (min-width: 768px) and (min-height: 500px) and (max-height: 860px) and (pointer: fine) {
+  .v3-programme[data-waiting='true'] .v3-scroll { padding-bottom: 10px; }
+  .v3-programme[data-waiting='true'] .v3-boards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 10px; }
+  .v3-programme[data-waiting='true'] .v3-board-head { height: 20px; padding: 0 5px; font-size: 8px; letter-spacing: 0.01em; }
+  .v3-programme[data-waiting='true'] .v3-board li { gap: 3px; height: 17px; font-size: 10.5px; }
+  .v3-programme[data-waiting='true'] .v3-board li i { width: 8px; }
+  .v3-programme[data-waiting='true'] .v3-reset { height: 16px; padding: 0 4px; font-size: 7px; }
+  .v3-programme[data-waiting='true'] .v3-error { grid-column: 1 / -1; margin-top: 7px; }
+}
+@media (max-height: 620px) { .v3-programme[data-waiting='true'] .v3-spine-badge { display: none; } }
 
 /* ------------------------------------------------- phones, tablets, touch */
 
@@ -558,10 +572,11 @@
   .v3-rosette { top: -14px; right: -8px; left: auto; width: 44px; height: 44px; font-size: 27px; }
   /* An open programme reaches under the dial, which stays on top; the medal hangs from it */
   .v3-dial { position: relative; z-index: 21; }
-  .v3-programme[data-open='true'] ~ .v3-corner .v3-rosette { z-index: 22; top: 18px; right: -62px; }
+  .v3-programme[data-open='true'] ~ .v3-corner .v3-rosette { z-index: 22; top: 22px; right: -59px; width: 38px; height: 38px; font-size: 23px; }
+  .v3-programme[data-open='true'] ~ .v3-corner .v3-rosette::before { inset: 23px 7px -15px; }
   .v3-corner[data-podium] .v3-ticket > .v3-paper { padding-left: 16px; }
 
-  .v3-poster, .v3-desk { --frame: 10px; --side: 20px; --under: 26px; --form: 435px; }
+  .v3-hud, .v3-desk { --frame: 10px; --side: 20px; --under: 26px; --form: 435px; }
   .v3-window { top: calc(var(--top) + 78px); right: var(--frame); bottom: calc(var(--foot) + 12px + var(--form)); left: var(--frame); }
   .v3-imprint { bottom: 9px; font-size: 7px; }
   .v3-entry { --in: 20px; --plate: 78px; --gap: 15px; top: auto; right: 20px; bottom: calc(var(--foot) + 12px); left: 20px; width: auto; translate: none; }
@@ -571,7 +586,7 @@
   .v3-entry-go { height: 52px; }
 }
 @media (max-width: 639px) and (max-height: 740px) {
-  .v3-poster, .v3-desk { --form: 372px; }
+  .v3-hud, .v3-desk { --form: 372px; }
   .v3-entry { --plate: 62px; --gap: 11px; --in: 18px; }
   .v3-entry-levels button { padding: 8px 0 6px; gap: 5px 12px; }
   .v3-letters { margin-top: 10px; }
@@ -584,7 +599,7 @@
   .v3-clock .v3-value { font-size: 39px; }
   .v3-clock[data-long='1'] .v3-value { font-size: 32px; }
   .v3-clock[data-long='2'] .v3-value { font-size: 27px; }
-  .v3-programme[data-open='true'] ~ .v3-corner .v3-rosette { right: -72px; }
+  .v3-programme[data-open='true'] ~ .v3-corner .v3-rosette { right: -69px; }
   .v3-dial { width: 112px; height: 112px; }
   .v3-steer { left: 20px; gap: 12px; }
 }
@@ -600,7 +615,7 @@
   .v3-clock[data-long='1'] .v3-value { font-size: 26px; }
   .v3-clock[data-long='2'] .v3-value { font-size: 22px; }
   .v3-cover-badge { display: none; }
-  .v3-programme[data-open='true'] ~ .v3-corner .v3-rosette { right: -104px; }
+  .v3-programme[data-open='true'] ~ .v3-corner .v3-rosette { right: -101px; }
   .v3-steer { left: 10px; gap: 6px; }
   .v3-pedals { right: 12px; gap: 8px; }
 }
@@ -648,7 +663,7 @@
   .v3-ribbon span { font-size: 11px; }
   .v3-ribbon strong { font-size: 29px; }
 
-  .v3-poster, .v3-desk { --frame: 8px; --side: 24px; --under: 22px; --cap: calc((100vw - 390px) * 0.1262); --foot: calc(var(--cap) + var(--under) + 14px); }
+  .v3-hud, .v3-desk { --frame: 8px; --side: 24px; --under: 22px; --cap: calc((100vw - 390px) * 0.1262); --foot: calc(var(--cap) + var(--under) + 14px); }
   .v3-window { top: calc(var(--top) + 64px); right: 344px; left: var(--frame); }
   .v3-name { right: auto; width: calc(100vw - 390px); }
   .v3-imprint { bottom: 8px; font-size: 7px; }
