@@ -223,20 +223,20 @@ export function tyreWall(land: Scenery, line: readonly EdgePoint[], random: Rand
   }
 }
 
-/** Steel barrier: two rails on posts. */
+/** Steel barrier: two rails on posts. A car tears out the bays it hits, each with the post it starts from, and the rest stay up. */
 export function armco(land: Scenery, line: readonly EdgePoint[]) {
   const posts = [...spaced(line, 26)];
-  posts.forEach((p, i) => {
-    const b = land.at(p.x, p.y, 0, Math.atan2(p.ny, p.nx));
-    b.ink(INK.joint).box(1.6, 0, 0, 2, 2.4, 11);
-    const q = posts[i + 1];
-    if (!q) return;
-    const length = Math.hypot(q.x - p.x, q.y - p.y);
-    const rail = land.at((p.x + q.x) / 2, (p.y + q.y) / 2, 0, Math.atan2(q.y - p.y, q.x - p.x));
-    rail.ink(INK.concrete);
-    rail.box(0, 0, 3.2, length, 1.4, 2.8, INK.cream);
-    rail.box(0, 0, 7.4, length, 1.4, 3.2, INK.cream);
-  });
+  for (let i = 0; i + 1 < posts.length; i++) {
+    const p = posts[i], q = posts[i + 1];
+    const x = (p.x + q.x) / 2, y = (p.y + q.y) / 2, angle = Math.atan2(q.y - p.y, q.x - p.x), length = Math.hypot(q.x - p.x, q.y - p.y);
+    land.loose('panel', { x, y, angle, half: [length / 2, 1.6], height: 11 }, () => {
+      const rail = land.at(x, y, 0, angle).ink(INK.concrete);
+      rail.box(0, 0, 3.2, length, 1.4, 2.8, INK.cream);
+      rail.box(0, 0, 7.4, length, 1.4, 3.2, INK.cream);
+      // Only the last bay has a post at both ends
+      for (const post of i + 2 < posts.length ? [p] : [p, q]) land.at(post.x, post.y, 0, Math.atan2(post.ny, post.nx)).ink(INK.joint).box(1.6, 0, 0, 2, 2.4, 11);
+    });
+  }
 }
 
 export type SignRect = { u0: number; v0: number; u1: number; v1: number };

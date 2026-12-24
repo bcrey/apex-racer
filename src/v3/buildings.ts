@@ -374,14 +374,14 @@ export function lighthouse(land: Scenery, x: number, y: number, random: Random, 
   return { x, y, height: top + 13 };
 }
 
-/** Low stone wall between two points, for terraces and lanes. */
-export function stoneWall(land: Scenery, x0: number, y0: number, x1: number, y1: number, height = 9, thick = 5, ink: Ink = INK.concrete) {
-  const length = Math.hypot(x1 - x0, y1 - y0);
-  const angle = Math.atan2(y1 - y0, x1 - x0);
-  const parts = Math.max(1, Math.round(length / 90));
-  for (let i = 0; i < parts; i++) {
-    const t = (i + 0.5) / parts;
-    land.at(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, 0, angle).ink(ink, SURFACE.stone).box(0, 0, 0, length / parts + 0.4, thick, height, mixRgb(tone(ink), rgb(INK.cream), 0.45));
+/** A low wall of whitewashed blocks laid end to end, as straight as a string. A car goes through it. */
+export function blockWall(land: Scenery, x0: number, y0: number, x1: number, y1: number, height = 7, thick = 5) {
+  const length = Math.hypot(x1 - x0, y1 - y0), angle = Math.atan2(y1 - y0, x1 - x0);
+  const blocks = Math.round(length / 18), long = length / blocks;
+  for (let i = 0; i < blocks; i++) {
+    const t = (i + 0.5) / blocks, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t;
+    // It takes up a little more room than it needs: only what is broad for its height comes to rest lying down, and not on its end
+    land.loose('box', { x, y, angle, half: [long / 2, height * 0.63], height }, () => land.at(x, y, 0, angle).ink(INK.cream, SURFACE.stone).box(0, 0, 0, long, thick, height));
   }
 }
 

@@ -1,7 +1,7 @@
 // What stands on Capo Apice, stretch by stretch round the lap. capo.ts is the
 // map underneath; the numbers here are world units on it.
 import { boatAshore, bollard, buoy, fishingBoat, gozzo, mooring, rowingBoat, runabout, tackle, yacht } from './boats';
-import { beachCabins, campanile, cat, chapel, coping, dryWall, fountain, house, jetty, lighthouse, PLASTER, pot, steps, stoneWall, terrace, washing } from './buildings';
+import { beachCabins, blockWall, campanile, cat, chapel, coping, dryWall, fountain, house, jetty, lighthouse, PLASTER, pot, steps, terrace, washing } from './buildings';
 import { trackPoints } from '../track';
 import type { CarPose } from './car';
 import { MOLE, QUAY, type Pair } from './capo';
@@ -334,7 +334,7 @@ function pits(site: Site): CarPose[] {
   const numbers = Array.from({ length: 10 }, (_, i) => signs[`box${i + 1}` as SignId]);
   pitBuilding(land, 345, 352, 88, numbers, random);
   // Pit wall, with a gap where the crews lean over, and the lane beside it
-  for (const [x0, x1] of [[345, 640], [664, 968], [1012, 1225]]) stoneWall(land, x0, 219, x1, 219, 7, 5, INK.cream);
+  for (const [x0, x1] of [[345, 640], [664, 968], [1012, 1225]]) blockWall(land, x0, 219, x1, 219);
   paint.box(330, 248, 1250, 250.4, INK.cream, 0.3);
   for (let x = 345; x < 1230; x += 44) paint.box(x, 236, x + 20, 238.4, INK.mustard, 0.3);
   for (let x = 380; x < 1220; x += 176) onlookers(land, x, 227, x + 60, 227, NORTH, 4, random, 3, true);
