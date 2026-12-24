@@ -1,13 +1,17 @@
-// Things on the lot that get out of the way: gulls that take off in front of a
-// car, beach balls that fly when they are hit, and the three colours a flying
-// car draws through the sky. They share one mesh that is rewritten as they
-// move, so they are lit, shaded and drawn like everything else.
+// Things on the lot that move by themselves: gulls that take off in front of a
+// car, beach balls that fly when they are hit, a flying boat that comes over,
+// and the three colours a flying car draws through the sky. They share one mesh
+// that is rewritten as they move, so they are lit, shaded and drawn like
+// everything else.
 import type { Rect } from './camera';
 import type { CarPose } from './car';
+import { Flyover } from './flyover';
 import { createBuffer, type GL } from './gl';
 import type { JumpField } from './jumps';
+import type { Light } from './lights';
 import { INK, liveryFor, mixRgb, rgb, type Rgb } from './look';
 import { meshArray, STRIDE, SURFACE, type StaticMesh } from './mesh';
+import { facing, flyingBoat, SHAFT, type Point } from './seaplanes';
 import { WIND } from './smoke';
 import { rampsInCell, STUNT_CELL } from '../stuntPark';
 import { createRandom } from './textures';
@@ -19,7 +23,9 @@ const FLYERS = 4;
 const clamp = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v));
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
-type Point = readonly [number, number, number];
+/** Where each kind of thing is in the mesh. The colours come last, because they throw no shadow. */
+const KIND = { gull: 0, ball: 1, boat: 2, trail: 3 };
+
 /** The fixed parts of a kind of thing: how many points, how they join up, and their inks. */
 type Shape = { points: number; faces: number[]; inks: { color: Rgb; surface: number }[] };
 
@@ -101,6 +107,21 @@ const BALL: Shape = (() => {
   return { points: BALL_POINTS.length, faces, inks };
 })();
 
+// --- The flying boat, whose shape comes from seaplanes.ts
+
+const { facets, blades } = flyingBoat();
+/** Every corner of it, the way its face looks, and whether it turns with the propellers. */
+const BOAT_POINTS = [...facets, ...blades].flatMap((facet, i) => facet.points.map((at) => ({ at, look: facing(facet.points), blade: i >= facets.length })));
+const BOAT: Shape = (() => {
+  const faces: number[] = [], inks: Shape['inks'] = [];
+  for (const { points, ink, surface } of [...facets, ...blades]) {
+    const first = inks.length;
+    for (let i = 0; i < points.length; i++) inks.push({ color: rgb(ink), surface });
+    for (let i = 2; i < points.length; i++) faces.push(first, first + i - 1, first + i);
+  }
+  return { points: BOAT_POINTS.length, faces, inks };
+})();
+
 // --- The colours behind a flying car, as an aerobatic team draws them
 
 const LINKS = 40;
@@ -142,11 +163,12 @@ export class LotLife {
   private gulls: Gull[] = [];
   private balls: Ball[] = [];
   private readonly flyers: Flyer[] = [];
+  private readonly flyover = new Flyover();
   private last: number | null = null;
 
   constructor(private readonly gl: GL, private readonly field: JumpField) {
     let from = 0;
-    this.kinds = ([[GULL, GULLS], [BALL, BALLS], [TRAIL, FLYERS]] as const).map(([shape, count]) => {
+    this.kinds = ([[GULL, GULLS], [BALL, BALLS], [BOAT, 1], [TRAIL, FLYERS]] as const).map(([shape, count]) => {
       const kind = { shape, from, count, free: Array.from({ length: count }, (_, i) => count - 1 - i), dirty: [Infinity, -Infinity] as [number, number] };
       from += shape.points * count;
       return kind;
@@ -211,7 +233,7 @@ export class LotLife {
   }
 
   private addGull(x: number, y: number, heading: number, wait: number) {
-    const slot = this.kinds[0].free.pop();
+    const slot = this.kinds[KIND.gull].free.pop();
     if (slot === undefined) return;
     const gull: Gull = { slot, x, y, z: 0, heading, aim: heading, nod: 0, aimNod: 0, bank: 0, spread: 0, beat: Math.random() * 6, effort: 0, speed: 0, climb: 0, turn: 0, wait, mood: 'calm' };
     this.gulls.push(gull);
@@ -219,7 +241,7 @@ export class LotLife {
   }
 
   private addBall(x: number, y: number, axis: number[], angle: number) {
-    const slot = this.kinds[1].free.pop();
+    const slot = this.kinds[KIND.ball].free.pop();
     if (slot === undefined) return;
     const l = Math.hypot(...axis) || 1;
     const ball: Ball = { slot, x, y, z: BALL_RADIUS, vx: 0, vy: 0, vz: 0, turn: turned([1, 0, 0, 0, 1, 0, 0, 0, 1], [axis[0] / l, axis[1] / l, axis[2] / l], angle), axis: [0, 0, 1], spin: 0, asleep: true };
@@ -228,12 +250,12 @@ export class LotLife {
   }
 
   /** Moves everything on to `time`, in seconds, and lets go of what is outside `keep`. */
-  move(keep: Rect, cars: readonly CarPose[], time: number) {
+  move(seen: Rect, keep: Rect, cars: readonly CarPose[], time: number) {
     const steps = this.last === null ? 0 : clamp((time - this.last) * 60, 0, 4);
     this.last = time;
     const inside = (t: { x: number; y: number }) => t.x > keep.left && t.x < keep.right && t.y > keep.top && t.y < keep.bottom;
-    this.gulls = this.gulls.filter((g) => inside(g) || this.drop(0, g.slot));
-    this.balls = this.balls.filter((b) => inside(b) || this.drop(1, b.slot));
+    this.gulls = this.gulls.filter((g) => inside(g) || this.drop(KIND.gull, g.slot));
+    this.balls = this.balls.filter((b) => inside(b) || this.drop(KIND.ball, b.slot));
     if (steps < 0.05) return;
 
     const solid = cars.filter((car) => !car.ghost).slice(0, FLYERS);
@@ -243,9 +265,40 @@ export class LotLife {
       if (thud > 2) thuds.push({ x: car.x, y: car.y, hard: Math.min(1, thud / 12) });
     });
     for (let i = solid.length; i < this.flyers.length; i++) this.follow(i, null, steps);
+    this.fly(seen, steps);
     for (const gull of this.gulls) this.moveGull(gull, solid, thuds, steps);
     for (const ball of this.balls) this.moveBall(ball, solid, thuds, steps);
     this.send();
+  }
+
+  /** The flying boat looks out for whoever is in the middle of the picture. */
+  private fly(seen: Rect, steps: number) {
+    const { flyover, flyers } = this, was = flyover.here;
+    const [x, y] = [(seen.left + seen.right) / 2, (seen.top + seen.bottom) / 2];
+    const far = (f: Flyer) => Math.hypot(f.x - x, f.y - y);
+    flyover.move(seen, flyers.length > 0 ? flyers.reduce((a, b) => (far(b) < far(a) ? b : a)) : { x, y, vx: 0, vy: 0 }, steps);
+    if (flyover.here) this.writeBoat();
+    else if (was) this.drop(KIND.boat, 0);
+  }
+
+  /** By night the flying boat feels its way with a lamp. */
+  lights(night: number): Light[] {
+    const { flyover } = this;
+    if (!flyover.here || night < 0.05) return [];
+    return [{ ...flyover.beam, reach: 230, height: 90, color: [1.1 * night, 0.96 * night, 0.7 * night] }];
+  }
+
+  private writeBoat() {
+    const { flyover } = this, { from } = this.kinds[KIND.boat];
+    const turn = attitude(flyover.heading, -0.03, flyover.bank);
+    BOAT_POINTS.forEach(({ at, look, blade }, i) => {
+      const way = at[0] > 0 ? 1 : -1, c = Math.cos(flyover.spin * way), s = Math.sin(flyover.spin * way);
+      const spun = ([px, py, pz]: Point): Point => (blade ? [px, py * c - pz * s, py * s + pz * c] : [px, py, pz]);
+      const [x, y, z] = spun([at[0], at[1], at[2] - (blade ? SHAFT : 0)]);
+      const p = turn([x, y, z + (blade ? SHAFT : 0)]), n = turn(spun(look));
+      this.put(from + i, flyover.x + p[0], flyover.y + p[1], flyover.z + p[2], n[0], n[1], n[2]);
+    });
+    this.touch(KIND.boat, from, from + BOAT_POINTS.length);
   }
 
   private drop(kind: number, slot: number) {
@@ -326,7 +379,7 @@ export class LotLife {
 
   /** Ribbons that are still being drawn start at the wing; after that their ends run out thin. */
   private writeTrail(slot: number, links: readonly Link[], drawing: boolean) {
-    const { from, shape } = this.kinds[2];
+    const { from, shape } = this.kinds[KIND.trail];
     const base = from + slot * shape.points;
     for (let r = 0; r < RIBBONS; r++) {
       for (let k = 0; k < LINKS; k++) {
@@ -347,7 +400,7 @@ export class LotLife {
         this.put(v + 1, link.x + link.sx * (out + half), link.y + link.sy * (out + half), z, 0, 0, 1);
       }
     }
-    this.touch(2, base, base + shape.points);
+    this.touch(KIND.trail, base, base + shape.points);
   }
 
   // --- Gulls
@@ -364,6 +417,8 @@ export class LotLife {
         if (d < near) { near = d; from = Math.atan2(dy, dx); }
       });
       if (thuds.some((t) => Math.hypot(g.x - t.x, g.y - t.y) < 420 * t.hard)) startle = true;
+      // Nor does any gull stay on the ground when that shadow comes
+      if (this.flyover.here && Math.hypot(g.x - this.flyover.shadow.x, g.y - this.flyover.shadow.y) < 150) startle = true;
       if (startle && g.mood === 'calm') {
         g.mood = 'startled';
         g.wait = Math.random() * 5 + near * 0.022;
@@ -412,15 +467,9 @@ export class LotLife {
   }
 
   private writeGull(g: Gull) {
-    const { from, shape } = this.kinds[0];
+    const { from, shape } = this.kinds[KIND.gull];
     const base = from + g.slot * shape.points;
-    const [ch, sh, cp, sp, cb, sb] = [Math.cos(g.heading), Math.sin(g.heading), Math.cos(g.nod), Math.sin(g.nod), Math.cos(g.bank), Math.sin(g.bank)];
-    // Bank, then nod, then heading
-    const turn = ([x, y, z]: Point): Point => {
-      const [ry, rz] = [y * cb - z * sb, y * sb + z * cb];
-      const [px, pz] = [x * cp + rz * sp, rz * cp - x * sp];
-      return [px * ch - ry * sh, px * sh + ry * ch, pz];
-    };
+    const turn = attitude(g.heading, g.nod, g.bank);
     const stand = 3.4 * (1 - g.spread * 0.4);
     const put = (v: number, p: Point, n: Point) => {
       const q = turn(p), m = turn(n);
@@ -461,7 +510,7 @@ export class LotLife {
         points.forEach((p, i) => put(w + first + i, p, n[2] < 0 ? [-n[0], -n[1], -n[2]] : n));
       }
     }
-    this.touch(0, base, base + shape.points);
+    this.touch(KIND.gull, base, base + shape.points);
   }
 
   // --- Beach balls
@@ -542,15 +591,25 @@ export class LotLife {
   }
 
   private writeBall(b: Ball) {
-    const { from, shape } = this.kinds[1];
+    const { from, shape } = this.kinds[KIND.ball];
     const base = from + b.slot * shape.points;
     const t = b.turn;
     BALL_POINTS.forEach(([x, y, z], i) => {
       const [nx, ny, nz] = [t[0] * x + t[1] * y + t[2] * z, t[3] * x + t[4] * y + t[5] * z, t[6] * x + t[7] * y + t[8] * z];
       this.put(base + i, b.x + nx * BALL_RADIUS, b.y + ny * BALL_RADIUS, b.z + nz * BALL_RADIUS, nx, ny, nz);
     });
-    this.touch(1, base, base + shape.points);
+    this.touch(KIND.ball, base, base + shape.points);
   }
+}
+
+/** Turns the axes of something that flies into those of the world: `bank` puts its right side down, `nod` its nose, and then comes the heading. */
+function attitude(heading: number, nod: number, bank: number) {
+  const [ch, sh, cn, sn, cb, sb] = [Math.cos(heading), Math.sin(heading), Math.cos(nod), Math.sin(nod), Math.cos(bank), Math.sin(bank)];
+  return ([x, y, z]: Point): Point => {
+    const [ry, rz] = [y * cb + z * sb, z * cb - y * sb];
+    const [px, pz] = [x * cn + rz * sn, rz * cn - x * sn];
+    return [px * ch - ry * sh, px * sh + ry * ch, pz];
+  };
 }
 
 /** A rotation matrix, turned further round an axis. */

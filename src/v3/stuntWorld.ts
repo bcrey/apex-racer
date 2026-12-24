@@ -71,7 +71,7 @@ export class StuntWorld implements World {
   prepare(seen: Rect, cars: readonly CarPose[], time: number): Rect | null {
     this.lot.watch(cars);
     const changed = this.stream(seen);
-    this.life.move(grow(seen, KEEP), cars, time);
+    this.life.move(seen, grow(seen, KEEP), cars, time);
     if (changed) {
       this.order = [...this.cells.values()].sort((a, b) => a.j - b.j || a.i - b.i);
       this.patches = [...this.order.flatMap((c) => [c.mesh ?? [], c.shade ?? []].flat()), this.life.mesh];
@@ -152,6 +152,7 @@ export class StuntWorld implements World {
     this.lot.draw(seen, this.order.map((c) => c.paint), grainScale, smoke, setUniforms);
   }
 
+  movingLights(_time: number, night: number) { return this.life.lights(night); }
   height(x: number, y: number) { return this.field.height(x, y); }
   surfaceAt(): Surface { return 'road'; }
   crowd() { return 0; }
