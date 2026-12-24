@@ -104,25 +104,32 @@ export class CarEffects {
         });
       }
       if (surface !== 'water' && Math.random() < 0.18 + hard * 0.8) {
-        smoke.puff({ x, y, vx: m.vx * 0.28 + jitter(0.8), vy: m.vy * 0.28 + jitter(0.8), size: 0.72 + hard * 0.35, dense: (surface === 'sand' ? 0.42 : 0.20) * (0.5 + hard), dust: 1, life: 0.72, rise: 0.12 });
+        const loose = surface === 'sand' ? 1 : 0.62;
+        smoke.puff({ x, y, vx: m.vx * 0.28 + jitter(0.8), vy: m.vy * 0.28 + jitter(0.8), size: (0.5 + hard * 0.42) * loose, dense: (0.3 + hard * 0.6) * loose, dust: 1, life: (0.34 + hard * 0.36) * loose, rise: 0.12 });
       }
       if (surface === 'water' && Math.random() < 0.5) smoke.puff({ x, y, vx: m.vx * 0.3, vy: m.vy * 0.3, size: 0.5, dense: 0.3, life: 0.4 });
     }
   }
 
   private smoke(m: Motion, cos: number, sin: number, burn: number, pace: number, z: number) {
-    // Thick enough to follow the wheels without gaps at any speed
-    this.owed += 0.8 + burn * 0.9 + (pace / 19) * 2.0;
-    while (this.owed > 0) {
+    const trail = { x: m.vx * 0.5, y: m.vy * 0.5 };
+    const { smoke } = this.stage;
+    for (const side of [-1, 1]) {
+      // One puff from each rear tyre every step, drawn out over the way it went: the roots of the plume
+      const x = m.x + AXLE_REAR * cos - side * TRACK_REAR * sin, y = m.y + AXLE_REAR * sin + side * TRACK_REAR * cos;
+      const carry = 0.10 + Math.random() * 0.12;
+      smoke.puff({
+        x: x - trail.x + jitter(2), y: y - trail.y + jitter(2), z, vx: m.vx * carry + jitter(0.6), vy: m.vy * carry + jitter(0.6),
+        size: 0.52 + burn * 0.26, dense: 0.25 + burn * 0.6, life: 0.5 + burn * 0.6, trail,
+      });
+      // Then the big ones, that billow up behind and roll on the way the car was going
+      this.owed += (0.10 + burn * 0.34) * (0.4 + pace / 19);
+      if (this.owed < 1) continue;
       this.owed--;
-      const side = Math.random() < 0.5 ? -1 : 1;
-      const late = Math.random();
-      const x = m.x + AXLE_REAR * cos - side * TRACK_REAR * sin - m.vx * (1 - late);
-      const y = m.y + AXLE_REAR * sin + side * TRACK_REAR * cos - m.vy * (1 - late);
-      const carry = 0.13 + Math.random() * 0.13;
-      this.stage.smoke.puff({
-        x: x + jitter(3), y: y + jitter(3), z, vx: m.vx * carry + jitter(0.9), vy: m.vy * carry + jitter(0.9),
-        size: 0.75 + burn * 0.42, dense: 0.13 + burn * 0.50, life: 0.55 + burn * 0.9, late,
+      const late = Math.random(), throwOn = 0.16 + Math.random() * 0.22;
+      smoke.puff({
+        x: x - m.vx * (1 - late) + jitter(9), y: y - m.vy * (1 - late) + jitter(9), z: z + 3, vx: m.vx * throwOn + jitter(1.2), vy: m.vy * throwOn + jitter(1.2),
+        size: 0.85 + burn * 0.45, dense: 0.35 + burn * 0.65, life: 0.6 + burn * 0.6, late, rise: 0.22,
       });
     }
   }

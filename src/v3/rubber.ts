@@ -70,12 +70,13 @@ void main() {
     return;
   }
   float streak = texture(uGrain, vec2(vAlong * 0.0052 + vSeed, vSide * 0.030 + vSeed * 7.0)).b;
-  float edge = 1.0 - smoothstep(0.55, 1.0, abs(vSide));
+  float edge = 1.0 - smoothstep(-0.10, 0.10, abs(vSide) - 0.88 + (fine - 0.5) * 0.3);
   float cover;
   vec3 tint;
   if (vKind == ${MARK.rubber}) {
-    // Tread leaves a dry-brush stroke: solid where pressed hard, streaky where not
-    cover = smoothstep(-0.10, 0.10, vStrength * (0.55 + 0.45 * edge) * 1.12 - mix(streak, fine, 0.38)) * edge;
+    // Tread leaves a thin film as wide as the tyre, and over it a dry-brush stroke: solid where pressed hard, streaky where not
+    float film = smoothstep(0.03, 0.16, vStrength) * 0.42;
+    cover = max(film, smoothstep(-0.10, 0.10, vStrength * 1.25 - mix(streak, fine, 0.38))) * edge;
     tint = mix(${ink(mixRgb(rgb(INK.rubber), [0.52, 0.45, 0.58], 0.6))}, vec3(0.78, 0.73, 0.82), uWorn);
   } else {
     cover = smoothstep(-0.16, 0.16, vStrength * 1.1 - mix(streak, fine, 0.6)) * edge;
