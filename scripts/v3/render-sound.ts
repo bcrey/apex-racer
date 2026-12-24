@@ -184,11 +184,11 @@ function cuesScene(): Scene {
   const engine = drivetrain();
   const cues: [string, number | boolean][] = [
     ['countdown', false], ['countdown', false], ['countdown', false], ['countdown', true], ['lap', false], ['lap', true],
-    ['invalid', 0], ['jump', 0], ['land', 0.15], ['land', 0.5], ['land', 1], ['crash', 0],
+    ['invalid', 0], ['jump', 0], ['land', 0.15], ['land', 0.5], ['land', 1], ['knock', 0.1], ['knock', 0.5], ['knock', 1], ['crash', 0],
   ];
   let next = 0;
   return {
-    seconds: 32,
+    seconds: 38,
     step(t, kernel) {
       const at = next < 4 ? next : 4 + (next - 4) * 2.8;
       if (next < cues.length && t >= at) kernel.cue(...cues[next++]);

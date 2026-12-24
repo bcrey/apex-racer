@@ -87,6 +87,28 @@ const PAINTS: readonly (readonly [Ink, Ink, Ink, Ink])[] = [
   [INK.cream, INK.teal, INK.teal, mixRgb(rgb(INK.teal), rgb(INK.cream), 0.55)],
   [INK.pine, INK.cream, INK.cream, WOOD],
 ];
+/** A sail rolled up along its yard or boom, from aft to fore: a soft bundle, drawn in where it is tied. */
+function furled(b: MeshBuilder, p: readonly number[], q: readonly number[], thick: number, ink: Ink) {
+  const rings = 9, around = 6;
+  const d = [0, 1, 2].map((k) => q[k] - p[k]);
+  const long = Math.hypot(d[0], d[1], d[2]);
+  b.ink(ink, SURFACE.afloat);
+  for (let i = 0; i < rings; i++) {
+    const t = i / (rings - 1), first = b.vertexCount;
+    const r = thick * (0.3 + 0.7 * Math.sin(Math.PI * t) ** 0.6) * (i % 2 ? 1 : 0.72);
+    for (let k = 0; k < around; k++) {
+      const a = (k / around) * Math.PI * 2, up = Math.sin(a);
+      const n = [(-d[2] / long) * up, Math.cos(a), (d[0] / long) * up];
+      b.vertex(p[0] + d[0] * t + n[0] * r, p[1] + d[1] * t + n[1] * r, p[2] + d[2] * t + n[2] * r, n[0], n[1], n[2], 0.8 + up * 0.2);
+    }
+    if (i) for (let k = 0; k < around; k++) {
+      const [e, f] = [first + k, first + ((k + 1) % around)];
+      b.triangle(e - around, f - around, f);
+      b.triangle(e - around, f, e);
+    }
+  }
+}
+
 export type BoatOptions = { paint?: number; size?: number; covered?: Ink; rowed?: boolean; sail?: Ink; awning?: readonly [string, string] };
 
 /** Canvas from rail to rail, held up along the middle. */
@@ -144,9 +166,7 @@ export function gozzo(land: Scenery, x: number, y: number, angle: number, random
     b.ink(INK.bark, SURFACE.afloat).lathe([[1.3, 5], [0.9, 44]], 5, 1, 9, 0);
     b.ink(INK.sand, SURFACE.afloat);
     strut(b, [27, 1.5, 15], [-24, 1.5, 57], 0.7);
-    b.ink(sail, SURFACE.afloat);
-    strut(b, [21, 1.5, 18.6], [2, 1.5, 34.2], 2.1);
-    strut(b, [2, 1.5, 34.2], [-17, 1.5, 49.8], 1.6);
+    furled(b, [-19, 1.5, 52.4], [22, 1.5, 18.8], 2.7, sail);
   }
   b.moving(0, 0);
 }
@@ -282,8 +302,7 @@ export function yacht(land: Scenery, x: number, y: number, angle: number, random
       b.face([...list].reverse());
     });
   } else {
-    b.ink(sail, SURFACE.afloat);
-    for (const s of [-26, -14, -2]) box(b, sail, s, 0, 21.4, 11, 4.4, 4, sail);
+    furled(b, [-29, 0, 23], [10, 0, 23], 2.8, sail);
   }
   b.moving(0, 0);
 }

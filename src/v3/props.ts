@@ -223,32 +223,35 @@ export function tyreWall(land: Scenery, line: readonly EdgePoint[], random: Rand
   }
 }
 
-/** Steel barrier: two rails on posts. */
+/** Steel barrier: two rails on posts. A car tears out the bays it hits, each with the post it starts from, and the rest stay up. */
 export function armco(land: Scenery, line: readonly EdgePoint[]) {
   const posts = [...spaced(line, 26)];
-  posts.forEach((p, i) => {
-    const b = land.at(p.x, p.y, 0, Math.atan2(p.ny, p.nx));
-    b.ink(INK.joint).box(1.6, 0, 0, 2, 2.4, 11);
-    const q = posts[i + 1];
-    if (!q) return;
-    const length = Math.hypot(q.x - p.x, q.y - p.y);
-    const rail = land.at((p.x + q.x) / 2, (p.y + q.y) / 2, 0, Math.atan2(q.y - p.y, q.x - p.x));
-    rail.ink(INK.concrete);
-    rail.box(0, 0, 3.2, length, 1.4, 2.8, INK.cream);
-    rail.box(0, 0, 7.4, length, 1.4, 3.2, INK.cream);
-  });
+  for (let i = 0; i + 1 < posts.length; i++) {
+    const p = posts[i], q = posts[i + 1];
+    const x = (p.x + q.x) / 2, y = (p.y + q.y) / 2, angle = Math.atan2(q.y - p.y, q.x - p.x), length = Math.hypot(q.x - p.x, q.y - p.y);
+    land.loose('panel', { x, y, angle, half: [length / 2, 1.6], height: 11 }, () => {
+      const rail = land.at(x, y, 0, angle).ink(INK.concrete);
+      rail.box(0, 0, 3.2, length, 1.4, 2.8, INK.cream);
+      rail.box(0, 0, 7.4, length, 1.4, 3.2, INK.cream);
+      // Only the last bay has a post at both ends
+      for (const post of i + 2 < posts.length ? [p] : [p, q]) land.at(post.x, post.y, 0, Math.atan2(post.ny, post.nx)).ink(INK.joint).box(1.6, 0, 0, 2, 2.4, 11);
+    });
+  }
 }
 
 export type SignRect = { u0: number; v0: number; u1: number; v1: number };
 
+/** How far back an advertising board leans, for each unit it stands high. */
+const LEANING = 0.24;
+
 /** An advertising board, 5 to 1, facing `angle` and leaning back a little. */
 export function board(land: Scenery, x: number, y: number, angle: number, sign: SignRect | null, plain: string, length = 124, height = 25, raised = 3) {
-  land.loose('panel', { x, y, angle: angle - Math.PI / 2, half: [length / 2, 4], height: raised + height }, () => putUp(land, x, y, angle, sign, plain, length, height, raised));
+  land.loose('panel', { x, y, angle: angle - Math.PI / 2, half: [length / 2, 4], height: raised + height, slant: Math.atan(LEANING) }, () => putUp(land, x, y, angle, sign, plain, length, height, raised));
 }
 
 function putUp(land: Scenery, x: number, y: number, angle: number, sign: SignRect | null, plain: string, length: number, height: number, raised: number) {
   const b = land.at(x, y, 0, angle - Math.PI / 2);
-  const lean = height * 0.24;
+  const lean = height * LEANING;
   const [w, z0, z1] = [length / 2, raised, raised + height];
   // The face looks along +y here, which puts +x on the right for whoever reads it
   const face = [[w, 0, z0], [-w, 0, z0], [-w, -lean, z1], [w, -lean, z1]];
@@ -309,6 +312,7 @@ export function grandstand(land: Scenery, x: number, y: number, angle: number, r
     b.ink(shade(seats, 0.9)).box(0, -4 - deep * (r + 0.5), 0, length, deep, top, r % 2 ? seats : shade(seats, 1.06));
   }
   const back = -4 - deep * rows, high = base + rows * rise;
+  land.fixed({ x: x - Math.sin(turn) * back / 2, y: y + Math.cos(turn) * back / 2, angle: turn, half: [w, -back / 2], height: high });
   b.ink(INK.rose, SURFACE.stone).box(0, back - 2, 0, length + 6, 5, high + 22, INK.cream);
   for (const side of [-1, 1]) b.ink(INK.cream).box(side * (w + 1.5), back / 2, 0, 3, -back, base + 4);
   // Stairs keep the crowd in blocks

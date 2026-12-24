@@ -33,6 +33,7 @@ All files are in `src/v3/audio/` unless the table says otherwise.
 | Invalid lap | Cutting the course | A rubber-bulb horn | `samples.js` |
 | Jump | Leaving the ground | Springs unloading and a rush of air | `samples.js` |
 | Landing | Coming down | Suspension thump, tyre chirp and a rattle, louder for a harder landing | `samples.js` |
+| Knock | Running into tyres, boards, walls | The landing's thump and rattle, pitched up. The first blow is the loud one. | `kernel.js` |
 | Crash | The end of a race | A bang, folding metal, glass and a hubcap | `samples.js` |
 | Echo | On the car, louder by the grandstand | Six short echoes per side and a brief blur | `kernel.js` |
 

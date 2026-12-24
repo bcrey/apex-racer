@@ -128,6 +128,7 @@ export function house(land: Scenery, x: number, y: number, angle: number, random
   const { length: l, width: w, floors = 2, wall = pick(random, PLASTER), roof = 'hip', tiles = pick(random, TILES), shutter = pick(random, SHUTTERS), z = 0, awning } = options;
   const b = land.at(x, y, z, angle);
   const high = floors * STOREY + 4;
+  land.fixed({ x, y, z, angle, half: [l / 2, w / 2], height: high });
   b.ink(wall, SURFACE.stone).box(0, 0, 0, l, w, high);
   for (const side of seen(angle)) {
     const [across, at] = side === 'south' || side === 'north' ? [l, w / 2] : [w, l / 2];
@@ -180,7 +181,9 @@ export function house(land: Scenery, x: number, y: number, angle: number, random
       }
     }
     top = tiledRoof(b, l, w, high, tiles, roof);
-    b.ink(wall, SURFACE.stone).box(l * between(random, -0.3, 0.3), w * between(random, -0.22, 0.05), high + 6, 6, 7, top - high + 6, darker(tiles, 0.9));
+    const [cx, cy] = [l * between(random, -0.3, 0.3), w * between(random, -0.22, 0.05)];
+    b.ink(wall, SURFACE.stone).box(cx, cy, high + 6, 6, 7, top - high + 2);
+    b.ink(darker(tiles, 0.9)).box(cx, cy, top + 8, 8.4, 9.4, 2);
   }
   return z + top;
 }
@@ -286,6 +289,7 @@ export function campanile(land: Scenery, x: number, y: number, angle: number, he
   const { wall = mixRgb(rgb(INK.rose), rgb(INK.cream), 0.4), cap = 'copper', size = 30, z = 0 } = options;
   const b = land.at(x, y, z, angle);
   const belfry = height - 40;
+  land.fixed({ x, y, z, angle, half: [size / 2, size / 2], height });
   b.ink(darker(wall, 0.9), SURFACE.stone).box(0, 0, 0, size + 5, size + 5, 12, INK.cream);
   b.ink(wall, SURFACE.stone).box(0, 0, 12, size, size, height - 12);
   for (const at of [height * 0.36, belfry - 6, height - 4]) b.ink(INK.cream).box(0, 0, at, size + 3, size + 3, 3.2);
@@ -326,6 +330,7 @@ export function chapel(land: Scenery, x: number, y: number, angle: number, rando
   const b = land.at(x, y, z, angle);
   // The nave runs away from the front, which looks along +y
   const high = 58;
+  land.fixed({ x, y, z, angle, half: [width / 2, length / 2], height: high });
   b.ink(wall, SURFACE.stone).box(0, 0, 0, width, length, high);
   b.face([[width / 2, length / 2, high], [-width / 2, length / 2, high], [0, length / 2, high + (width / 2) * 0.6]]);
   tiledRoof(b, width, length, high, pick(random, TILES), 'gable', 0.6, 3);
@@ -335,15 +340,20 @@ export function chapel(land: Scenery, x: number, y: number, angle: number, rando
   panel(b, 'south', f + 0.6, -width / 2, width / 2, high - 6, high - 1);
   b.ink(INK.teal);
   panel(b, 'south', f + 0.8, -8, 8, 0, 25, 0.7);
-  b.ink(INK.navy, SURFACE.window);
-  const ring: number[][] = [];
-  for (let i = 0; i < 12; i++) ring.push([-Math.cos((i / 12) * Math.PI * 2) * 7, f + 0.8, 41 + Math.sin(-(i / 12) * Math.PI * 2) * 7]);
-  b.face(ring.reverse(), 0.6, ring.map(() => [0.95, 0]));
+  const ring = (r: number, out: number) => Array.from({ length: 12 }, (_, i) => [Math.cos((i / 12) * Math.PI * 2) * -r, f + out, 41 + Math.sin((i / 12) * Math.PI * 2) * r]);
+  b.ink(INK.cream).face(ring(8.6, 0.7));
+  b.ink(INK.navy, SURFACE.window).face(ring(7, 0.9), 0.6, ring(7, 0.9).map(() => [0.95, 0]));
+  b.ink(INK.cream);
+  for (let i = 0; i < 3; i++) {
+    const [c, s] = [Math.cos((i / 3) * Math.PI), Math.sin((i / 3) * Math.PI)];
+    b.face([[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([k, o]) => [c * 7 * k - s * 0.55 * o, f + 1.1, 41 + s * 7 * k + c * 0.55 * o]));
+  }
 }
 
 /** The light on the point: banded tower, gallery and lantern, with the keeper's house. */
 export function lighthouse(land: Scenery, x: number, y: number, random: Random, height = 180) {
   const b = land.at(x, y);
+  land.fixed({ x, y, angle: 0, half: [30, 30], height });
   b.ink(INK.concrete, SURFACE.stone).lathe([[40, 0], [38, 9], [26, 9.2], [26, 16], [19, 16.2]], 14, [0.5, 1, 0.8, 1, 0.7]);
   const bands = 5, r0 = 17, r1 = 11.5, base = 16;
   for (let i = 0; i < bands; i++) {
@@ -368,14 +378,14 @@ export function lighthouse(land: Scenery, x: number, y: number, random: Random, 
   return { x, y, height: top + 13 };
 }
 
-/** Low stone wall between two points, for terraces and lanes. */
-export function stoneWall(land: Scenery, x0: number, y0: number, x1: number, y1: number, height = 9, thick = 5, ink: Ink = INK.concrete) {
-  const length = Math.hypot(x1 - x0, y1 - y0);
-  const angle = Math.atan2(y1 - y0, x1 - x0);
-  const parts = Math.max(1, Math.round(length / 90));
-  for (let i = 0; i < parts; i++) {
-    const t = (i + 0.5) / parts;
-    land.at(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, 0, angle).ink(ink, SURFACE.stone).box(0, 0, 0, length / parts + 0.4, thick, height, mixRgb(tone(ink), rgb(INK.cream), 0.45));
+/** A low wall of whitewashed blocks laid end to end, as straight as a string. A car goes through it. */
+export function blockWall(land: Scenery, x0: number, y0: number, x1: number, y1: number, height = 7, thick = 5) {
+  const length = Math.hypot(x1 - x0, y1 - y0), angle = Math.atan2(y1 - y0, x1 - x0);
+  const blocks = Math.round(length / 18), long = length / blocks;
+  for (let i = 0; i < blocks; i++) {
+    const t = (i + 0.5) / blocks, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t;
+    // It takes up a little more room than it needs: only what is broad for its height comes to rest lying down, and not on its end
+    land.loose('box', { x, y, angle, half: [long / 2, height * 0.63], height }, () => land.at(x, y, 0, angle).ink(INK.cream, SURFACE.stone).box(0, 0, 0, long, thick, height));
   }
 }
 
@@ -399,6 +409,7 @@ export function dryWall(land: Scenery, line: readonly Turn[], random: Random, he
 
 /** A raised stretch of ground held up by a wall, paved on top. */
 export function terrace(land: Scenery, x: number, y: number, angle: number, length: number, width: number, height: number, top: Ink = INK.concrete, wall: Ink = INK.rose) {
+  land.fixed({ x, y, angle, half: [length / 2, width / 2], height });
   land.at(x, y, 0, angle).ink(wall, SURFACE.stone).box(0, 0, 0, length, width, height, top);
 }
 

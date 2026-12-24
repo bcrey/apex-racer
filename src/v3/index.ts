@@ -3,16 +3,17 @@
 // switching to V3 in the middle of a lap finds the car already leaning, the
 // tyre marks where they were laid, and nothing starting afresh.
 import { V2_TOP_SPEED } from '../graphicsV2';
+import { HALF_TRACK_WIDTH } from '../track';
 import type { CarState, DriveInput, StepInfo } from '../physics';
 import { RaceSoundV3 } from './audio/raceSound';
 import type { CarPose } from './car';
 import { Director, lapPosition } from './director';
-import { DriftJudge } from './drift';
+import { DriftJudge, GREAT } from './drift';
 import { createDrivetrain, stepDrivetrain } from './drivetrain';
 import { CarEffects } from './effects';
 import type { Light } from './lights';
-import type { LooseKind } from './loose';
-import { drawPaper, drawTag, type PaperBit } from './overlay';
+import type { Knock } from './loose';
+import { drawPaper, drawShout, drawTag, type PaperBit, type Shout } from './overlay';
 import { Pace } from './pace';
 import { CarRig, type Motion } from './rig';
 import { V3Renderer, type V3Level } from './renderer';
@@ -75,9 +76,13 @@ const SMALLEST_SCALE = 0.55;
 const MOST_PIXELS = 5.6e6;
 /** Steps the crowd stays on its feet. */
 const CHEER_STEPS = 170;
+/** A great drift is sure of a word when the last one was this many steps ago. The sooner it comes, the less likely, or the words wear out. */
+const SHOUT_APART = 900;
+/** A slide is only driven out of well if there is still road this many steps on. */
+const ROAD_AHEAD = 12;
 
 /** How much of a hit is felt in the car. */
-const WEIGHT: Record<LooseKind, number> = { tyre: 0.45, box: 0.5, pole: 0.35, panel: 0.5, heavy: 1, tree: 0.9, person: 0 };
+const WEIGHT: Record<Knock['kind'], number> = { tyre: 0.45, box: 0.5, pole: 0.35, panel: 0.5, heavy: 1, tree: 0.9, person: 0, fixed: 1 };
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const approach = (from: number, to: number, most: number) => from + Math.sign(to - from) * Math.min(Math.abs(to - from), most);
@@ -103,8 +108,13 @@ export class GraphicsV3 {
   private cheering = 0;
   private picture: TitlePicture | null = null;
   private sinceKnock = 0;
+  private sinceShout = SHOUT_APART;
+  /** The word that hangs beside the car, if there is one. */
+  private shouting: Shout | null = null;
   /** True while the handbrake holds the tail out. */
   private sideways = false;
+  /** Where the car was drawn last. */
+  private me = { x: 0, y: 0, z: 0, calm: false };
   private width = 1;
   private height = 1;
 
@@ -143,6 +153,8 @@ export class GraphicsV3 {
     this.renderer.enter(level);
     this.rig.reset();
     this.drift.reset();
+    this.shouting = null;
+    this.sinceShout = SHOUT_APART;
     this.drivetrain = createDrivetrain();
     this.remotes.clear();
     this.renderer.rubber.clear();
@@ -178,13 +190,25 @@ export class GraphicsV3 {
       this.director.shove(-info.rightX * input.steer * 3.4, -info.rightY * input.steer * 3.4, 0.016);
     }
     this.sideways = info.isDrifting && !airborne;
-    if (this.drift.step(info, this.rig.slip, airborne)) {
-      // Caught it
-      this.rig.catch();
-      this.rig.pop(1);
-      this.effects.flame(motion, 1);
+    const clear = this.level === 'stunt' || lapPosition(car.x + car.vx * ROAD_AHEAD, car.y + car.vy * ROAD_AHEAD).off < HALF_TRACK_WIDTH;
+    const caught = this.drift.step(info, this.rig.slip, airborne, clear);
+    if (caught) {
+      this.rig.catch(caught);
+      this.rig.pop(caught);
+      this.effects.flame(motion, caught);
+    }
+    this.sinceShout++;
+    if (caught >= GREAT) {
       this.effects.flourish(motion);
       this.cheer();
+      if (Math.random() < this.sinceShout / SHOUT_APART) {
+        this.sinceShout = 0;
+        const outside = Math.sign(this.rig.slip) || 1;
+        this.shouting = {
+          text: this.drift.shout(), age: 0,
+          out: { x: -info.forwardY * outside, y: info.forwardX * outside }, way: { x: car.vx / pace, y: car.vy / pace },
+        };
+      }
     }
     this.cheering = Math.max(0, this.cheering - 1);
     this.last = { input, slide, pace, surface, airborne };
@@ -195,7 +219,7 @@ export class GraphicsV3 {
       present.add(other.id);
       let follower = this.remotes.get(other.id);
       if (!follower) this.remotes.set(other.id, follower = { rig: new CarRig(), effects: new CarEffects(other.id, this.renderer) });
-      const onRoad = this.level === 'stunt' || lapPosition(other.x, other.y).off <= 200;
+      const onRoad = this.level === 'stunt' || lapPosition(other.x, other.y).off < HALF_TRACK_WIDTH;
       const theirs = world.surfaceAt(other.x, other.y, onRoad);
       const move: Motion = { x: other.x, y: other.y, angle: other.angle, vx: other.vx, vy: other.vy, z: other.z, onRoad: theirs === 'road', ground };
       follower.effects.step(move, theirs, follower.rig.step(move));
@@ -217,9 +241,11 @@ export class GraphicsV3 {
     }
     this.sinceKnock++;
     if (felt < 0.04 || this.sinceKnock < 4) return;
+    // The first blow counts; those straight after it only rattle along
+    const fresh = Math.min(1, 0.32 + this.sinceKnock / 40);
     this.sinceKnock = 0;
-    this.director.thump(felt * 0.5);
-    this.sound.knock(felt);
+    this.director.thump(felt * fresh * 0.5);
+    this.sound.knock(felt * fresh);
   }
 
   /** Gets the crowd on its feet. */
@@ -269,6 +295,8 @@ export class GraphicsV3 {
     } else {
       this.ghostAt = null;
     }
+    if (this.shouting) this.shouting.age += frame.frameMs;
+    this.me = { x: car.x, y: car.y, z: ride.z, calm: frame.calm };
     this.renderer.render({
       time: frame.time / 1000, camera: view, cars, night: this.night, cheer: clamp01(this.cheering / 60),
       start: this.level === 'circuit' && frame.intro > 0 ? 4 - Math.ceil(frame.intro * 3) : 0,
@@ -303,11 +331,15 @@ export class GraphicsV3 {
     });
   }
 
-  /** What V3 still draws flat, over the scene: names and paper. Expects CSS pixel coordinates. */
+  /** What V3 still draws flat, over the scene: names, a word and paper. Expects CSS pixel coordinates. */
   drawOverlay(ctx: CanvasRenderingContext2D, remotes: readonly V3Remote[], paper: readonly PaperBit[]) {
     for (const other of remotes) {
       const p = this.renderer.camera.project(other.x, other.y, (this.remotes.get(other.id)?.rig.pose(1).z ?? other.z ?? 0) + 26);
       if (p.x > -60 && p.x < this.width + 60 && p.y > -20 && p.y < this.height + 60) drawTag(ctx, p.x, p.y, other.initials, other.color);
+    }
+    if (this.shouting) {
+      const { x, y, z, calm } = this.me;
+      if (!drawShout(ctx, this.shouting, this.renderer.camera.project(x, y, z), { width: this.width, height: this.height }, (this.night ?? 0) > 0.5, calm)) this.shouting = null;
     }
     if (paper.length > 0) drawPaper(ctx, paper);
   }
