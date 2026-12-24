@@ -56,6 +56,8 @@ export function toFrame(state: RaceSoundState) {
     sea: unit(state.sea),
     night: unit(state.night),
     running: state.running,
+    /** The first frame after a pause: counters may have run on without the kernel. */
+    fresh: false,
   };
 }
 

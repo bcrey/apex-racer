@@ -13,7 +13,7 @@ const STEP = RATE / 60;
 
 const driving: SoundFrame = {
   rpm: 8000, load: 1, throttle: 1, cranking: false, cut: false, wheelspin: 0, pops: 0, popStrength: 0, shiftUps: 0, shiftDowns: 0,
-  speed: 0.9, brake: false, slide: 0, drift: 0, kerb: 0, grass: 0, water: 0, airborne: false, crowd: 0, cheer: false, sea: 0, night: 0, running: true,
+  speed: 0.9, brake: false, slide: 0, drift: 0, kerb: 0, grass: 0, water: 0, airborne: false, crowd: 0, cheer: false, sea: 0, night: 0, running: true, fresh: false,
 };
 
 function render(kernel: InstanceType<typeof RaceKernel>, steps: number, frame: (step: number) => Partial<SoundFrame> | null) {
@@ -166,6 +166,17 @@ describe('V3 sound kernel', () => {
     assert.equal(count([0, 2, 2, 2, 2, 2]), 2, 'two in one frame');
     assert.equal(count([7, 7, 7, 7]), 0, 'joining a race already running');
     assert.equal(count([9, 0, 0, 1, 1]), 1, 'a new race starts from zero');
+  });
+
+  it('does not catch up on pops and shifts after a pause', () => {
+    const kernel = loaded();
+    let heard = 0;
+    kernel.engine.pop = kernel.shift = () => void heard++;
+    const later = { pops: 9, shiftUps: 6, shiftDowns: 5, popStrength: 0.8 };
+    render(kernel, 6, (s) => (s < 3 ? { pops: 1 } : { ...later, fresh: s === 3 }));
+    assert.equal(heard, 0);
+    render(kernel, 2, () => ({ ...later, pops: 10, shiftUps: 7 }));
+    assert.equal(heard, 2, 'and hears the next ones');
   });
 
   it('makes an overrun pop you can hear', () => {

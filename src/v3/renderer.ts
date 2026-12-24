@@ -80,21 +80,25 @@ export class V3Renderer {
   /** Where things have been lifted out or put back since the lights last looked. */
   private disturbed: Rect | null = null;
 
-  /** Builds the renderer and one level in short pieces, so the page stays awake, and draws a rehearsal frame. */
+  /** Builds the renderer and both levels in short pieces, so the page stays awake, and rehearses each. Ends on `level`. */
   static async open(canvas: HTMLCanvasElement, level: V3Level) {
     const grain = createGrain();
     await pause();
     const renderer = new V3Renderer(canvas, grain);
     await pause();
-    const world = renderer.place(level);
-    let since = performance.now();
-    for (const _ of renderer.unbuilt(world)) {
-      if (performance.now() - since < 6) continue;
+    // The title is set on the circuit whichever level comes next
+    for (const each of level === 'circuit' ? ['stunt', 'circuit'] as const : ['circuit', 'stunt'] as const) {
+      const world = renderer.place(each);
       await pause();
-      since = performance.now();
+      let since = performance.now();
+      for (const _ of renderer.unbuilt(world)) {
+        if (performance.now() - since < 6) continue;
+        await pause();
+        since = performance.now();
+      }
+      renderer.enter(each);
+      await renderer.rehearse();
     }
-    renderer.enter(level);
-    await renderer.rehearse();
     return renderer;
   }
 
@@ -143,6 +147,8 @@ export class V3Renderer {
       this.loose.reset();
       this.disturbed = null;
       this.world = world;
+      // Now, and not with the next frame: the race may go on in another look
+      this.loose.watch(world.patches);
       this.surveyed = null;
       this.rubber.wear(world.line ?? []);
     }

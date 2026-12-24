@@ -229,7 +229,7 @@ export class RaceKernel {
   /** One frame of the game: see toFrame in state.ts. */
   set(frame) {
     const { engine, road, seen } = this;
-    const first = this.frame === null;
+    const first = this.frame === null || frame.fresh;
     this.frame = frame;
     this.sinceFrame = 0;
     const { running, speed } = frame;
@@ -248,8 +248,8 @@ export class RaceKernel {
     });
 
     // Counters, so nothing is missed or repeated however many steps a frame covers.
-    // One that has gone backwards belongs to a new race, and the first frame may join
-    // a race halfway through: neither is news.
+    // One that has gone backwards belongs to a new race, and the first frame, or the
+    // first after a pause, may join a race halfway through: neither is news.
     if (running && !first) {
       const pops = Math.min(3, frame.pops - seen.pops);
       if (pops > 0) engine.pop(frame.popStrength);

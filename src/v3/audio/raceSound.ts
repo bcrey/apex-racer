@@ -25,6 +25,8 @@ const MASTER_VOLUME = 0.72;
 const FADE = 0.04;
 /** Samples per callback without AudioWorklet: long, so a busy frame does not crackle. */
 const FALLBACK_BLOCK = 2048;
+/** Milliseconds without a frame after which the next one starts afresh. */
+const GAP = 250;
 
 type Sound = { left: Float32Array; right: Float32Array; rate: number; loop: boolean };
 type Message = { frame: ReturnType<typeof toFrame> } | { cue: string; value: number | boolean } | { name: string; sound: Sound };
@@ -62,6 +64,8 @@ export class RaceSoundV3 {
   private waiting: { message: Message; at: number }[] = [];
   private baking = false;
   private sleepTimer = 0;
+  /** When the kernel was last sent a frame. */
+  private sentAt = -Infinity;
 
   /** Call from a click or key press. Safe to call more than once. */
   unlock() {
@@ -96,7 +100,12 @@ export class RaceSoundV3 {
 
   /** Called every frame with the car's state. */
   update(state: RaceSoundState) {
-    if (this.send && this.audible && this.ctx?.state === 'running') this.send({ frame: toFrame(state) });
+    if (!this.send || !this.audible || this.ctx?.state !== 'running') return;
+    const now = performance.now();
+    // Muted, or in another look: what happened meanwhile is not to be heard all at once
+    const fresh = now - this.sentAt > GAP;
+    this.sentAt = now;
+    this.send({ frame: { ...toFrame(state), fresh } });
   }
 
   countdownBeep(go: boolean) {

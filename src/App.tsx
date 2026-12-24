@@ -685,6 +685,7 @@ export default function App() {
   const [myColor, setMyColorState] = useState(myColorRef.current);
   /** The colour to ask for on the grid; V3's title already shows the car in it. */
   const [wantedColor, setWantedColor] = useState(() => pickFreeColor([], loadPreferredColor()));
+  const wantedColorRef = useRef(wantedColor);
   /** Colours other drivers in the room have, so the picker can rule them out. */
   const [takenColors, setTakenColors] = useState<string[]>([]);
   const remotePlayers = useRef<Map<string, RemoteCar>>(new Map());
@@ -783,18 +784,22 @@ export default function App() {
     // Counts up whenever the build in progress is no longer wanted
     let turn = 0;
     // Kept from one build to the next: only a tap can wake a new one
-    let sound: GraphicsV3['sound'] | undefined;
+    let voice: GraphicsV3['sound'] | undefined;
     const build = () => {
       const mine = ++turn;
       void Promise.all([import('./v3'), import('./v3/hud')])
         .then(async ([{ createGraphicsV3 }, look]) => {
           if (mine !== turn) return;
-          const graphics = await createGraphicsV3(canvas, loadLevel(), sound);
+          const graphics = await createGraphicsV3(canvas, loadLevel(), voice);
           if (mine !== turn) {
             graphics.dispose();
             return;
           }
-          sound = graphics.sound;
+          voice = graphics.sound;
+          // It may have missed a mute, the page coming back, or the tap that started the race
+          voice.setMuted(sound.muted);
+          voice.setPageVisible(!document.hidden);
+          if (myIdRef.current !== null) voice.unlock();
           v3Ref.current = graphics;
           v3LookRef.current = look;
           setV3Look(look);
@@ -888,6 +893,7 @@ export default function App() {
     } catch {
       // Not remembered for next time, but still applies now
     }
+    wantedColorRef.current = color;
     setWantedColor(color);
     const connection = multiplayerRef.current;
     if (connection) {
@@ -1217,7 +1223,7 @@ export default function App() {
               const placement = getGridPlacement(slotIndex);
               const color = pickFreeColor(
                 existingPlayers.map((player) => player.color),
-                wantedColor,
+                wantedColorRef.current,
               );
 
               myIdRef.current = playerId;
@@ -2171,6 +2177,8 @@ export default function App() {
     const set = (down: boolean) => (event: React.PointerEvent) => {
       event.preventDefault();
       heldKeys.current[key] = down;
+      // V3's sound can arrive after the race has begun, or be cut off by a phone call: a touch wakes it
+      v3Ref.current?.sound.unlock();
     };
     return {
       onPointerDown: set(true),

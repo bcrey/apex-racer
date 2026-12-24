@@ -78,6 +78,8 @@ const MOST_PIXELS = 5.6e6;
 const CHEER_STEPS = 170;
 /** A great drift is sure of a word when the last one was this many steps ago. The sooner it comes, the less likely, or the words wear out. */
 const SHOUT_APART = 900;
+/** After this many steps without a frame another look was on screen, and V3 comes back to a car it was not watching. */
+const UNSEEN = 20;
 /** A slide is only driven out of well if there is still road this many steps on. */
 const ROAD_AHEAD = 12;
 
@@ -108,6 +110,8 @@ export class GraphicsV3 {
   private cheering = 0;
   private picture: TitlePicture | null = null;
   private sinceKnock = 0;
+  /** Steps since the last frame. */
+  private unseen = 0;
   private sinceShout = SHOUT_APART;
   /** The word that hangs beside the car, if there is one. */
   private shouting: Shout | null = null;
@@ -168,6 +172,7 @@ export class GraphicsV3 {
   /** Follows one physics step. */
   step({ car, z, info, input, racing, remotes }: V3Step) {
     const { world, rubber, smoke, chips } = this.renderer;
+    this.unseen++;
     rubber.step();
     const ground = (x: number, y: number) => world.height(x, y);
     const surface = world.surfaceAt(car.x, car.y, info.isOnTrack);
@@ -260,6 +265,12 @@ export class GraphicsV3 {
 
   render(frame: V3Frame) {
     if (this.pace.frame(frame.time)) this.fit();
+    if (this.unseen > UNSEEN) {
+      // Knocks and words from while nobody was looking are old news
+      this.director.cut();
+      this.shouting = null;
+    }
+    this.unseen = 0;
     const { car } = frame;
     const target = frame.night ? 1 : 0;
     this.night = this.night === null ? target : approach(this.night, target, frame.frameMs / 2200);
