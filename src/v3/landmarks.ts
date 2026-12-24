@@ -5,13 +5,15 @@
 import type { Ramp } from '../stuntPark';
 import { getGridSlotPosition } from '../track';
 import { Brush, type Mark } from './brush';
-import { areaOf, CORNER, cardAt, chance, disc, FIELD, fieldAt, gapTo, rampsRound, runwayGap, touching, type Area, type Card } from './lotPlan';
+import { areaOf, CORNER, cardAt, chance, disc, fence, FIELD, fieldAt, gapTo, note, rampsRound, runwayGap, touching, type Area, type Card } from './lotPlan';
 import type { Stencils } from './stencils';
 
 /** Where a picture went, and how far everything else stays away from its middle. */
 type Site = { x: number; y: number; room: number; angle: number; ramp?: Ramp };
 export type Landmark = {
   card: Card;
+  /** What the signs to it say. */
+  name: string;
   /** The jump it is built round. */
   ramp?: Ramp;
   x: number;
@@ -38,11 +40,11 @@ const PORTS = [['GENOVA', 120, -28], ['ROMA', 430, 48], ['NAPOLI', 620, 40], ['B
 /** One field as its painter finds it. */
 class Survey {
   readonly ramps: Ramp[];
-  private readonly taken: { ramp: Ramp; area: Area }[];
+  private readonly taken: { ramp: Ramp; area: Area; gap: ReturnType<typeof fence> }[];
 
   constructor(readonly i: number, readonly j: number) {
     this.ramps = rampsRound(i, j);
-    this.taken = this.ramps.map((ramp) => ({ ramp, area: areaOf(ramp) }));
+    this.taken = this.ramps.map((ramp) => ({ ramp, area: areaOf(ramp), gap: fence(areaOf(ramp)) }));
   }
 
   inside(x: number, y: number) {
@@ -53,19 +55,20 @@ class Survey {
   /** How far it is from here to the nearest jump, runway or grid box. */
   room(x: number, y: number, except?: Ramp) {
     let room = Math.min(runwayGap(x, y), gapTo(GRID_AREA, x, y));
-    for (const { ramp, area } of this.taken) if (ramp !== except) room = Math.min(room, gapTo(area, x, y));
+    for (const { ramp, gap } of this.taken) if (ramp !== except) room = Math.min(room, gap(x, y));
     return room;
   }
 
   /** Is this ground free of jumps and runways? */
   free(area: Area, gap: number, except?: Ramp) {
+    if (this.taken.some((t) => t.ramp !== except && touching(area, t.area, gap))) return false;
     const [c, s] = [Math.cos(area.angle), Math.sin(area.angle)];
     const steps = Math.ceil(area.long / 75);
     for (let k = -steps; k <= steps; k++) for (const side of [-1, 0, 1]) {
       const [u, v] = [(area.long * k) / steps, area.wide * side];
       if (runwayGap(area.x + u * c - v * s, area.y + u * s + v * c) < gap) return false;
     }
-    return this.taken.every((t) => t.ramp === except || !touching(area, t.area, gap));
+    return true;
   }
 
   private chosen() { return CHOSEN[`${this.i},${this.j}`]; }
@@ -125,7 +128,12 @@ class Survey {
   }
 }
 
-type Painter = (field: Survey, stencils: Stencils) => Omit<Landmark, 'card'> | null;
+type Picture = Omit<Landmark, 'card' | 'name'> & { name?: string };
+type Painter = (field: Survey, stencils: Stencils) => Picture | null;
+
+const NAMES: Record<Card, string> = {
+  name: 'CAPO APICE', octopus: 'POLPO', racer: 'IDROCORSA', sun: 'SOLE', rose: 'ROSA DEI VENTI', target: 'BERSAGLIO', snail: 'LUMACA', circus: 'CIRCO', swallow: 'RONDINE', tortoise: 'TARTARUGA',
+};
 
 const PAINTERS: Record<Card, Painter> = {
   /** At the start, the station's own sign. Everywhere else, the way to another port. */
@@ -204,10 +212,11 @@ const PAINTERS: Record<Card, Painter> = {
     for (const ramp of field.ramps) {
       if (ramp.kind !== 'kicker' || !field.inside(ramp.x, ramp.y)) continue;
       const [c, s] = [Math.cos(ramp.angle), Math.sin(ramp.angle)];
-      for (let far = 560; far <= 880; far += 80) {
+      for (let far = 520; far <= 940; far += 60) {
         const [x, y] = [ramp.x + c * far, ramp.y + s * far];
+        if (!field.inside(x, y)) continue;
         const r = Math.min(field.room(x, y) - 20, 340);
-        if (r <= (best?.r ?? 210)) continue;
+        if (r <= (best?.r ?? 190)) continue;
         const [from, to] = [ramp.halfLength + 26, far - r - 22], middle = (from + to) / 2;
         const way: Area = { x: ramp.x + c * middle, y: ramp.y + s * middle, angle: ramp.angle, long: (to - from) / 2, wide: 8 };
         if (field.free(way, 14, ramp)) best = { x, y, r, way, ramp };
@@ -305,7 +314,7 @@ const PAINTERS: Record<Card, Painter> = {
 };
 
 /** A disc with the station's name across it, as every airfield had one so that pilots knew where they were. */
-function stationSign(stencils: Stencils): Omit<Landmark, 'card'> {
+function stationSign(stencils: Stencils): Picture {
   const { x, y } = SIGN, r = 306;
   const b = new Brush(stencils, x, y, 0, 0.1);
   b.disc(0, 0, r, 'cream').ring(r, 44, 'navy');
@@ -321,7 +330,7 @@ function stationSign(stencils: Stencils): Omit<Landmark, 'card'> {
 }
 
 /** An arrow as long as a hangar, with the name of the port it points to and how far that is. */
-function portArrow(area: Area, size: number, stencils: Stencils): Omit<Landmark, 'card'> {
+function portArrow(area: Area, size: number, stencils: Stencils): Picture {
   const heading = ((area.angle * 180) / Math.PI + 360) % 360;
   const off = (bearing: number) => Math.abs(((bearing - heading + 540) % 360) - 180);
   const [port, far] = PORTS.reduce((a, b) => (off(b[2]) < off(a[2]) ? b : a));
@@ -337,17 +346,25 @@ function portArrow(area: Area, size: number, stencils: Stencils): Omit<Landmark,
   const turn = back ? Math.PI : 0;
   b.word(port, middle + side * (left + name / 2), 0, cap, 'cream', { turn });
   b.word(km, middle + side * (left + name + gap + tally / 2), side * ((cap - small) / 2), small, 'mustard', { turn });
-  return { x: area.x, y: area.y, keep: [area], marks: b.marks };
+  return { name: port, x: area.x, y: area.y, keep: [area], marks: b.marks };
 }
 
 /** What stands in each field, worked out once. */
 export class Gallery {
+  private readonly sketches = new Map<string, Landmark | null>();
   private readonly fields = new Map<string, Landmark | null>();
 
   constructor(private readonly stencils: Stencils) {}
 
   /** The picture in a field. Where two would run into each other, one of the painters went home. */
   at(i: number, j: number): Landmark | null {
+    const key = `${i},${j}`, known = this.fields.get(key);
+    return known === undefined ? note(this.fields, key, this.hang(i, j), NOTES) : known;
+  }
+
+  knows(i: number, j: number) { return this.fields.has(`${i},${j}`); }
+
+  private hang(i: number, j: number): Landmark | null {
     const mine = this.sketch(i, j);
     if (!mine) return null;
     for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
@@ -369,18 +386,15 @@ export class Gallery {
   }
 
   private sketch(i: number, j: number): Landmark | null {
-    const key = `${i},${j}`;
-    let known = this.fields.get(key);
-    if (known === undefined) {
-      const card = cardAt(i, j), made = PAINTERS[card](new Survey(i, j), this.stencils);
-      known = made && { ...made, card };
-      if (this.fields.size > 80) this.fields.delete(this.fields.keys().next().value!);
-      this.fields.set(key, known);
-    }
-    return known;
+    const key = `${i},${j}`, known = this.sketches.get(key);
+    if (known !== undefined) return known;
+    const card = cardAt(i, j), made = PAINTERS[card](new Survey(i, j), this.stencils);
+    return note(this.sketches, key, made && { name: NAMES[card], ...made, card }, NOTES);
   }
 }
 
 /** How far from its middle a picture can reach. */
 export const FAR = 800;
+/** Fields remembered: all that the lines round here can touch, twice over. */
+const NOTES = 320;
 const rank = (i: number, j: number) => (CHOSEN[`${i},${j}`] || (i === 0 && j === 0) ? 2 : chance(i, j, 34));

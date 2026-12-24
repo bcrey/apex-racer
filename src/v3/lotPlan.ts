@@ -60,6 +60,13 @@ export function chance(i: number, j: number, salt: number) {
   return (h >>> 8) / 16777216;
 }
 
+/** Notes something down, and forgets the oldest note once there are too many. */
+export function note<T>(notes: Map<string, T>, key: string, value: T, most: number) {
+  if (notes.size >= most) notes.delete(notes.keys().next().value!);
+  notes.set(key, value);
+  return value;
+}
+
 // --- Pieces of ground
 
 /** A turned box by its half sizes or, when `round`, a disc of radius `long`. */
@@ -68,19 +75,24 @@ export const disc = (x: number, y: number, radius: number): Area => ({ x, y, ang
 export const areaOf = (ramp: Ramp): Area =>
   (ramp.kind === 'bump' ? disc(ramp.x, ramp.y, ramp.halfWidth) : { x: ramp.x, y: ramp.y, angle: ramp.angle, long: ramp.halfLength, wide: ramp.halfWidth });
 
-/** How far a point is outside an area: 0 anywhere in it. */
-export function gapTo(a: Area, x: number, y: number) {
-  const dx = x - a.x, dy = y - a.y;
-  if (a.round) return Math.max(0, Math.hypot(dx, dy) - a.long);
+/** Tells how far any point is outside an area: 0 anywhere in it. */
+export function fence(a: Area): (x: number, y: number) => number {
+  if (a.round) return (x, y) => Math.max(0, Math.sqrt((x - a.x) ** 2 + (y - a.y) ** 2) - a.long);
   const c = Math.cos(a.angle), s = Math.sin(a.angle);
-  return Math.hypot(Math.max(0, Math.abs(dx * c + dy * s) - a.long), Math.max(0, Math.abs(dy * c - dx * s) - a.wide));
+  return (x, y) => {
+    const dx = x - a.x, dy = y - a.y;
+    const u = Math.max(0, Math.abs(dx * c + dy * s) - a.long), v = Math.max(0, Math.abs(dy * c - dx * s) - a.wide);
+    return Math.sqrt(u * u + v * v);
+  };
 }
+export const gapTo = (a: Area, x: number, y: number) => fence(a)(x, y);
 
 /** Do two areas come within `gap` of each other? */
 export function touching(a: Area, b: Area, gap = 0): boolean {
   if (b.round) return gapTo(a, b.x, b.y) < b.long + gap;
   if (a.round) return gapTo(b, a.x, a.y) < a.long + gap;
-  const dx = b.x - a.x, dy = b.y - a.y;
+  const dx = b.x - a.x, dy = b.y - a.y, far = a.long + a.wide + b.long + b.wide + gap;
+  if (Math.abs(dx) > far || Math.abs(dy) > far) return false;
   const turn = b.angle - a.angle, tc = Math.abs(Math.cos(turn)), ts = Math.abs(Math.sin(turn));
   for (const [one, other] of [[a, b], [b, a]]) {
     const c = Math.cos(one.angle), s = Math.sin(one.angle);
@@ -96,7 +108,7 @@ export function touching(a: Area, b: Area, gap = 0): boolean {
 export const RUNWAY = 160;
 
 /**
- * Two sets of parallel runways. `at` is where the first lies, measured across,
+ * Two sets of parallel runways, the one that goes first where they cross first. `at` is where the first of a set lies, measured across,
  * and `pitch` how far to the next. Along its length each is cut into runways
  * proper, one every `period` from `start` on, with a `pad` of open tarmac before it.
  */
@@ -105,11 +117,14 @@ export const RUNWAYS = [
   { angle: degrees(60), at: -5580 * Math.sin(degrees(60)), pitch: FIELD * 5 * Math.sin(degrees(60)), start: -1900, period: (FIELD * 4) / Math.sin(degrees(60)), pad: 1400, names: ['15', '33'] },
 ] as const;
 
-/** How far a point is from the nearest edge of a runway: negative on the tarmac. */
-export function runwayGap(x: number, y: number) {
+const LANES = RUNWAYS.map(({ angle, at, pitch }) => ({ c: Math.cos(angle), s: Math.sin(angle), at, pitch }));
+
+/** How far a point is from the nearest edge of a runway: negative on the tarmac. Asks only the first so many sets. */
+export function runwayGap(x: number, y: number, sets = LANES.length) {
   let gap = Infinity;
-  for (const { angle, at, pitch } of RUNWAYS) {
-    const across = y * Math.cos(angle) - x * Math.sin(angle) - at;
+  for (let set = 0; set < sets; set++) {
+    const { c, s, at, pitch } = LANES[set];
+    const across = y * c - x * s - at;
     gap = Math.min(gap, Math.abs(across - Math.round(across / pitch) * pitch) - RUNWAY);
   }
   return gap;
