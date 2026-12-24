@@ -269,11 +269,29 @@ function roadworks({ paint, random }: Site) {
         const [from, lean] = last;
         batch = (batch + 1 + Math.floor(dice() * (batches.length - 1))) % batches.length;
         paint.tint([at(from, -192.5), at(s, -192.5), at(s + skew, 192.5), at(from + lean, 192.5)], batches[batch]);
-        // Dug up once, and filled in with whatever was on the lorry
+        // Dug up once, filled in with whatever was on the lorry, and sealed with hot tar
         if (dice() < 0.42 && s - from > 150) {
           const [long, wide] = [44 + dice() * 60, 34 + dice() * 70];
           const [s0, d0] = [from + 20 + dice() * (s - from - long - 40), (dice() - 0.5) * (330 - wide) - wide / 2];
-          paint.tint([at(s0, d0), at(s0 + long, d0), at(s0 + long, d0 + wide), at(s0, d0 + wide)], [0.90, 0.885, 0.94], 0.10);
+          const off = (by: number) => (dice() - 0.5) * 2 * by;
+          const corners = [[s0, d0], [s0 + long, d0], [s0 + long, d0 + wide], [s0, d0 + wide]].map(([u, v]) => [u + off(3), v + off(3)]);
+          const outline: Pair[] = [];
+          corners.forEach(([u0, v0], k) => {
+            const [u1, v1] = corners[(k + 1) % 4], run = Math.hypot(u1 - u0, v1 - v0), pieces = Math.max(3, Math.round(run / 13));
+            const [du, dv] = [(u1 - u0) / run, (v1 - v0) / run];
+            // The saw went a little too far at both ends, and the pourer's hand was not steady
+            const seam = Array.from({ length: pieces + 1 }, (_, n) => {
+              const end = n === 0 || n === pieces, along = n === 0 ? -1.5 - dice() * 4 : n === pieces ? run + 1.5 + dice() * 4 : (n / pieces) * run;
+              const aside = end ? 0 : off(0.8);
+              return { u: u0 + du * along - dv * aside, v: v0 + dv * along + du * aside, half: end ? 0.35 : 0.75 + dice() * 0.75 };
+            });
+            seam.slice(0, -1).forEach(({ u, v }, n) => outline.push(n === 0 ? at(u0, v0) : at(u, v)));
+            for (let n = 0; n < pieces; n++) {
+              const [p, q] = [seam[n], seam[n + 1]];
+              paint.shape([at(p.u + dv * p.half, p.v - du * p.half), at(q.u + dv * q.half, q.v - du * q.half), at(q.u - dv * q.half, q.v + du * q.half), at(p.u - dv * p.half, p.v + du * p.half)], tar, 0.30);
+            }
+          });
+          paint.mend(outline, [0.86, 0.84, 0.91], Math.atan2(uy, ux) + Math.PI / 2 + off(0.12));
         }
       }
       last = [s, skew];

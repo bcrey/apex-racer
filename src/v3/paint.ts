@@ -43,7 +43,10 @@ void main() {
 }
 `;
 
-/** A change of tone in what lies underneath: its texture, its shadows and its light stay as they are. */
+/**
+ * A change of tone in what lies underneath: its texture, its shadows and its light stay as they are.
+ * With a place of its own to look up (u above zero), it is brushed that way.
+ */
 const TINT = `
 ${PRECISION}
 uniform sampler2D uGrain;
@@ -53,7 +56,9 @@ in vec2 vUv;
 flat in vec4 vInk;
 out vec4 outColor;
 void main() {
-  float left = smoothstep(-0.10, 0.10, texture(uGrain, vWorld.xy * uGrainScale).r * 0.55 + texture(uGrain, vWorld.xy * 0.0052 + 0.21).g * 0.6 - vInk.w);
+  float fine = texture(uGrain, vWorld.xy * uGrainScale).r;
+  float left = smoothstep(-0.10, 0.10, fine * 0.55 + texture(uGrain, vWorld.xy * 0.0052 + 0.21).g * 0.6 - vInk.w);
+  if (vUv.x > 0.0) left *= mix(0.45, 1.0, smoothstep(0.40, 0.46, mix(texture(uGrain, vUv * vec2(0.0021, 0.0136)).b, fine, 0.35)));
   outColor = vec4(mix(vec3(1.0), vInk.rgb, left) * 0.5, 1.0);
 }
 `;
@@ -81,6 +86,15 @@ export class Paint {
   tint(corners: readonly (readonly [number, number])[], [r, g, b]: Rgb, wear = 0) {
     const at = corners.map(([x, y]) => [x, y, -1, -1, r, g, b, wear]);
     for (const i of [0, 1, 2, 0, 2, 3]) this.tints.push(...at[i]);
+    return this;
+  }
+
+  /** The same for a spot with an outline cut by hand, brushed along `angle`. It has to be open to its middle on all sides. */
+  mend(outline: readonly (readonly [number, number])[], [r, g, b]: Rgb, angle: number, wear = 0) {
+    const [c, s] = [Math.cos(angle), Math.sin(angle)];
+    const point = (x: number, y: number) => [x, y, 9000 + x * c + y * s, 9000 + y * c - x * s, r, g, b, wear];
+    const middle = [0, 1].map((k) => outline.reduce((sum, p) => sum + p[k], 0) / outline.length);
+    outline.forEach(([x, y], i) => this.tints.push(...point(middle[0], middle[1]), ...point(x, y), ...point(...outline[(i + 1) % outline.length])));
     return this;
   }
 

@@ -14,7 +14,7 @@ const GANTRY = { left: 960, right: 1020, clearance: 80 };
 
 const land = new Scenery();
 const signs = new Proxy({}, { get: () => ({ u0: 0, v0: 0, u1: 1, v1: 1, aspect: 5 }) }) as SignSheet['signs'];
-const paint = { shape() {}, box() {}, word() {}, tint() {} } as unknown as Paint;
+const paint = { shape() {}, box() {}, word() {}, tint() {}, mend() {} } as unknown as Paint;
 const site = new Site(land, new GroundPlan(capoGround()), signs, paint);
 for (const _ of dressCapo(site));
 
