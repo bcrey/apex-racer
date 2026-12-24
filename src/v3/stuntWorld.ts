@@ -117,12 +117,13 @@ export class StuntWorld implements World {
     const jumps = new MeshBuilder(), shades = new MeshBuilder(), solids = new MeshBuilder();
     const lamps: Light[] = [];
     for (const ramp of rampsInCell(i, j)) {
+      const card = this.painter.gallery.around(ramp.x, ramp.y, 0).find((picture) => picture.ramp?.id === ramp.id)?.card;
       if (ramp.kind === 'bump') {
-        lamps.push(...dome(jumps, ramp, this.painter.gallery.around(ramp.x, ramp.y, 0).find((p) => p.ramp?.id === ramp.id)?.card));
+        lamps.push(...dome(jumps, ramp, card));
         domeShade(shades, ramp);
         solidDome(solids, ramp);
       } else {
-        lamps.push(...kicker(jumps, ramp, this.signs, random));
+        lamps.push(...kicker(jumps, ramp, this.signs, random, card));
         solidKicker(solids, ramp);
       }
     }

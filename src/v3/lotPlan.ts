@@ -19,6 +19,8 @@ type Ground = {
   angle: number;
   long: number;
   wide: number;
+  /** Too dark or too loud for coloured paint. */
+  deep?: boolean;
 };
 const ink = (name: keyof typeof INK) => rgb(INK[name]);
 const degrees = (a: number) => (a * Math.PI) / 180;
@@ -30,10 +32,10 @@ const DECK = {
   name: { base: pale, over: ink('sand'), angle: 0, long: 372, wide: 155 },
   octopus: { base: cool, over: ink('concrete'), angle: 0, long: 118, wide: 0 },
   racer: { base: pale, over: ink('concrete'), angle: degrees(-14), long: 310, wide: 155 },
-  sun: { base: dark, over: ink('roadWorn'), angle: degrees(24), long: 620, wide: 155 },
+  sun: { base: dark, over: ink('roadWorn'), angle: degrees(24), long: 620, wide: 155, deep: true },
   rose: { base: pink, over: ink('concrete'), angle: degrees(-30), long: 248, wide: 124 },
   target: { base: cool, over: ink('stain'), angle: degrees(90), long: 372, wide: 155 },
-  snail: { base: baked, over: ink('earth'), angle: degrees(45), long: 124, wide: 62 },
+  snail: { base: baked, over: ink('earth'), angle: degrees(45), long: 124, wide: 62, deep: true },
   circus: { base: cool, over: ink('rose'), angle: degrees(30), long: 146, wide: 0 },
   swallow: { base: pale, over: ink('rose'), angle: degrees(45), long: 310, wide: 155 },
   tortoise: { base: pink, over: ink('sand'), angle: degrees(90), long: 310, wide: 124 },
@@ -46,7 +48,9 @@ export const GROUNDS: readonly Ground[] = Object.values(DECK);
  * Which picture a field gets. Dealt a knight's move apart, so that the same one
  * is always more than three fields away, whichever way you drive.
  */
-export const cardAt = (i: number, j: number) => CARDS[(((i + 3 * j) % 10) + 10) % 10];
+const deal = (i: number, j: number) => (((i + 3 * j) % 10) + 10) % 10;
+export const cardAt = (i: number, j: number) => CARDS[deal(i, j)];
+export const groundAt = (x: number, y: number) => GROUNDS[deal(...fieldAt(x, y))];
 
 /** The same 0..1 for the same numbers, here and in the shader. */
 export function chance(i: number, j: number, salt: number) {

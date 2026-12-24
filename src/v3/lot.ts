@@ -10,6 +10,7 @@ import { createBuffer, createVertexArray, Program, type GL } from './gl';
 import { INK, rgb } from './look';
 import { CORNER, FIELD, GROUNDS, RUNWAY, RUNWAYS } from './lotPlan';
 import { LIGHTING, PRECISION } from './shaders';
+import { KEEP_CLEAR, SMOKE_TALL } from './smoke';
 
 const vector = (...v: readonly number[]) => `vec${v.length}(${v.map((n) => n.toFixed(5)).join(', ')})`;
 const color = (name: keyof typeof INK) => vector(...rgb(INK[name]));
@@ -28,6 +29,7 @@ uniform sampler2D uSmoke;
 uniform float uSmokeOn;
 uniform vec4 uFlying[${MOST_FLYING}];   // x, y, height, angle
 uniform int uFlyingCount;
+${KEEP_CLEAR}
 
 ${table('BASE', GROUNDS.map((g) => g.base))}
 ${table('OVER', GROUNDS.map((g) => g.over))}
@@ -113,6 +115,7 @@ float jointAt(Slab s, float grain, float patchy) {
 /**
  * Sun on the ground. A car in the air throws a shadow that loses its edge and
  * shrinks to its dark middle the higher it goes; everything else stays sharp.
+ * It also darkens the spot right below it, which is where it will come down.
  */
 float daylight(vec3 p, float grain, float patchy) {
   float soft = 0.0;
@@ -122,9 +125,11 @@ float daylight(vec3 p, float grain, float patchy) {
     float wide = car.z * 0.062;
     float d = distance(p.xy, car.xy - uShear * car.z);
     soft = max(soft, wide * smoothstep(58.0 + wide * 2.0, 34.0 + wide, d));
-    // The gap between the floor and the ground, while there hardly is one
-    vec2 q = turned(p.xy - car.xy, -car.w) / vec2(27.0, 15.0);
-    under = min(under, 1.0 - 0.75 * smoothstep(1.25 + car.z * 0.012, 0.55, length(q) + grain * 0.35) * smoothstep(64.0, 6.0, car.z));
+    // Wide and faint from the top of a jump, dark and the size of the car just before it lands
+    float high = smoothstep(2.0, 130.0, car.z), size = 1.0 + 0.3 * high, edge = mix(2.5, 17.0, high);
+    vec2 q = abs(turned(p.xy - car.xy, -car.w)) - (vec2(27.0, 15.0) - 8.0) * size;
+    float gap = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 8.0 * size;
+    under = min(under, 1.0 - mix(0.70, 0.30, high) * smoothstep(edge, -edge, gap + grain * (3.0 + edge * 0.4)));
   }
   float sun;
   if (soft < 0.4) {
@@ -147,8 +152,8 @@ float daylight(vec3 p, float grain, float patchy) {
       float h = 4.0 + float(i * i) * 9.0;
       vec4 c = uCamera * vec4(p.xy + uShear * h, h, 1.0);
       vec4 s = texture(uSmoke, c.xy / c.w * 0.5 + 0.5);
-      float tall = s.b / max(s.r + s.g, 0.01) * 64.0;
-      thick = max(thick, (s.r + s.g * 0.75) * smoothstep(1.2, 0.6, abs(log2((tall + 4.0) / (h + 4.0)))));
+      float tall = s.b / max(s.r + s.g, 0.01) * ${SMOKE_TALL.toFixed(1)};
+      thick = max(thick, (s.r + s.g * 0.75) * smoothstep(1.2, 0.6, abs(log2((tall + 4.0) / (h + 4.0)))) * (1.0 - keepClear(p.xy + uShear * h) / 26.0));
     }
     sun *= 1.0 - 0.8 * smoothstep(0.30, 0.62, thick + grain * 0.36 + (patchy - 0.5) * 0.3);
   }
@@ -301,7 +306,7 @@ void main() {
   } else if (vKind == ${MARKS.chequer}) {
     vec2 t = (fract(vAt / vSize.z * 0.5) - 0.5) * vSize.z * 2.0;
     vec2 off = min(abs(t), vSize.z - abs(t));
-    cover = inside * smoothstep(-soft, soft, sign(t.x * t.y) * min(off.x, off.y) * 2.0);
+    cover = inside * smoothstep(0.0, soft, sign(t.x * t.y) * min(off.x, off.y) * 2.0);
   } else if (vKind == ${MARKS.oil}) {
     float d = length(vAt / vSize.xy) + (texture(uGrain, p * 0.013 + vSize.z).g - 0.5) * 0.62;
     cover = stamp(smoothstep(0.86, 0.30, d) * 0.9 + 0.35 * smoothstep(0.86, 0.80, d), mix(fine.r, patchy, 0.2)) * 0.62;

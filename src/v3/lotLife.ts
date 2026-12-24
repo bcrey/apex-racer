@@ -171,7 +171,9 @@ export class LotLife {
     this.vertices = createBuffer(gl, gl.ARRAY_BUFFER, new Uint8Array(this.bytes), gl.DYNAMIC_DRAW);
     const indices = createBuffer(gl, gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(index), gl.STATIC_DRAW);
     this.mesh = {
-      vao: meshArray(gl, this.vertices, indices), count: index.length, casting: index.length, buffers: [this.vertices, indices],
+      vao: meshArray(gl, this.vertices, indices), count: index.length, buffers: [this.vertices, indices],
+      // The colours come last. On the ground they would only drown the shadow of the car itself
+      casting: index.length - TRAIL.faces.length * FLYERS,
       box: { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity, height: 0 },
     };
   }

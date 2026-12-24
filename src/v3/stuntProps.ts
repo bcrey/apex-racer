@@ -6,6 +6,7 @@ import type { Ramp } from '../stuntPark';
 import { deckHeight, KICKER, wingShare } from './jumps';
 import type { Light } from './lights';
 import { INK, mixRgb, rgb, type Rgb } from './look';
+import { chance, type Card } from './lotPlan';
 import { SURFACE, type MeshBuilder } from './mesh';
 import { SPONSORS, type Sign, type SignSheet } from './signs';
 
@@ -14,15 +15,17 @@ const between = (random: Random, a: number, b: number) => a + (b - a) * random()
 const pick = <T>(random: Random, from: readonly T[]) => from[Math.floor(random() * from.length)];
 const tint = ([r, g, b]: Rgb, by: number): Rgb => [r * by, g * by, b * by];
 
-/** The paint one crew put on its ramp: the two inks of the lip, the wings, the slats behind. */
-type Scheme = { lip: readonly [string, string]; wing: string; bank: string; mark: string };
-const SCHEMES: readonly Scheme[] = [
-  { lip: [INK.vermilion, INK.cream], wing: INK.teal, bank: INK.cream, mark: INK.cream },
-  { lip: [INK.vermilion, INK.cream], wing: INK.navy, bank: INK.cream, mark: INK.vermilion },
-  { lip: [INK.navy, INK.cream], wing: INK.vermilion, bank: INK.cream, mark: INK.cream },
-  { lip: [INK.navy, INK.mustard], wing: INK.teal, bank: INK.cream, mark: INK.navy },
-  { lip: [INK.vermilion, INK.cream], wing: INK.mustard, bank: INK.teal, mark: INK.cream },
+/** The paint one crew put on its ramp: the two inks of the lip, the wings, the slats behind, the chevrons, and what it had left for the ground. */
+type Crew = { lip: readonly [string, string]; wing: string; bank: string; mark: string; ground: keyof typeof INK };
+const CREWS: readonly Crew[] = [
+  { lip: [INK.vermilion, INK.cream], wing: INK.teal, bank: INK.cream, mark: INK.cream, ground: 'teal' },
+  { lip: [INK.vermilion, INK.cream], wing: INK.navy, bank: INK.cream, mark: INK.vermilion, ground: 'navy' },
+  { lip: [INK.navy, INK.cream], wing: INK.vermilion, bank: INK.cream, mark: INK.cream, ground: 'vermilion' },
+  { lip: [INK.navy, INK.mustard], wing: INK.teal, bank: INK.cream, mark: INK.navy, ground: 'navy' },
+  { lip: [INK.vermilion, INK.cream], wing: INK.mustard, bank: INK.teal, mark: INK.cream, ground: 'teal' },
 ];
+/** Whose ramp this is. The one that is the wing of the racing seaplane matches the rest of her. */
+export const crewOf = (ramp: Ramp, card?: Card) => CREWS[card === 'racer' ? 2 : Math.floor(chance(Math.round(ramp.x * 8), Math.round(ramp.y * 8), 53) * CREWS.length)];
 
 const SAWN = rgb(INK.gravel), WEATHERED = rgb(INK.earth), DARK = tint(rgb(INK.rubber), 1.1);
 const timber = (random: Random): Rgb => tint(mixRgb(SAWN, WEATHERED, random() ** 1.4 * 0.72), between(random, 0.93, 1.05));
@@ -36,10 +39,10 @@ export function bulb(b: MeshBuilder, x: number, y: number, z: number, size = 2.1
 }
 
 /** A launch ramp: planked deck, hazard-striped lip, wings, and a slatted bank with the sponsors on it. */
-export function kicker(b: MeshBuilder, ramp: Ramp, signs: SignSheet['signs'], random: Random): Light[] {
+export function kicker(b: MeshBuilder, ramp: Ramp, signs: SignSheet['signs'], random: Random, card?: Card): Light[] {
   const { halfLength: hl, halfWidth: hw } = ramp;
   const { lip, height, bank, wing } = KICKER;
-  const scheme = pick(random, SCHEMES);
+  const crew = crewOf(ramp, card);
   const deck = hw - wing;
   b.place(ramp.x, ramp.y, 0, ramp.angle);
 
@@ -105,8 +108,8 @@ export function kicker(b: MeshBuilder, ramp: Ramp, signs: SignSheet['signs'], ra
       const [b0, b1] = [across(u0, tip), across(u1, tip)];
       if (b0 <= 0 && b1 <= 0) continue;
       if (a0 >= arm && a1 >= arm) continue;
-      if (a0 <= 0 && a1 <= 0) bands.push({ from: [-b0, -b1], to: [b0, b1], ink: scheme.mark });
-      else bands.push({ from: [-b0, -b1], to: [-a0, -a1], ink: scheme.mark }, { from: [a0, a1], to: [b0, b1], ink: scheme.mark });
+      if (a0 <= 0 && a1 <= 0) bands.push({ from: [-b0, -b1], to: [b0, b1], ink: crew.mark });
+      else bands.push({ from: [-b0, -b1], to: [-a0, -a1], ink: crew.mark }, { from: [a0, a1], to: [b0, b1], ink: crew.mark });
     }
     bands.sort((p, q) => p.from[0] + p.from[1] - q.from[0] - q.from[1]);
     plank(u0, u1, bands);
@@ -130,7 +133,7 @@ export function kicker(b: MeshBuilder, ramp: Ramp, signs: SignSheet['signs'], ra
       const cuts = [edges[0], ...folds.map((f): [number, number] => [f, f]), edges[1]];
       for (let k = 0; k + 1 < cuts.length; k++) {
         if (cuts[k + 1][0] - cuts[k][0] < 0.2 && cuts[k + 1][1] - cuts[k][1] < 0.2) continue;
-        b.ink(tint(rgb(scheme.lip[i % 2]), between(random, 0.96, 1.03)));
+        b.ink(tint(rgb(crew.lip[i % 2]), between(random, 0.96, 1.03)));
         patch(u0, u1, cuts[k], cuts[k + 1], 0.5);
       }
     }
@@ -151,7 +154,7 @@ export function kicker(b: MeshBuilder, ramp: Ramp, signs: SignSheet['signs'], ra
   }
 
   // Wings: planks down the slope, in the crew's colour
-  const wingInk = rgb(scheme.wing);
+  const wingInk = rgb(crew.wing);
   for (const side of [-1, 1]) {
     const [inner, outer] = [side * (deck + 1.4), side * hw];
     const slab = (u0: number, u1: number, ink: Rgb, lift = 0) => {
@@ -174,7 +177,7 @@ export function kicker(b: MeshBuilder, ramp: Ramp, signs: SignSheet['signs'], ra
 
   // The bank: slats over the dark, then the boards
   const slats = 8, run = (hl - lip - 2.4) / slats;
-  const bankInk = rgb(scheme.bank);
+  const bankInk = rgb(crew.bank);
   for (let i = 0; i < slats; i++) {
     const u0 = lip + 2.4 + i * run, u1 = u0 + run - 1.7;
     let v = -deck + 1.4;

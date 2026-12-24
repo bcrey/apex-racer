@@ -7,8 +7,9 @@ import { rampsInRect, STUNT_CELL, type Ramp } from '../stuntPark';
 import { getGridSlotPosition } from '../track';
 import { Brush, type Mark } from './brush';
 import { Gallery, GRID_AREA } from './landmarks';
-import { areaOf, chance, fieldAt, RUNWAY, RUNWAYS, runwayGap, touching, type Area } from './lotPlan';
+import { areaOf, chance, fieldAt, groundAt, RUNWAY, RUNWAYS, runwayGap, touching, type Area } from './lotPlan';
 import type { Stencils } from './stencils';
+import { crewOf } from './stuntProps';
 
 /** What belongs to one kicker. */
 type RunUp = { approach: Area | null; landing: Area | null };
@@ -80,15 +81,15 @@ export class LotPainter {
   private crew(marks: Mark[], ramp: Ramp) {
     const { approach, landing } = this.runUp(ramp);
     const b = new Brush(this.stencils, ramp.x, ramp.y, ramp.angle, 0.14);
-    const onTarmac = (area: Area) => runwayGap(area.x, area.y) < 0;
+    const ink = ({ x, y }: Area) => (runwayGap(x, y) < 0 || groundAt(x, y).deep ? 'cream' : crewOf(ramp).ground);
     if (approach) {
       const at = -ramp.halfLength - APPROACH.foot - APPROACH.long;
-      b.piece('arrow', at, 0, APPROACH.long / 120, onTarmac(approach) ? 'cream' : 'navy');
+      b.piece('arrow', at, 0, APPROACH.long / 120, ink(approach));
       for (let n = 0; n < 4; n++) for (const side of [-1, 1]) b.put('lamp', at + APPROACH.long * (0.86 - n * 0.6), side * (APPROACH.wide + 24), 5, 5, n ? 'mustard' : 'vermilion', { wear: 0 });
     }
     if (landing) {
       for (const side of [-1, 1]) {
-        b.bar(LANDING.far, side * 62, LANDING.long, 22, onTarmac(landing) ? 'cream' : 'navy');
+        b.bar(LANDING.far, side * 62, LANDING.long, 22, ink(landing));
         for (let n = 0; n < 2; n++) b.put('skid', LANDING.far + 30 - n * 70, side * 10.5 + (n - 0.5) * 24, 74 + n * 20, 2.8, 'rubber', { turn: (n - 0.5) * 0.05, wear: 0.4, b: chance(Math.round(ramp.x), Math.round(ramp.y), n + side) });
       }
     }
