@@ -11,8 +11,21 @@ export type RacingPoint = {
 };
 
 const STEP = 24;
-/** How close to the edge the line may run. */
-const MARGIN = 40;
+/** How close to the edge the line may run before its bends are rounded off, which brings it closer. */
+const MARGIN = 56;
+
+/** The same loop drawn with `count` points, each as far from the next. */
+function evenly(loop: { x: number; y: number }[], count: number) {
+  const lengths = loop.map((p, i) => Math.hypot(loop[(i + 1) % loop.length].x - p.x, loop[(i + 1) % loop.length].y - p.y));
+  const step = lengths.reduce((sum, l) => sum + l, 0) / count;
+  let i = 0, before = 0;
+  return Array.from({ length: count }, (_, k) => {
+    while (i < loop.length - 1 && before + lengths[i] < k * step) before += lengths[i++];
+    const a = loop[i], b = loop[(i + 1) % loop.length];
+    const t = lengths[i] ? (k * step - before) / lengths[i] : 0;
+    return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+  });
+}
 
 export function racingLine(): RacingPoint[] {
   const centre: { x: number; y: number }[] = [];
@@ -22,7 +35,7 @@ export function racingLine(): RacingPoint[] {
     for (let k = 0; k < n; k++) centre.push({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n });
   }
   const n = centre.length;
-  const line = centre.map((p) => ({ ...p }));
+  let line = centre.map((p) => ({ ...p }));
   const reach = HALF_TRACK_WIDTH - MARGIN;
   const nearest = (p: { x: number; y: number }) => {
     let best = Infinity, x = 0, y = 0;
@@ -50,6 +63,14 @@ export function racingLine(): RacingPoint[] {
       }
     }
   }
+  // No car turns on a point: rounds off each bend, and spaces the points evenly again
+  for (let pass = 0; pass < 22; pass++) {
+    line = line.map((p, i) => {
+      const a = line[(i + n - 1) % n], b = line[(i + 1) % n];
+      return { x: (a.x + p.x * 2 + b.x) / 4, y: (a.y + p.y * 2 + b.y) / 4 };
+    });
+  }
+  line = evenly(line, n);
   const bend = line.map((p, i) => {
     const a = line[(i + n - 5) % n], b = line[(i + 5) % n];
     const turn = Math.atan2(b.y - p.y, b.x - p.x) - Math.atan2(p.y - a.y, p.x - a.x);

@@ -6,31 +6,34 @@ import { INK, mixRgb, rgb } from './look';
 import { PRECISION } from './shaders';
 import { createRandom } from './textures';
 
-/** Bytes per corner: x, y, distance along the mark, then side, strength, surface and a seed. */
+/** Bytes per corner: x, y, distance along the mark, then side, strength, surface with half the width, and a seed. */
 const STRIDE = 16;
 const CORNERS_PER_PIECE = 4;
 
-/** What was driven over. */
-export const MARK = { rubber: 0, grass: 1, sand: 2 } as const;
+/** What was driven over, and the groove that everyone before you has worn. */
+export const MARK = { rubber: 0, grass: 1, sand: 2, groove: 3 } as const;
 export type MarkKind = (typeof MARK)[keyof typeof MARK];
 
 const VERTEX = `
 ${PRECISION}
 layout(location = 0) in vec3 aAt;       // x, y, distance along
-layout(location = 1) in vec4 aMark;     // side, strength, surface, seed
+layout(location = 1) in vec4 aMark;     // side, strength, surface + 4 * half the width, seed
 uniform mat4 uCamera;
 out vec2 vAt;
 out float vAlong;
 out float vSide;
 out float vStrength;
 flat out int vKind;
+flat out float vHalf;
 flat out float vSeed;
 void main() {
   vAt = aAt.xy;
   vAlong = aAt.z;
   vSide = aMark.x / 127.5 - 1.0;
   vStrength = aMark.y / 255.0;
-  vKind = int(aMark.z + 0.5);
+  int packed = int(aMark.z + 0.5);
+  vKind = packed & 3;
+  vHalf = float(packed >> 2);
   vSeed = aMark.w / 255.0;
   gl_Position = uCamera * vec4(aAt.xy, 0.0, 1.0);
 }
@@ -47,19 +50,33 @@ in float vAlong;
 in float vSide;
 in float vStrength;
 flat in int vKind;
+flat in float vHalf;
 flat in float vSeed;
-uniform float uWorn;    // 1 for the old line, already bleached by the sun
+uniform float uWorn;    // 1 for the marks of races past, bleached by the sun
 out vec4 outColor;
 void main() {
-  float streak = texture(uGrain, vec2(vAlong * 0.0052 + vSeed, vSide * 0.030 + vSeed * 7.0)).b;
   float fine = texture(uGrain, vAt * 0.011).r;
+  if (vKind == ${MARK.groove}) {
+    // Long dry-brush streaks that run with the traffic: a wide stain, a darker
+    // middle, and the paths of the left and right wheels. All of it heavier in
+    // the corners, which is what the strength stands for here
+    float across = vSide * vHalf;
+    float broad = texture(uGrain, vec2(vAlong * 0.0011, across * 0.0120)).b;
+    float close = texture(uGrain, vec2(vAlong * 0.0013 + 0.37, across * 0.0125 + 0.61)).b;
+    float track = (abs(across) - 13.0) / 8.0, middle = (across - 3.0) / 36.0;
+    vec3 press = mix(vec3(0.40, 0.32, 0.44), vec3(0.60, 0.64, 0.84), vStrength) * max(vec3(0.0), 1.0 - vec3(vSide * vSide, middle * middle, track * track));
+    vec3 cover = smoothstep(-0.10, 0.10, press * 1.25 - mix(vec3(broad, close, mix(broad, close, 0.5)), vec3(fine), 0.30));
+    outColor = vec4(pow(vec3(0.835, 0.785, 0.875), vec3(dot(cover, vec3(1.0)))), 1.0);
+    return;
+  }
+  float streak = texture(uGrain, vec2(vAlong * 0.0052 + vSeed, vSide * 0.030 + vSeed * 7.0)).b;
   float edge = 1.0 - smoothstep(0.55, 1.0, abs(vSide));
   float cover;
   vec3 tint;
   if (vKind == ${MARK.rubber}) {
     // Tread leaves a dry-brush stroke: solid where pressed hard, streaky where not
     cover = smoothstep(-0.10, 0.10, vStrength * (0.55 + 0.45 * edge) * 1.12 - mix(streak, fine, 0.38)) * edge;
-    tint = mix(${ink(mixRgb(rgb(INK.rubber), [0.52, 0.45, 0.58], 0.6))}, vec3(0.80, 0.76, 0.82), uWorn);
+    tint = mix(${ink(mixRgb(rgb(INK.rubber), [0.52, 0.45, 0.58], 0.6))}, vec3(0.78, 0.73, 0.82), uWorn);
   } else {
     cover = smoothstep(-0.16, 0.16, vStrength * 1.1 - mix(streak, fine, 0.6)) * edge;
     tint = vKind == ${MARK.grass} ? vec3(0.80, 0.66, 0.58) : vec3(0.80, 0.70, 0.68);
@@ -102,7 +119,7 @@ class Ribbons {
     this.dirtyFrom = -1;
   }
 
-  add(a: Corner, b: Corner, c: Corner, d: Corner, from: number, to: number, s0: number, s1: number, kind: MarkKind, seed: number) {
+  add(a: Corner, b: Corner, c: Corner, d: Corner, from: number, to: number, s0: number, s1: number, kind: MarkKind, seed: number, half = 0) {
     const put = (corner: number, p: Corner, along: number, side: number, strength: number) => {
       const at = (this.next * CORNERS_PER_PIECE + corner) * STRIDE;
       this.f32[at / 4] = p.x;
@@ -110,7 +127,7 @@ class Ribbons {
       this.f32[at / 4 + 2] = along;
       this.u8[at + 12] = side;
       this.u8[at + 13] = Math.min(255, Math.max(0, strength * 255));
-      this.u8[at + 14] = kind;
+      this.u8[at + 14] = kind + 4 * Math.min(63, Math.round(half));
       this.u8[at + 15] = seed;
     };
     put(0, a, from, 0, s0);
@@ -223,8 +240,8 @@ export class Rubber {
       const p = line[i % n], m = normal[i % n];
       return [{ x: p.x + m.x * (off - half), y: p.y + m.y * (off - half) }, { x: p.x + m.x * (off + half), y: p.y + m.y * (off + half) }];
     };
-    // One broad stain, then the tracks of single tyres that came in too hot
-    const stroke = (from: number, count: number, offset: number, drift: number, half: number, strength: (t: number, load: number) => number) => {
+    // The groove, then the tracks of single cars that came in too hot
+    const stroke = (from: number, count: number, offset: number, drift: number, half: number, strength: (t: number, load: number) => number, kind: MarkKind = MARK.rubber) => {
       const seed = Math.floor(random() * 255);
       let along = random() * 400;
       let last = 0;
@@ -233,14 +250,12 @@ export class Rubber {
         const [a, b] = at(from + k, o0, half), [c, d] = at(from + k + 1, o1, half);
         const now = strength((k + 1) / count, line[(from + k + 1) % n].load);
         const length = Math.hypot(c.x - a.x, c.y - a.y);
-        this.worn.add(a, b, c, d, along, along + length, last, now, MARK.rubber, seed);
+        this.worn.add(a, b, c, d, along, along + length, last, now, kind, seed, half);
         along += length;
         last = now;
       }
     };
-    for (const [offset, half, weight] of [[-12, 8, 0.62], [12, 8, 0.62], [0, 24, 0.40], [-32, 13, 0.26], [29, 13, 0.26]] as const) {
-      stroke(0, n, offset, 0, half, (_, load) => weight * (0.42 + 0.58 * load));
-    }
+    stroke(0, n, 0, 0, 62, (_, load) => load, MARK.groove);
     for (let i = 0; i < 60; i++) {
       const from = Math.floor(random() * n);
       if (line[from].load < 0.5) continue;

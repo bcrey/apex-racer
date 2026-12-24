@@ -227,7 +227,7 @@ void main() {
   }
 
   vec3 color = printInk(ink * (1.0 + grain * 0.045), vec3(0.0, 0.0, 1.0), sun, grain, 1.0);
-  color += ink * lamps(vWorld, vec3(0.0)) + glow;
+  color += ink * lampsOnGround(vWorld, sun) + glow;
   outColor = vec4(color, 1.0);
 }
 `;

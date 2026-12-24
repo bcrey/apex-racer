@@ -103,10 +103,21 @@ describe('V3 engine sound', () => {
   });
 
   it('keeps its resonances where they are while the revs move', () => {
-    // Trumpets and body hold the band around 850 Hz up whichever order is passing through it
-    for (const [rpm, o] of [[8500, 6], [5667, 9]]) {
+    // The rear trumpets ring near 830 Hz and the front ones near 1090 Hz, whichever order is passing through
+    for (const [ring, orders] of [[830, [6, 7.5, 9]], [1090, [7.5, 9, 10.5]]] as const) {
+      for (const o of orders) {
+        const rpm = (ring * 60) / o;
+        const x = engineAt(rpm, 1);
+        assert.ok(order(x, rpm, o) > order(x, rpm, o + 3) * 1.2, `${ring} Hz: order ${o} at ${rpm.toFixed(0)}`);
+      }
+    }
+  });
+
+  it('howls near the top of a gear without thinning out to a whistle', () => {
+    for (const rpm of [8000, 8400, 8700, 9000]) {
       const x = engineAt(rpm, 1);
-      assert.ok(order(x, rpm, o) > order(x, rpm, o + 3) * 1.2, `order ${o} at ${rpm}`);
+      const [top, ...rest] = [1.5, 3, 4.5, 6, 7.5, 9, 10.5, 12].map((o) => order(x, rpm, o) ** 2).sort((a, b) => b - a);
+      assert.ok(top < rest.reduce((sum, power) => sum + power, 0) * 1.5, `${rpm}: one tone drowns the others`);
     }
   });
 });
