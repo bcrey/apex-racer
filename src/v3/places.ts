@@ -13,6 +13,7 @@ import { agave, hedge, lemon, palm, stook, vineRow } from './plants';
 import { armco, board, bush, cypress, flag, grandstand, lampPost, olive, pine, rock, tyreWall } from './props';
 import { SPONSORS, type SignId } from './signs';
 import type { Site } from './site';
+import { createRandom } from './textures';
 import {
   cargo, farm, festoon, gulls, lantern, marquee, marshalPost, onlookers, pitBuilding, railFence, shade, startGantry, sunbather, tent, tyreStack,
 } from './trackside';
@@ -127,17 +128,37 @@ function flagRow(site: Site, x0: number, y0: number, x1: number, y1: number, cou
 
 // ---------------------------------------------------------------- the circuit
 
-/** Joints in the tarmac. They pass under the car like telegraph poles past a train. */
+/**
+ * The tarmac was laid in pieces, no two from the same batch, and mended since.
+ * Its joints pass under the car like telegraph poles past a train.
+ */
 function roadworks({ paint, random }: Site) {
   const tar = mixRgb(rgb(INK.roadWorn), rgb(INK.navy), 0.34);
+  const batches: Rgb[] = [[1.10, 1.075, 1.03], [0.90, 0.90, 0.95], [1, 1, 1], [1.05, 1.01, 0.965], [0.95, 0.955, 1.0]];
+  // Its own dice, so nothing planted after it moves
+  const dice = createRandom(56);
+  let batch = 0;
   for (let i = 0; i + 1 < trackPoints.length; i++) {
     const [a, b] = [trackPoints[i], trackPoints[i + 1]];
     const length = Math.hypot(b.x - a.x, b.y - a.y);
     const [ux, uy] = [(b.x - a.x) / length, (b.y - a.y) / length];
     const at = (s: number, d: number): Pair => [a.x + ux * s - uy * d, a.y + uy * s + ux * d];
+    let last: Pair | null = null;
     for (let s = 130 + random() * 60; s < length - 120; s += 130 + random() * 170) {
       const skew = (random() - 0.5) * 10;
       paint.shape([at(s, -191), at(s + 1.7, -191), at(s + 1.7 + skew, 191), at(s + skew, 191)], tar, 0.42);
+      if (last) {
+        const [from, lean] = last;
+        batch = (batch + 1 + Math.floor(dice() * (batches.length - 1))) % batches.length;
+        paint.tint([at(from, -192.5), at(s, -192.5), at(s + skew, 192.5), at(from + lean, 192.5)], batches[batch]);
+        // Dug up once, and filled in with whatever was on the lorry
+        if (dice() < 0.42 && s - from > 150) {
+          const [long, wide] = [44 + dice() * 60, 34 + dice() * 70];
+          const [s0, d0] = [from + 20 + dice() * (s - from - long - 40), (dice() - 0.5) * (330 - wide) - wide / 2];
+          paint.tint([at(s0, d0), at(s0 + long, d0), at(s0 + long, d0 + wide), at(s0, d0 + wide)], [0.90, 0.885, 0.94], 0.10);
+        }
+      }
+      last = [s, skew];
     }
   }
 }
