@@ -197,18 +197,19 @@ export class CarEffects {
     }
   }
 
-  /** The front tyres hit the foot of a jump: a puff each, and the dust that lay on the planks jumps. */
+  /** The front tyres hit the foot of a jump, and the dust that lay along its edge jumps. */
   private runUp(m: Motion, hard: number, height: number) {
     const { smoke, chips } = this.stage;
     const cos = Math.cos(m.angle), sin = Math.sin(m.angle);
-    for (const side of [-1, 1]) {
-      const x = m.x + AXLE_FRONT * cos - side * TRACK_FRONT * sin, y = m.y + AXLE_FRONT * sin + side * TRACK_FRONT * cos;
-      for (let i = 0; i < 2 + hard * 5; i++) {
-        smoke.puff({ x: x + jitter(6), y: y + jitter(6), z: height + 1, vx: m.vx * 0.3 - side * sin * (1 + hard * 2) + jitter(1.2), vy: m.vy * 0.3 + side * cos * (1 + hard * 2) + jitter(1.2), size: 0.34 + hard * 0.26, dense: 0.2 + hard * 0.28, dust: 0.8, life: 0.3 + hard * 0.25, rise: 0.08 });
-      }
-      for (let i = 0; i < hard * 5; i++) {
-        chips.add({ x, y, z: height + 1, vx: m.vx * (0.5 + Math.random() * 0.3) - side * sin * 2 + jitter(2), vy: m.vy * (0.5 + Math.random() * 0.3) + side * cos * 2 + jitter(2), vz: 1 + Math.random() * 2.4, size: 0.45 + Math.random() * 0.6, stretch: 1.6, ink: chipInk.stone(), life: 26 + Math.random() * 20 });
-      }
+    const at = (across: number) => ({ x: m.x + AXLE_FRONT * cos - across * sin, y: m.y + AXLE_FRONT * sin + across * cos });
+    const count = 8 + Math.round(hard * 26);
+    for (let i = 0; i < count; i++) {
+      const across = ((i + Math.random()) / count - 0.5) * 34, out = across * (0.05 + hard * 0.13) + jitter(0.8), along = 0.06 + Math.random() * 0.2;
+      smoke.puff({ ...at(across), z: height + 0.5, vx: m.vx * along - sin * out, vy: m.vy * along + cos * out, size: 0.30 + hard * 0.22, dense: 0.13 + hard * 0.20, dust: 0.9, life: 0.28 + hard * 0.2, rise: 0.05 });
+    }
+    for (let i = 0; i < hard * 14; i++) {
+      const across = jitter(26), out = across * 0.16 + jitter(1.6), along = 0.4 + Math.random() * 0.4;
+      chips.add({ ...at(across), z: height + 1, vx: m.vx * along - sin * out, vy: m.vy * along + cos * out, vz: 1 + Math.random() * 2.4, size: 0.4 + Math.random() * 0.5, stretch: 1.6, ink: chipInk.stone(), life: 26 + Math.random() * 20 });
     }
   }
 
