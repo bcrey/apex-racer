@@ -6,6 +6,8 @@ import { Chips } from './chips';
 import { createShadowTarget, textureFromBytes, textureFromCanvas, type GL, type Program, type Target } from './gl';
 import { Lights, type Light } from './lights';
 import { moodAt, type Mood } from './look';
+import { LooseThings, type LooseProp } from './loose';
+import type { StaticMesh } from './mesh';
 import { Rubber } from './rubber';
 import { SceneryRenderer } from './scenery';
 import { paintSigns, type SignSheet } from './signs';
@@ -57,6 +59,8 @@ export class V3Renderer {
   readonly rubber: Rubber;
   readonly smoke: Smoke;
   readonly chips: Chips;
+  /** What the cars have knocked over. */
+  readonly loose: LooseThings<StaticMesh>;
   private readonly lights: Lights;
   private pixelRatio = 1;
   private readonly shadowRect = new Float32Array(4);
@@ -65,6 +69,8 @@ export class V3Renderer {
   /** The world whose solid things the lights know about, and the area each world last asked for. */
   private surveyed: World | null = null;
   private readonly plans = new Map<World, Rect>();
+  /** Where things have been lifted out or put back since the lights last looked. */
+  private disturbed: Rect | null = null;
 
   /** Builds the renderer and one level in short pieces, so the page stays awake, and draws a rehearsal frame. */
   static async open(canvas: HTMLCanvasElement, level: V3Level) {
@@ -103,6 +109,10 @@ export class V3Renderer {
     this.smoke = new Smoke(gl);
     this.chips = new Chips(gl);
     this.lights = new Lights(gl);
+    this.loose = new LooseThings<StaticMesh>({
+      lift: (patch, prop) => { this.scenery.lift(patch, prop); this.disturb(prop); },
+      replace: (patch, prop, gone) => { this.scenery.replace(patch, prop, gone); if (!gone) this.disturb(prop); },
+    });
     this.empty = gl.createVertexArray()!;
   }
 
@@ -122,11 +132,19 @@ export class V3Renderer {
     const world = this.place(level);
     for (const _ of this.unbuilt(world));
     if (world !== this.world) {
+      this.loose.reset();
+      this.disturbed = null;
       this.world = world;
       this.surveyed = null;
       this.rubber.wear(world.line ?? []);
     }
     return world;
+  }
+
+  private disturb({ x, y, half }: LooseProp) {
+    const reach = half[0] + half[1] + 8, d = this.disturbed ??= { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+    [d.left, d.right] = [Math.min(d.left, x - reach), Math.max(d.right, x + reach)];
+    [d.top, d.bottom] = [Math.min(d.top, y - reach), Math.max(d.bottom, y + reach)];
   }
 
   /** Draws one of everything at stamp size: shaders are compiled now and not in the middle of a lap. */
@@ -171,18 +189,25 @@ export class V3Renderer {
     const seen = camera.visibleRect(0);
     const { world } = this;
     const plan = world.prepare(seen, frame.cars, frame.time) ?? (this.surveyed === world ? null : this.plans.get(world));
+    const solids = world.solids ?? world.patches;
     if (plan) {
-      this.lights.survey(world.solids ?? world.patches, plan);
+      this.lights.survey(solids, plan);
       this.surveyed = world;
       this.plans.set(world, plan);
+      this.disturbed = null;
+    } else if (this.disturbed && this.mood.night > 0.02) {
+      this.lights.survey(solids, this.plans.get(world)!, this.disturbed);
+      this.disturbed = null;
     }
+    this.loose.watch(world.patches);
+    this.loose.tidy(seen);
     this.placeShadow(seen);
     const near = (car: CarPose) => car.x > seen.left - 60 && car.x < seen.right + 60 && car.y > seen.top - 60 && car.y < seen.bottom + 60;
     const cars = world.parked ? [...frame.cars, ...world.parked.filter(near)] : frame.cars;
     const grainScale = this.grainScale(frame.camera.zoom);
     const uniforms = (program: Program) => this.sceneUniforms(program);
     const shadowUniforms = (program: Program) => this.shadowUniforms(program);
-    const stage = { time: frame.time, cheer: frame.cheer, grainScale, fade: frame.focus && !world.open ? [frame.focus.x, frame.focus.y, 46] : [0, 0, -1], screen: 6 * this.pixelRatio };
+    const stage = { time: frame.time, cheer: frame.cheer, grainScale, fade: frame.focus && !world.open ? [frame.focus.x, frame.focus.y, 58] : [0, 0, -1], screen: 6 * this.pixelRatio };
 
     // Shadows. The map is laid out in world directions, which mirrors nothing,
     // so faces keep their usual winding there
@@ -194,10 +219,11 @@ export class V3Renderer {
     gl.disable(gl.CULL_FACE);
     gl.disable(gl.BLEND);
     gl.clear(gl.DEPTH_BUFFER_BIT);
-    this.scenery.drawShadow(world.patches, this.shadowReach(seen), stage, shadowUniforms);
+    const alpha = frame.alpha ?? 1;
+    const knocked = { pieces: this.loose.pieces, alpha };
+    this.scenery.drawShadow(world.patches, knocked, this.shadowReach(seen), stage, shadowUniforms);
     this.car.drawShadow(cars, shadowUniforms);
 
-    const alpha = frame.alpha ?? 1;
     this.lights.gather([...(frame.lights ?? []), ...(world.movingLights?.(frame.time, this.mood.night) ?? []), ...(this.mood.night > 0.05 ? world.lamps.map((l) => ({ ...l, color: dimmed(l.color, this.mood.night) })) : [])], seen);
     this.smoke.gather(camera, alpha, uniforms);
 
@@ -215,15 +241,17 @@ export class V3Renderer {
     gl.enable(gl.CULL_FACE);
     gl.frontFace(gl.CW);
     this.car.draw(cars, uniforms);
-    this.scenery.draw(world.patches, camera.visibleRect(TALLEST), stage, uniforms);
+    this.scenery.draw(world.patches, knocked, camera.visibleRect(TALLEST), stage, uniforms);
     gl.disable(gl.CULL_FACE);
     gl.bindVertexArray(this.empty);
     world.drawGround(seen, grainScale, this.smoke.texture, uniforms);
-    this.rubber.draw(true, uniforms);
+    this.rubber.draw(alpha, uniforms);
     this.chips.draw(alpha, uniforms);
     this.car.drawGhosts(frame.cars, uniforms);
     gl.bindVertexArray(this.empty);
-    this.smoke.draw(camera, this.mood.sun, grainScale, frame.focus ? [frame.focus.x, frame.focus.y, 0.55] : [0, 0, 0], uniforms);
+    this.smoke.draw(camera, grainScale, frame.focus ? [frame.focus.x, frame.focus.y, 26] : [0, 0, 0], uniforms);
+    gl.bindVertexArray(this.empty);
+    world.drawAir?.(frame.time, this.mood.night, uniforms);
     gl.bindVertexArray(null);
   }
 

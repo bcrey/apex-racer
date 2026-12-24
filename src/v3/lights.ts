@@ -68,20 +68,26 @@ flat in vec3 vBeam;
 out vec4 outColor;
 void main() {
   float r = length(vAt);
-  float window = 1.0 - pow(min(1.0, r / vPlace.z), 4.0);
-  window *= window;
   float h = max(4.0, vPlace.w);
   float light;
   if (vBeam.y > 0.0) {
     vec2 dir = vec2(cos(vBeam.x), sin(vBeam.x));
-    float off = abs(atan(dir.x * vAt.y - dir.y * vAt.x, dot(dir, vAt)));
-    float cone = 1.0 - smoothstep(vBeam.y * 0.62, vBeam.y, off);
-    float heart = 1.0 - smoothstep(0.0, vBeam.y * 0.75, off);
-    light = cone * (0.62 + 0.55 * heart) * window / (1.0 + pow(r / (vPlace.z * 0.36), 1.7));
+    float side = atan(dir.x * vAt.y - dir.y * vAt.x, dot(dir, vAt)) / vBeam.y;
+    // Laid down with a dry brush, in strokes that run the way the light does
+    float brush = texture(uGrain, vec2(r * 0.0011, side * 0.17 + 0.37)).b - 0.5;
+    float drag = smoothstep(30.0, 260.0, r);
+    float off = abs(side) + brush * 0.17 * drag;
+    float cone = 1.0 - smoothstep(0.66, 0.98, off);
+    float heart = 1.0 - smoothstep(0.0, 0.75, off);
+    float far = r * (1.0 + brush * 0.36 * drag);
+    float window = 1.0 - pow(min(1.0, far / vPlace.z), 4.0);
+    light = cone * (0.62 + 0.55 * heart) * window * window / (1.0 + pow(far / (vPlace.z * 0.36), 1.7));
     // A lamp on a tower leaves the ground at its foot dark
     if (h > 40.0) light *= smoothstep(h * 0.8, h * 3.2, r);
   } else {
-    light = window * pow(h * h / (h * h + r * r), 1.25);
+    float far = r * (1.0 + (texture(uGrain, (vPlace.xy + vAt) * vec2(0.0013, 0.0052)).b - 0.5) * 0.34);
+    float window = 1.0 - pow(min(1.0, r / vPlace.z), 4.0);
+    light = window * window * pow(h * h / (h * h + far * far), 1.25);
   }
   if (light < 0.002) discard;
   if (vBeam.z > 0.5) {
@@ -153,8 +159,8 @@ export class Lights {
   get allPrograms() { return [this.program]; }
   get texture() { return this.target.texture; }
 
-  /** Draws the plan of everything solid at bumper height. */
-  survey(patches: StaticMesh[], map: Rect) {
+  /** Draws the plan of everything solid at bumper height, or only the part of it where something has `changed`. */
+  survey(patches: StaticMesh[], map: Rect, changed: Rect = map) {
     const { gl } = this;
     const width = Math.ceil((map.right - map.left) / BLOCK_TEXEL), height = Math.ceil((map.bottom - map.top) / BLOCK_TEXEL);
     const plan = (this.plan ??= new Program(gl, 'plan', BLOCK_VERTEX, BLOCK_FRAGMENT));
@@ -165,15 +171,19 @@ export class Lights {
     this.blockRect.set([map.left, map.top, 1 / (map.right - map.left), 1 / (map.bottom - map.top)]);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.block.framebuffer);
     gl.viewport(0, 0, width, height);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(Math.floor((changed.left - map.left) / BLOCK_TEXEL), Math.floor((changed.top - map.top) / BLOCK_TEXEL), Math.ceil((changed.right - changed.left) / BLOCK_TEXEL) + 1, Math.ceil((changed.bottom - changed.top) / BLOCK_TEXEL) + 1);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);
     plan.use().f4('uBlockRect', this.blockRect);
-    for (const { vao, casting } of patches) {
+    for (const { vao, casting, box } of patches) {
+      if (box.right < changed.left || box.left > changed.right || box.bottom < changed.top || box.top > changed.bottom) continue;
       gl.bindVertexArray(vao);
       gl.drawElements(gl.TRIANGLES, casting, gl.UNSIGNED_INT, 0);
     }
+    gl.disable(gl.SCISSOR_TEST);
     gl.bindVertexArray(null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }

@@ -1,41 +1,65 @@
-// Tyre smoke and dust. Puffs are added up in a small off-screen picture, and
-// that picture is then printed over the scene as one cloud: a cream lit side, a
-// lilac shaded side and a grainy cut edge, instead of a pile of soft dots.
+// Tyre smoke and dust. Every puff is a round hill. The hills are laid over each
+// other in a small off-screen picture that keeps the highest one everywhere,
+// and that relief is then printed over the scene as one cloud: three flat
+// tones, creases where puffs meet, and a scalloped edge.
 import type { Camera } from './camera';
-import { canRenderHalfFloat, createBuffer, createColorTarget, createVertexArray, disposeTarget, Program, type GL, type Target } from './gl';
+import { createBuffer, createColorTarget, createVertexArray, disposeTarget, Program, type GL, type Target } from './gl';
 import { LIGHTING, PRECISION } from './shaders';
 
-const MOST = 520;
-const FLOATS = 7;
-/** Height the smoke picture counts in, in world units. */
-const TALL = 64;
+const MOST = 700;
+const FLOATS = 11;
+/** Height the smoke picture counts in, in world units: above the ground, and of the relief. */
+export const SMOKE_TALL = 64;
+/** Relief lower than this is clear air. */
+const EDGE = 2.4;
+/** Pixels of the smoke picture for each CSS pixel of the screen. */
+const DETAIL = 0.7;
 
 const PUFF_VERTEX = `
 ${PRECISION}
 layout(location = 0) in vec4 aPuff;    // x, y, height, radius
-layout(location = 1) in vec3 aBody;    // density, dust share, freshness
+layout(location = 1) in vec4 aBody;    // density, dust share, relief, seed
+layout(location = 2) in vec3 aTrail;   // how far it is still drawn out along the way the tyre went, and how torn it is
 uniform mat4 uCamera;
 uniform vec2 uSquash;                  // screen units per world unit at w = 1
+uniform float uTime;
 out vec2 vAt;
+out vec2 vCloth;
 flat out vec4 vOut;
+flat out float vSeed;
+flat out float vTorn;
 void main() {
   vAt = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
   vec4 at = uCamera * vec4(aPuff.xyz, 1.0);
-  at.xy += vAt * aPuff.w * uSquash;
+  vec2 drawn = (uCamera * vec4(aTrail.xy, 0.0, 0.0)).xy / uSquash;
+  float far = length(drawn);
+  vec2 way = drawn / max(far, 0.001);
+  at.xy += (vAt * aPuff.w + way * dot(vAt, way) * far) * uSquash;
   gl_Position = at;
-  vOut = vec4(aBody.x * (1.0 - aBody.y), aBody.x * aBody.y, aBody.x * aPuff.z / ${TALL.toFixed(1)}, aBody.x * aBody.z);
+  vOut = vec4(aBody.x * (1.0 - aBody.y), aBody.x * aBody.y, aBody.x * aPuff.z / ${SMOKE_TALL.toFixed(1)}, aBody.z / ${SMOKE_TALL.toFixed(1)});
+  vSeed = aBody.w;
+  vTorn = aTrail.z;
+  // Holes open in the same places in every puff, so the cloud tears as one
+  vCloth = (aPuff.xy + vec2(vAt.x, -vAt.y) * aPuff.w - vec2(uTime * 16.0, uTime * 3.2)) * 0.0046;
 }
 `;
 const PUFF_FRAGMENT = `
 ${PRECISION}
+uniform sampler2D uGrain;
 in vec2 vAt;
+in vec2 vCloth;
 flat in vec4 vOut;
+flat in float vSeed;
+flat in float vTorn;
 out vec4 outColor;
 void main() {
-  float r = dot(vAt, vAt);
-  if (r > 1.0) discard;
-  float soft = (1.0 - r) * (1.0 - r);
-  outColor = vOut * soft;
+  // No puff is quite round
+  vec2 q = vAt * 1.15 + 0.13 * sin(vAt.yx * vec2(4.3, 4.9) + vSeed * vec2(1.0, 1.7));
+  float hill = 1.0 - dot(q, q);
+  // An old puff is eaten away from its edge and from holes within, but what is left keeps its shape
+  float left = hill - vTorn * (0.1 + 1.6 * texture(uGrain, vCloth).g);
+  if (left < 0.0) discard;
+  outColor = vec4(vOut.rgb * hill * hill, vOut.a * hill * smoothstep(0.0, mix(0.02, 0.24, vTorn), left));
 }
 `;
 
@@ -54,62 +78,74 @@ ${LIGHTING}
 uniform sampler2D uSmoke;
 uniform mat4 uCamera;
 uniform mat3 uToGround;     // screen to ground plane
-uniform vec2 uTowardSun;    // short step towards the sun, in smoke picture coordinates
+uniform vec2 uUnit;         // one world unit, in smoke picture coordinates
 uniform float uGrainScale;
-uniform vec3 uKeep;         // the car nothing may hide: x, y, how much to thin the smoke
+uniform vec3 uKeep;         // the car nothing may hide: x, y, how far the smoke draws back from it
 in vec2 vUv;
 out vec4 outColor;
-void main() {
-  vec4 s = texture(uSmoke, vUv);
-  float thick = s.r + s.g;
-  if (thick < 0.035) discard;
-  float height = s.b / thick * ${TALL.toFixed(1)};
 
-  // Where this bit of smoke hangs in the world
+float relief(vec2 uv) { return texture(uSmoke, uv).a * ${SMOKE_TALL.toFixed(1)}; }
+
+void main() {
   vec3 g = uToGround * vec3(vUv * 2.0 - 1.0, 1.0);
   vec2 ground = g.xy / g.z;
+  // The paper drifts along with the wind, so its grain does not crawl over the smoke
+  vec2 drift = ground - vec2(uTime * 16.0, uTime * 3.2);
+  vec4 fine = texture(uGrain, drift * uGrainScale);
+  float grain = fine.r - 0.5;
+  // Pushes the outline about, so a row of puffs reads as one torn cloud
+  vec2 pull = vec2(texture(uGrain, drift * 0.0050).g, texture(uGrain, drift.yx * 0.0056 + 0.41).g) - 0.5;
+  vec2 uv = vUv + pull * 13.0 * uUnit;
+  vec4 s = texture(uSmoke, uv);
+  float top = s.a * ${SMOKE_TALL.toFixed(1)};
+  float thick = max(s.r + s.g, 0.001);
+  float height = s.b / thick * ${SMOKE_TALL.toFixed(1)};
+
+  // Where this bit of smoke hangs in the world
   vec3 at = vec3(mix(ground, uEye.xy, height / uEye.z), height);
   vec4 clip = uCamera * vec4(at, 1.0);
   gl_FragDepth = clamp(clip.z / clip.w * 0.5 + 0.5, 0.0, 1.0);
 
-  // Grain drifts along with the wind, so the edges do not crawl over the smoke
-  vec2 drift = at.xy - vec2(uTime * 14.0, uTime * 3.0);
-  float grain = texture(uGrain, drift * uGrainScale * 0.7).r - 0.5;
-  float billow = texture(uGrain, drift * 0.0062).g - 0.5;
-  thick += (billow * 0.34 + grain * 0.20) * smoothstep(0.0, 0.5, thick) * smoothstep(2.4, 0.6, thick);
+  float body = top - uKeep.z * smoothstep(44.0, 14.0, length(at.xy - uKeep.xy)) + grain * 1.3;
+  float cover = smoothstep(${EDGE.toFixed(1)} - 0.55, ${EDGE.toFixed(1)} + 0.55, body);
+  if (cover < 0.02) discard;
 
-  float body = smoothstep(0.30, 0.38, thick);
-  // A thin veil round the outside, printed as loose dots
-  float veil = smoothstep(0.02, -0.02, texture(uGrain, drift * uGrainScale).a - smoothstep(0.08, 0.40, thick) * 0.42);
-  float cover = max(body * 0.92, veil * 0.50);
-  vec2 toCar = at.xy - uKeep.xy;
-  cover *= 1.0 - uKeep.z * smoothstep(34.0, 12.0, length(toCar));
-  if (cover < 0.01) discard;
+  // The slope here, and how much higher the cloud stands on the side of the sun
+  vec2 slope = vec2(relief(uv + vec2(2.2 * uUnit.x, 0.0)) - top, top - relief(uv + vec2(0.0, 2.2 * uUnit.y))) / 2.2;
+  vec3 n = normalize(vec3(-slope, 1.35));
+  vec2 way = normalize(uSun.xy) * vec2(1.0, -1.0) * uUnit;
+  float climb = length(uSun.xy) / uSun.z;
+  float behind = max(relief(uv + way * 11.0) - top - 11.0 / climb, relief(uv + way * 30.0) - top - 30.0 / climb * 0.7);
+  float sun = sunlight(at + vec3(0.0, 0.0, 2.0), 2.0);
+  float light = dot(n, uSun) - smoothstep(-6.0, 9.0, behind) * 0.62 - (1.0 - sun) * 0.42 + grain * 0.13;
 
-  // Smoke between here and the sun puts this side in the shade
-  vec4 near = texture(uSmoke, vUv + uTowardSun);
-  vec4 far = texture(uSmoke, vUv + uTowardSun * 2.6);
-  float ahead = (near.r + near.g) * 0.6 + (far.r + far.g) * 0.4;
-  float light = 0.62 + (thick - ahead) * 0.55 - ahead * 0.10 + grain * 0.34 + billow * 0.30;
-  float sun = sunlight(at, 2.0);
-  light = light * (0.45 + 0.55 * sun) - (1.0 - sun) * 0.12;
-
-  float dusty = s.g / (s.r + s.g);
-  vec3 lit = mix(vec3(0.985, 0.945, 0.865), vec3(0.93, 0.79, 0.56), dusty);
-  vec3 mid = mix(vec3(0.865, 0.785, 0.800), vec3(0.80, 0.62, 0.47), dusty);
-  vec3 deep = mix(vec3(0.665, 0.585, 0.720), vec3(0.60, 0.44, 0.45), dusty);
-  vec3 ink = mix(deep, mid, smoothstep(0.30, 0.38, light));
-  ink = mix(ink, lit, smoothstep(0.54, 0.63, light));
+  // Dust and smoke are two inks: they meet along a ragged edge and never blend
+  float dusty = smoothstep(0.44, 0.56, s.g / thick + grain * 0.35 + pull.x * 0.5);
+  vec3 lit = mix(vec3(1.0, 0.956, 0.870), vec3(0.945, 0.800, 0.565), dusty);
+  vec3 mid = mix(vec3(0.815, 0.735, 0.805), vec3(0.790, 0.600, 0.455), dusty);
+  vec3 deep = mix(vec3(0.555, 0.465, 0.660), vec3(0.610, 0.430, 0.430), dusty);
+  vec3 ink = mix(deep, mid, smoothstep(0.03, 0.09, light));
+  ink = mix(ink, lit, smoothstep(0.43, 0.49, light));
   vec3 color = ink * mix(vec3(1.0), uInkLit * 1.05, uNight);
   color += ink * lamps(vec3(at.xy, min(at.z, 6.0)), vec3(0.0)) * 0.9;
   outColor = vec4(color, cover);
 }
 `;
 
-/** 0 smoke, 1 dust. */
-type Puff = { x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; life: number; from: number; to: number; dense: number; dust: number; swirl: number };
+type Puff = {
+  x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; life: number; from: number; to: number;
+  /** How thick it is, 0 to 1, and how much of it is dust. */
+  dense: number; dust: number;
+  swirl: number; seed: number; trailX: number; trailY: number;
+};
 
-export type PuffSeed = { x: number; y: number; z?: number; vx: number; vy: number; size?: number; dense: number; dust?: number; life?: number; rise?: number; /** Part of a step to wait before appearing. */ late?: number };
+export type PuffSeed = {
+  x: number; y: number; z?: number; vx: number; vy: number; size?: number; dense: number; dust?: number; life?: number; rise?: number;
+  /** Part of a step to wait before appearing. */
+  late?: number;
+  /** Half the way the tyre went while making it: puffs start out drawn along it, so there are no gaps at speed. */
+  trail?: { x: number; y: number };
+};
 
 /** The breeze, in world units per step. Flags and leaves lean the same way. */
 export const WIND = { x: 0.30, y: 0.06 };
@@ -122,20 +158,19 @@ export class Smoke {
   private readonly puffProgram: Program;
   private readonly printProgram: Program;
   private target: Target | null = null;
-  private readonly half: boolean;
   private count = 0;
   private readonly bounds = [0, 0, 1, 1];
   private next = 0;
 
   constructor(private readonly gl: GL) {
-    this.half = canRenderHalfFloat(gl);
     this.buffer = createBuffer(gl, gl.ARRAY_BUFFER, this.data.byteLength, gl.DYNAMIC_DRAW);
     this.vao = createVertexArray(gl, [{
       buffer: this.buffer,
       stride: FLOATS * 4,
       attributes: [
         { location: 0, size: 4, type: gl.FLOAT, offset: 0, divisor: 1 },
-        { location: 1, size: 3, type: gl.FLOAT, offset: 16, divisor: 1 },
+        { location: 1, size: 4, type: gl.FLOAT, offset: 16, divisor: 1 },
+        { location: 2, size: 3, type: gl.FLOAT, offset: 32, divisor: 1 },
       ],
     }]);
     this.puffProgram = new Program(gl, 'puffs', PUFF_VERTEX, PUFF_FRAGMENT);
@@ -151,10 +186,11 @@ export class Smoke {
     this.puffs.length = 0;
   }
 
-  puff({ x, y, z = 2, vx, vy, size = 1, dense, dust = 0, life = 1, rise = 0.16, late = 0 }: PuffSeed) {
+  puff({ x, y, z = 2, vx, vy, size = 1, dense, dust = 0, life = 1, rise = 0.16, late = 0, trail }: PuffSeed) {
     const puff: Puff = {
       x, y, z, vx, vy, vz: rise * (0.7 + Math.random() * 0.6), age: -late, life: (92 + Math.random() * 78) * life,
-      from: (7 + Math.random() * 4) * size, to: (34 + Math.random() * 24) * size, dense, dust, swirl: (Math.random() - 0.5) * 0.05,
+      from: (7 + Math.random() * 4) * size, to: (30 + Math.random() ** 2 * 34) * size, dense, dust, swirl: (Math.random() - 0.5) * 0.05,
+      seed: Math.random() * 6.28, trailX: trail?.x ?? 0, trailY: trail?.y ?? 0,
     };
     if (this.puffs.length < MOST) this.puffs.push(puff);
     else this.puffs[this.next = (this.next + 1) % MOST] = puff;
@@ -191,10 +227,11 @@ export class Smoke {
       const t = age / p.life;
       const back = 1 - alpha;
       const x = p.x - p.vx * back, y = p.y - p.vy * back, z = p.z - p.vz * back;
-      // Grows fast at first, then slowly; thins as it spreads
+      // Grows fast at first, then slowly
       const radius = p.from + (p.to - p.from) * (1 - (1 - t) ** 2.4);
+      const drawn = Math.max(0, 1 - age / 22);
       const at = camera.project(x, y, z);
-      const reach = radius * at.scale + 4;
+      const reach = (radius + Math.hypot(p.trailX, p.trailY) * drawn) * at.scale + 10;
       const u = at.x / camera.width, v = 1 - at.y / camera.height;
       const ru = reach / camera.width, rv = reach / camera.height;
       if (u + ru < 0 || u - ru > 1 || v + rv < 0 || v - rv > 1) continue;
@@ -202,10 +239,11 @@ export class Smoke {
       right = Math.max(right, u + ru);
       bottom = Math.min(bottom, v - rv);
       top = Math.max(top, v + rv);
-      // Already there as it leaves the tyre, at full strength a car's length later
-      const bloom = Math.min(1, (age + 2) / 5);
-      const fade = bloom * (1 - t) ** 1.2;
-      data.set([x, y, z, radius, p.dense * fade, p.dust, Math.max(0, 1 - age / 40)], n * FLOATS);
+      // Already there as it leaves the tyre. It goes by shrinking to flakes, not by turning to glass
+      const born = Math.min(1, (age + 2.5) / 5);
+      const late = Math.max(0, (t - 0.4) / 0.6);
+      const relief = born * (1 - late * late * 0.7) * (2 + radius * 0.85 * Math.sqrt(Math.min(1, p.dense)));
+      data.set([x, y, z, radius, p.dense * born * (1 - t) ** 1.2, p.dust, relief, p.seed, p.trailX * drawn, p.trailY * drawn, late], n * FLOATS);
       n++;
     }
     this.count = n;
@@ -215,7 +253,7 @@ export class Smoke {
     this.bounds[2] = Math.min(1, right);
     this.bounds[3] = Math.min(1, top);
 
-    const width = Math.max(64, Math.round(camera.width * 0.42)), height = Math.max(64, Math.round(camera.height * 0.42));
+    const width = Math.max(64, Math.round(camera.width * DETAIL)), height = Math.max(64, Math.round(camera.height * DETAIL));
     if (!this.target || this.target.width !== width || this.target.height !== height) {
       disposeTarget(gl, this.target);
       this.target = createColorTarget(gl, width, height, true);
@@ -229,28 +267,27 @@ export class Smoke {
     gl.bindVertexArray(this.vao);
     gl.disable(gl.DEPTH_TEST);
     gl.enable(gl.BLEND);
+    // Amounts add up, and of the hills the highest one stays
     gl.blendFunc(gl.ONE, gl.ONE);
+    gl.blendEquationSeparate(gl.FUNC_ADD, gl.MAX);
     setUniforms(this.puffProgram.use());
-    const focal = camera.matrix[0] === 0 ? 1 : camera.focal;
-    this.puffProgram.f2('uSquash', focal * (camera.height / camera.width), focal);
+    this.puffProgram.f2('uSquash', camera.focal * (camera.height / camera.width), camera.focal);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
+    gl.blendEquation(gl.FUNC_ADD);
     gl.disable(gl.BLEND);
     gl.enable(gl.DEPTH_TEST);
     gl.bindVertexArray(null);
   }
 
   /** Prints the cloud over the scene, in depth order with it. */
-  draw(camera: Camera, sun: readonly number[], grainScale: number, keep: ArrayLike<number>, setUniforms: (program: Program) => void) {
+  draw(camera: Camera, grainScale: number, keep: ArrayLike<number>, setUniforms: (program: Program) => void) {
     const { gl } = this;
     if (this.count === 0 || !this.target) return;
     setUniforms(this.printProgram.use());
     gl.activeTexture(gl.TEXTURE4);
     gl.bindTexture(gl.TEXTURE_2D, this.target.texture);
-    // Step far enough towards the sun to see round a puff
-    const reach = 13 * camera.scale;
-    const flat = Math.hypot(sun[0], sun[1]) || 1;
     this.printProgram.i('uSmoke', 4).f4('uBounds', this.bounds).f('uGrainScale', grainScale).f3('uKeep', keep)
-      .f2('uTowardSun', (sun[0] / flat) * reach / camera.width, (-sun[1] / flat) * reach / camera.height);
+      .f2('uUnit', camera.scale / camera.width, camera.scale / camera.height);
     gl.uniformMatrix3fv(this.printProgram.location('uToGround'), false, camera.toGround);
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE);
@@ -259,6 +296,4 @@ export class Smoke {
     gl.depthMask(true);
     gl.disable(gl.BLEND);
   }
-
-  get usesHalfFloat() { return this.half; }
 }

@@ -56,8 +56,14 @@ const lampsOn = (b: MeshBuilder, x: number, y: number, z: number, ink: string) =
 
 export type VehicleKind = 'utilitaria' | 'berlina' | 'spider' | 'furgone' | 'corriera' | 'roulotte';
 
+const SIZE: Record<VehicleKind, readonly [number, number]> = { utilitaria: [17, 9.6], berlina: [24, 11.2], spider: [20.5, 9.8], furgone: [26, 12], corriera: [53, 14], roulotte: [23, 12] };
+
 /** A parked vehicle, nose along `angle`. */
 export function vehicle(land: Scenery, x: number, y: number, angle: number, kind: VehicleKind, random: Random, ink: Ink = pick(random, PAINTS)) {
+  land.loose('heavy', { x, y, angle, half: SIZE[kind], height: 18 }, () => park(land, x, y, angle, kind, random, ink));
+}
+
+function park(land: Scenery, x: number, y: number, angle: number, kind: VehicleKind, random: Random, ink: Ink) {
   const b = land.at(x, y, 0, angle);
   if (kind === 'utilitaria') {
     wheels(b, [-10.5, 10], 7.6, 3.4);
