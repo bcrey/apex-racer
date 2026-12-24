@@ -235,8 +235,6 @@ export class V3Renderer {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.clear(gl.DEPTH_BUFFER_BIT);
-    // Again: the first smoke makes itself a picture, and that takes the grain's place
-    this.bind(0, this.grain);
     this.bind(1, this.shadow.texture);
     this.bind(2, this.lights.on ? this.lights.texture : this.blank);
     this.bind(3, this.signs);

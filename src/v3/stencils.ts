@@ -1,7 +1,7 @@
 // What the station's painters carry with them: an alphabet, the numbers, and
 // the pieces their pictures are made of. One sheet of masks, white where the
 // paint goes; size, ink and place are chosen on the ground.
-import type { GL } from './gl';
+import { createTexture, type GL } from './gl';
 import { letter, setWord, swallow } from './signs';
 
 type Ctx = CanvasRenderingContext2D;
@@ -212,8 +212,7 @@ export function paintSheet(): { canvas: HTMLCanvasElement; stencils: Stencils } 
 /** The sheet as the GPU reads it: a single channel. */
 export function cutStencils(gl: GL): { texture: WebGLTexture; stencils: Stencils } {
   const { canvas, stencils } = paintSheet();
-  const texture = gl.createTexture()!;
-  gl.bindTexture(gl.TEXTURE_2D, texture);
+  const texture = createTexture(gl);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, canvas);
   gl.generateMipmap(gl.TEXTURE_2D);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);

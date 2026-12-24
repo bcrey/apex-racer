@@ -116,10 +116,17 @@ function applyTextureOptions(gl: GL, { filter = 'linear', wrap = 'clamp' }: Text
   );
 }
 
+/** A new texture, bound in a slot that nothing draws from: making one never takes the place of another. */
+export function createTexture(gl: GL) {
+  const texture = gl.createTexture()!;
+  gl.activeTexture(gl.TEXTURE7);
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  return texture;
+}
+
 /** A texture from a canvas (or image). Mipmapped ones also get anisotropic filtering. */
 export function textureFromCanvas(gl: GL, source: TexImageSource, options: TextureOptions = {}) {
-  const texture = gl.createTexture()!;
-  gl.bindTexture(gl.TEXTURE_2D, texture);
+  const texture = createTexture(gl);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, source);
   applyTextureOptions(gl, options);
   if (options.filter === 'mipmap') {
@@ -134,8 +141,7 @@ export function textureFromCanvas(gl: GL, source: TexImageSource, options: Textu
 }
 
 export function textureFromBytes(gl: GL, width: number, height: number, data: Uint8Array, options: TextureOptions = {}) {
-  const texture = gl.createTexture()!;
-  gl.bindTexture(gl.TEXTURE_2D, texture);
+  const texture = createTexture(gl);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
   applyTextureOptions(gl, options);
   if (options.filter === 'mipmap') gl.generateMipmap(gl.TEXTURE_2D);
@@ -146,8 +152,7 @@ export type Target = { framebuffer: WebGLFramebuffer; texture: WebGLTexture; wid
 
 /** An off-screen colour target. `half` asks for 16-bit floats where the GPU can draw to them. */
 export function createColorTarget(gl: GL, width: number, height: number, half = false): Target {
-  const texture = gl.createTexture()!;
-  gl.bindTexture(gl.TEXTURE_2D, texture);
+  const texture = createTexture(gl);
   if (half && canRenderHalfFloat(gl)) {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, width, height, 0, gl.RGBA, gl.HALF_FLOAT, null);
   } else {
@@ -167,8 +172,7 @@ export function canRenderHalfFloat(gl: GL) {
 
 /** A depth-only target read back with hardware shadow comparison. */
 export function createShadowTarget(gl: GL, size: number): Target {
-  const texture = gl.createTexture()!;
-  gl.bindTexture(gl.TEXTURE_2D, texture);
+  const texture = createTexture(gl);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, size, size, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
   applyTextureOptions(gl, {});
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
