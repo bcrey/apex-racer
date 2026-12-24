@@ -1,6 +1,6 @@
 # V3 decisions
 
-Calls made while building V3, and why. Change any of them; most are one number or one file.
+Calls made while building V3, and why. Change any of them: most are one number or one file.
 
 ## Art direction
 
@@ -15,45 +15,72 @@ Turn 1 was mocked up in four styles (`style-mockups.jpg`):
 | Table-top model | The blur hides the road you need to see. |
 | Colour film | A filter rather than a style, and the closest to art of rally. |
 
-**One box of inks.** Every colour comes from `INK` in `src/v3/look.ts`. That is what keeps the car, road, trees and signs in one picture.
+- **One box of inks.** Every colour comes from `INK` in `src/v3/look.ts`. That is what keeps the car, road, trees and signs in one picture.
+- **All art is made by code in this repo**: models, textures, signs, the typeface (Apice) and sounds. Nothing was downloaded. Downloads need your own OK and you were asleep, and paid image generation would have spent your money.
+- **The sponsors are made up, but I could not check the names.** Rondine may be a real tile maker, so here it is a bitter, and Soletto is also a town. Names are easy to change in `src/v3/signs.ts`.
 
-**All art is made by code in this repo**: models, textures, signs, the typeface (Apice) and sounds. Nothing was downloaded. Downloads need your own OK and you were asleep, and paid image generation would have spent your money.
+## Road and camera
 
-## Camera and road
-
-- **The camera is tilted, not straight down.** You see the sides of cars, trees and buildings. The ground is still drawn exactly where the physics says it is: the tarmac edge on screen is where the grip ends. A test checks that nothing tall ever hides that edge.
+- **The camera is tilted, not straight down.** You see the sides of cars, trees and buildings. The ground is still drawn exactly where the physics says it is: the tarmac edge on screen is where the grip ends, and kerbs start on the far side of it. A test checks that nothing tall ever hides that edge.
 - **The camera always looks north**, as in V1 and V2. Turning it with the car would change how the game drives.
-- **Barriers are scenery.** The physics has no collisions, and I was not to change it, so you can drive through a tyre wall. Everything solid is kept off the road and out of the gravel, and parked cars stand back from the corners. If you still end up among the trees, they thin out around your car so you never lose sight of it.
+- **It leads, gently.** It looks further ahead the faster you go, peers a little round the next bend, hangs back when you accelerate and runs on when you brake. It shows at least as much road as V2.
+- **The road is a warm plum grey, much darker than my first one.** A fresh pair of eyes found the first one as light as the grass, with nothing drawn on it. Now it was laid in sections and mended since, and a dark groove is worn in along the quick way round. The groove shows a new driver where to go and rises out of the dark in the headlights.
+- **Every shadow on the ground is one violet ink**, over road and grass alike.
+- **Trees and roofs open up round your car**, in a screen of printer's dots, so you never lose sight of it.
 - **The coast was drawn close to the road** so the sea and harbour are on screen while you race. The layout is untouched.
-- **A dark groove is worn into the road along the quick way round.** The tarmac is 400 units wide and filled the picture with one pale tone. The groove breaks that up, shows a new driver where to go, and rises out of the dark in the headlights. Your own tyre marks are still the darkest thing on the road.
 
-## Stunt Park
+## Running into things
 
-- **It became Capo Apice's old seaplane station**, now home to a flying circus. That gives a flat, open car park a reason to be painted concrete by the sea, and the jumps a reason to be timber.
-- **The ramps are drawn exactly where the physics has them**, and the wheels follow the same height as the planks. The bounce after a landing is drawn at about half size, so the car feels heavy; how it drives is untouched.
-- **A flying car trails green, cream and red**, so a spin can be read from above.
-- **Gulls and beach balls are decoration.** They react to your car, slow nothing down, and other players do not see yours.
-
-## HUD and title
-
-- **V3 has its own printed HUD**: a race programme, a rev counter with the gear, and a postage stamp for the map. V1 and V2 keep the old one.
-- **The touch buttons are in the same places and the same size in all three looks**, so switching never moves the pedals.
-- **The title is a poster with the real circuit rolling by**, in the colour you are about to drive. It opens above the harbour, the prettiest stretch.
-
-## Modes
-
-- **New players start in V3.** Anyone who has already picked V1 or V2 keeps it.
-- **V2 stands in while V3 loads**, and stays if the browser cannot run V3 (it needs WebGL 2).
-- **V3 is a separate download** of about 325 kB, so it does not slow down V1 or V2.
-- **Night belongs to V3.** V1 and V2 have no night, and they had to stay as they are. Turning night on also turns on the headlights.
-- **If a phone takes the graphics memory back** from a page left in the background, V2 stands in and V3 rebuilds itself. The lap carries on.
-- **People who ask their device for less motion** get a camera that follows and nothing else: no shake, no sway.
+- **Things you hit give way.** Tyre walls burst, boards fall flat, parasols go over, parked cars are shoved aside, and people run in time. Houses and grandstands stay put and throw sparks.
+- **None of it costs any speed.** The physics has no collisions, and I was not to change it. This is only how a hit looks, sounds and feels. Walls that stop a car would belong in a new level.
+- **Each player sees their own mess.** When somebody else hits the tyres you see it happen, but where each tyre ends up is worked out on your machine.
+- **Whatever was knocked over is put back** later, once it is out of sight.
 
 ## The car
 
 - **Each driver colour became a livery**, with its own stripe colour. The colour you pick is still your identity on the map and in the HUD.
+- **It leans, squats and dives on springs that only the picture knows about.** They watch the physics and never feed back into it, so all three looks drive the same.
+- **Brake lights are a bar across the tail**, because two small lamps could not be seen by day.
 - **Cars are printed lighter than the ground when they are in shade**, and keep a little warm light at night. Without that, the purple car vanished under trees and the yellow one turned olive.
+- **The ghost is an engraving**: white lines with the road showing through. A see-through car with all its colours was easily mistaken for another driver.
+- **Drift smoke is one sculpted plume**, rooted at both rear tyres. Separate puffs looked like cotton wool.
 - **Rubber stays on the road** instead of fading. In a very long race the oldest marks go first.
+
+## A great drift
+
+- **It is a slide held through a right-angled corner, on the gas, and caught cleanly.** A flick through half a corner gets a smaller answer. My first rule asked for more than any corner here has room for, so nobody would have seen it.
+- **The answer comes at once**: the tail snaps straight, a last burst of smoke, a flame from the pipes, the crowd on its feet, and a word beside the car. The word comes at most every five seconds so it stays special.
+- **It scores nothing.** Lap times are the score.
+
+## Night
+
+- **Night belongs to V3.** V1 and V2 have no night, and they had to stay as they are. Turning it on also turns on the headlights.
+- **Light is painted, not glowing**: brushed beams with a dry edge that follow the nose of the car, lamps with a pool under them, and a lighthouse that sweeps the headland.
+
+## Stunt Park
+
+- **It became Capo Apice's old seaplane station**, now home to a flying circus. That gives a flat, open car park a reason to be painted concrete by the sea, and the jumps a reason to be timber.
+- **The ground is painted for people who look down on it**: one great picture to a field, such as an octopus or a sun, with taxi lines from one to the next. The original is endless and looks the same everywhere, so this is also how you know where you are.
+- **The ramps are drawn exactly where the physics has them**, and the wheels follow the same height as the planks. The bounce after a landing is drawn at about half size, so the car feels heavy; how it drives is untouched.
+- **You see where you will land for the whole flight.** Besides the shadow the sun throws, the ground right under the car darkens: wide and faint from the top of a jump, small and dark just before it lands.
+- **A flying car trails green, cream and red**, so a spin can be read from above.
+- **Gulls, beach balls and passing planes are decoration.** Other players do not see yours.
+
+## HUD and title
+
+- **V3 has its own printed HUD**: a race programme, a rev counter with the gear, and a postage stamp for the map. V1 and V2 keep the old one.
+- **The programme folds up during a race, and the V1, V2, V3 switch stays outside it**, so the whole picture is free and the switch is always one press away.
+- **The touch buttons are in the same places and the same size in all three looks**, so switching never moves the pedals.
+- **The title is a poster**: your car, in the colour you pick, caught mid-slide from the roadside with the village behind it. It is arranged separately for each shape of screen.
+- **START ENGINES never looks disabled.** Without initials it takes you to them.
+
+## Modes
+
+- **New players start in V3.** Anyone who has played before stays in the look they had until they press V3.
+- **The first visit waits up to two and a half seconds on V3's own paper.** If V3 needs longer, V2 stands in until it is ready, and V2 stays if the browser cannot run V3 (it needs WebGL 2).
+- **V3 is a separate download**, so it does not slow down V1 or V2.
+- **If a phone takes the graphics memory back** from a page left in the background, V2 stands in and V3 rebuilds itself. The lap carries on.
+- **People who ask their device for less motion** get a camera that follows and nothing else: no shake, no sway.
 
 ## Speed
 
@@ -66,3 +93,8 @@ Turn 1 was mocked up in four styles (`style-mockups.jpg`):
 - **The two banks breathe through trumpets of different lengths.** With six alike, one tone held 76% of what you hear near the redline, closer to a whistle than a howl. It is now 38% at most.
 - **V1 stays silent and V2 keeps its sound.** The mute button covers all three.
 - Every sound and its licence is in `SOUNDS.md`.
+
+## Weak spots I know of
+
+- Gulls in Stunt Park are small at racing distance.
+- A wheel can dip into the timber for up to four frames where a ramp starts.
