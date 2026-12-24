@@ -31,6 +31,10 @@ export type SceneFrame = {
   lights?: Light[];
   /** How far between physics steps this frame falls, for things that fly. */
   alpha?: number;
+  /** The part of the land to work out shadows and lamps for, when the picture runs on to the horizon. */
+  near?: Rect;
+  /** Fills what neither the land nor anything on it covers: the sky, in a picture that shows one. */
+  backdrop?: (setUniforms: (program: Program) => void) => void;
 };
 
 /** Lets the page answer clicks and keys before going on. */
@@ -176,10 +180,11 @@ export class V3Renderer {
       this.surveyed = world;
       this.plans.set(world, plan);
     }
-    this.placeShadow(seen);
+    const shaded = frame.near ?? seen;
+    this.placeShadow(shaded);
     const near = (car: CarPose) => car.x > seen.left - 60 && car.x < seen.right + 60 && car.y > seen.top - 60 && car.y < seen.bottom + 60;
     const cars = world.parked ? [...frame.cars, ...world.parked.filter(near)] : frame.cars;
-    const grainScale = this.grainScale(frame.camera.zoom);
+    const grainScale = this.grainScale(camera.scale);
     const uniforms = (program: Program) => this.sceneUniforms(program);
     const shadowUniforms = (program: Program) => this.shadowUniforms(program);
     const stage = { time: frame.time, cheer: frame.cheer, grainScale, fade: frame.focus && !world.open ? [frame.focus.x, frame.focus.y, 46] : [0, 0, -1], screen: 6 * this.pixelRatio };
@@ -194,11 +199,11 @@ export class V3Renderer {
     gl.disable(gl.CULL_FACE);
     gl.disable(gl.BLEND);
     gl.clear(gl.DEPTH_BUFFER_BIT);
-    this.scenery.drawShadow(world.patches, this.shadowReach(seen), stage, shadowUniforms);
+    this.scenery.drawShadow(world.patches, this.shadowReach(shaded), stage, shadowUniforms);
     this.car.drawShadow(cars, shadowUniforms);
 
     const alpha = frame.alpha ?? 1;
-    this.lights.gather([...(frame.lights ?? []), ...(world.movingLights?.(frame.time, this.mood.night) ?? []), ...(this.mood.night > 0.05 ? world.lamps.map((l) => ({ ...l, color: dimmed(l.color, this.mood.night) })) : [])], seen);
+    this.lights.gather([...(frame.lights ?? []), ...(world.movingLights?.(frame.time, this.mood.night) ?? []), ...(this.mood.night > 0.05 ? world.lamps.map((l) => ({ ...l, color: dimmed(l.color, this.mood.night) })) : [])], shaded);
     this.smoke.gather(camera, alpha, uniforms);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -218,7 +223,8 @@ export class V3Renderer {
     this.scenery.draw(world.patches, camera.visibleRect(TALLEST), stage, uniforms);
     gl.disable(gl.CULL_FACE);
     gl.bindVertexArray(this.empty);
-    world.drawGround(seen, grainScale, this.smoke.texture, uniforms);
+    world.drawGround(seen, grainScale, camera.low ? null : this.smoke.texture, uniforms);
+    frame.backdrop?.(uniforms);
     this.rubber.draw(true, uniforms);
     this.chips.draw(alpha, uniforms);
     this.car.drawGhosts(frame.cars, uniforms);

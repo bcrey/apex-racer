@@ -20,6 +20,9 @@ export type CameraView = {
   zoom: number;
   /** Small roll of the whole picture, in radians. */
   roll?: number;
+  /** For a picture taken from low down with another lens: its vertical field of view in radians, and the spot it is focused on. */
+  lens?: number;
+  focus?: { x: number; y: number };
 };
 
 export type Rect = { left: number; top: number; right: number; bottom: number };
@@ -30,9 +33,13 @@ export class Camera {
   readonly eye = new Float32Array(3);
   /** Screen position (-1 to 1) to the ground plane, as a mat3 in homogeneous coordinates. */
   readonly toGround = new Float32Array(9);
-  /** CSS pixels per world unit in the middle of the picture. */
+  /** CSS pixels per world unit in the middle of the picture, or where it is focused. */
   scale = 1;
-  readonly focal = FOCAL;
+  focal = FOCAL;
+  /** The farthest the camera sees. */
+  private far = 1;
+  /** True when it looks along the ground and not down on it. */
+  low = false;
   private sin = 0;
   private cos = 1;
   private rollSin = 0;
@@ -43,9 +50,11 @@ export class Camera {
   set(view: CameraView, width: number, height: number) {
     this.width = width;
     this.height = height;
-    const distance = (height * FOCAL) / (2 * view.zoom);
+    const focal = (this.focal = view.lens ? 1 / Math.tan(view.lens / 2) : FOCAL);
+    const distance = (height * focal) / (2 * view.zoom);
     const s = (this.sin = Math.sin(view.tilt));
     const c = (this.cos = Math.cos(view.tilt));
+    this.low = c < 0.3;
     const rs = (this.rollSin = Math.sin(view.roll ?? 0));
     const rc = (this.rollCos = Math.cos(view.roll ?? 0));
     const eye = this.eye;
@@ -59,18 +68,19 @@ export class Camera {
     const rx = rc, ry = rs * -c, rz = rs * s;
     const ux = -rs, uy = rc * -c, uz = rc * s;
     const dy = -s, dz = -c;
-    const far = distance * 3 + 1500;
-    const a = (far + NEAR) / (far - NEAR);
-    const b = (-2 * far * NEAR) / (far - NEAR);
-    const fx = (FOCAL * height) / width;
-    const fy = FOCAL;
+    const far = (this.far = distance * 3 + 1500);
+    const near = Math.min(NEAR, eye[2] / 2);
+    const a = (far + near) / (far - near);
+    const b = (-2 * far * near) / (far - near);
+    const fx = (focal * height) / width;
+    const fy = focal;
     const m = this.matrix;
     m[0] = fx * rx; m[4] = fx * ry; m[8] = fx * rz; m[12] = -fx * (rx * eye[0] + ry * eye[1] + rz * eye[2]);
     m[1] = fy * ux; m[5] = fy * uy; m[9] = fy * uz; m[13] = -fy * (ux * eye[0] + uy * eye[1] + uz * eye[2]);
     const w = -(dy * eye[1] + dz * eye[2]);
     m[2] = 0; m[6] = a * dy; m[10] = a * dz; m[14] = a * w + b;
     m[3] = 0; m[7] = dy; m[11] = dz; m[15] = w;
-    this.scale = view.zoom;
+    this.scale = view.focus ? this.project(view.focus.x, view.focus.y, 0).scale : view.zoom;
 
     // The ground plane maps to the screen by the x, y and constant columns;
     // invert that to go the other way
@@ -88,21 +98,21 @@ export class Camera {
     return {
       x: ((m[0] * x + m[4] * y + m[8] * z + m[12]) / w * 0.5 + 0.5) * this.width,
       y: (0.5 - (m[1] * x + m[5] * y + m[9] * z + m[13]) / w * 0.5) * this.height,
-      scale: (FOCAL * this.height) / (2 * w),
+      scale: (this.focal * this.height) / (2 * w),
     };
   }
 
-  /** The point at height `z` seen at a place on screen (CSS pixels). */
+  /** The point at height `z` seen at a place on screen (CSS pixels). At the horizon and above it, the farthest there is. */
   unproject(px: number, py: number, z = 0) {
-    const nx = ((px / this.width) * 2 - 1) * (this.width / this.height) / FOCAL;
-    const ny = (1 - (py / this.height) * 2) / FOCAL;
+    const nx = ((px / this.width) * 2 - 1) * (this.width / this.height) / this.focal;
+    const ny = (1 - (py / this.height) * 2) / this.focal;
     // Undo the roll, then build the ray from the camera axes
     const ax = nx * this.rollCos - ny * this.rollSin;
     const ay = nx * this.rollSin + ny * this.rollCos;
     const dx = ax;
     const dy = ay * -this.cos - this.sin;
-    const dz = ay * this.sin - this.cos;
-    const t = (z - this.eye[2]) / dz;
+    const down = Math.max(this.cos - ay * this.sin, this.eye[2] / this.far);
+    const t = (this.eye[2] - z) / down;
     return { x: this.eye[0] + dx * t, y: this.eye[1] + dy * t };
   }
 
