@@ -237,9 +237,11 @@ export class GraphicsV3 {
     }
     this.sinceKnock++;
     if (felt < 0.04 || this.sinceKnock < 4) return;
+    // The first blow counts; those straight after it only rattle along
+    const fresh = Math.min(1, 0.32 + this.sinceKnock / 40);
     this.sinceKnock = 0;
-    this.director.thump(felt * 0.5);
-    this.sound.knock(felt);
+    this.director.thump(felt * fresh * 0.5);
+    this.sound.knock(felt * fresh);
   }
 
   /** Gets the crowd on its feet. */
