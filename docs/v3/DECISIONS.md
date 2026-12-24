@@ -25,6 +25,7 @@ Turn 1 was mocked up in four styles (`style-mockups.jpg`):
 - **The camera always looks north**, as in V1 and V2. Turning it with the car would change how the game drives.
 - **Barriers are scenery.** The physics has no collisions, and I was not to change it, so you can drive through a tyre wall. Everything solid stands well clear of the road and gravel to make that rare.
 - **The coast was drawn close to the road** so the sea and harbour are on screen while you race. The layout is untouched.
+- **A dark groove is worn into the road along the quick way round.** The tarmac is 400 units wide and filled the picture with one pale tone. The groove breaks that up, shows a new driver where to go, and rises out of the dark in the headlights. Your own tyre marks are still the darkest thing on the road.
 
 ## Stunt Park
 
