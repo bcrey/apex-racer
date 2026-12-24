@@ -111,7 +111,7 @@ export function pitBuilding(land: Scenery, x0: number, y: number, bay: number, n
     // Guests up on the roof, some of them under a parasol
     const guests = 2 + Math.floor(random() * 5);
     for (let k = 0; k < guests; k++) person(land, x + between(random, -bay * 0.4, bay * 0.4), y + between(random, -deep * 0.38, -deep * 0.1), high, -Math.PI / 2 + between(random, -0.6, 0.6), random, pick(random, ['stands', 'watches', 'proud', 'points', 'cheers']));
-    if (i % 3 === 1) shade(land, x - bay * 0.18, y + 10, random, TEAMS[(i + 2) % 5], 1.05, { z: high });
+    if (i % 3 === 1) shade(land, x - bay * 0.18, y + 10, random, TEAMS[(i + 2) % 5], 1.05, { z: high, sun: true });
   });
 }
 
