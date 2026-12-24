@@ -105,6 +105,8 @@ export class CarRig {
   private gap = 0;
   private gapSpeed = 0;
   private arc = 0;
+  /** How much the ground rose in the last step. */
+  private rise = 0;
   /** How sideways the car is going, in radians, signed like steering. */
   slip = 0;
   /** How rough the ride is right now, 0 to 1. */
@@ -123,7 +125,7 @@ export class CarRig {
     this.last = null;
     this.now = still();
     this.before = still();
-    this.z = this.climb = this.shake = this.slip = this.kerb = this.push = this.gap = this.gapSpeed = this.arc = 0;
+    this.z = this.climb = this.shake = this.slip = this.kerb = this.push = this.gap = this.gapSpeed = this.arc = this.rise = 0;
     this.flying = this.sideways = false;
     this.highest = 0;
     this.settled = Infinity;
@@ -158,6 +160,10 @@ export class CarRig {
     const landed = jumped && !this.flying;
     this.settled = landed ? 0 : this.settled + 1;
     this.highest = this.flying ? Math.max(this.highest, this.z - ground) : 0;
+    // The nose runs into the foot of a jump
+    const rise = this.flying ? 0 : ground - last.ground;
+    const jolt = this.flying || landed ? 0 : clamp((rise - this.rise - 0.9) / 2.6, 0, 1);
+    this.rise = rise;
 
     const steering = m.input ? m.input.steer : clamp(yaw / 0.045, -1, 1);
     const braking = m.input ? m.input.brake : push < -0.35;
@@ -230,7 +236,7 @@ export class CarRig {
       brake: braking ? 1 : 0,
       flame: this.flame,
     };
-    return { airborne, landed, fall, height: this.z };
+    return { airborne, landed, fall, height: this.z, jolt };
   }
 
   /**

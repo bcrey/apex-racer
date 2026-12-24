@@ -72,6 +72,12 @@ void main() {
   gl_Position = vec4(vUv * 2.0 - 1.0, 0.0, 1.0);
 }
 `;
+/** Smoke draws back from the car nobody may lose sight of, and so does its shadow. */
+export const KEEP_CLEAR = `
+uniform vec3 uKeep;         // x, y, and by how much, in units of height
+float keepClear(vec2 at) { return uKeep.z * smoothstep(44.0, 14.0, length(at - uKeep.xy)); }
+`;
+
 const PRINT_FRAGMENT = `
 ${PRECISION}
 ${LIGHTING}
@@ -80,7 +86,7 @@ uniform mat4 uCamera;
 uniform mat3 uToGround;     // screen to ground plane
 uniform vec2 uUnit;         // one world unit, in smoke picture coordinates
 uniform float uGrainScale;
-uniform vec3 uKeep;         // the car nothing may hide: x, y, how far the smoke draws back from it
+${KEEP_CLEAR}
 in vec2 vUv;
 out vec4 outColor;
 
@@ -106,7 +112,7 @@ void main() {
   vec4 clip = uCamera * vec4(at, 1.0);
   gl_FragDepth = clamp(clip.z / clip.w * 0.5 + 0.5, 0.0, 1.0);
 
-  float body = top - uKeep.z * smoothstep(44.0, 14.0, length(at.xy - uKeep.xy)) + grain * 1.3;
+  float body = top - keepClear(at.xy) + grain * 1.3;
   float cover = smoothstep(${EDGE.toFixed(1)} - 0.55, ${EDGE.toFixed(1)} + 0.55, body);
   if (cover < 0.02) discard;
 
@@ -280,13 +286,13 @@ export class Smoke {
   }
 
   /** Prints the cloud over the scene, in depth order with it. */
-  draw(camera: Camera, grainScale: number, keep: ArrayLike<number>, setUniforms: (program: Program) => void) {
+  draw(camera: Camera, grainScale: number, setUniforms: (program: Program) => void) {
     const { gl } = this;
     if (this.count === 0 || !this.target) return;
     setUniforms(this.printProgram.use());
     gl.activeTexture(gl.TEXTURE4);
     gl.bindTexture(gl.TEXTURE_2D, this.target.texture);
-    this.printProgram.i('uSmoke', 4).f4('uBounds', this.bounds).f('uGrainScale', grainScale).f3('uKeep', keep)
+    this.printProgram.i('uSmoke', 4).f4('uBounds', this.bounds).f('uGrainScale', grainScale)
       .f2('uUnit', camera.scale / camera.width, camera.scale / camera.height);
     gl.uniformMatrix3fv(this.printProgram.location('uToGround'), false, camera.toGround);
     gl.enable(gl.BLEND);

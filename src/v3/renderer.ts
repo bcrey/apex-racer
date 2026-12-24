@@ -65,6 +65,8 @@ export class V3Renderer {
   private pixelRatio = 1;
   private readonly shadowRect = new Float32Array(4);
   private mood: Mood = moodAt(0);
+  /** The car that smoke draws back from, and by how much. */
+  private keep: readonly [number, number, number] = [0, 0, 0];
   private time = 0;
   /** The world whose solid things the lights know about, and the area each world last asked for. */
   private surveyed: World | null = null;
@@ -185,6 +187,7 @@ export class V3Renderer {
     const { gl, camera } = this;
     this.time = frame.time;
     this.mood = moodAt(frame.night);
+    this.keep = frame.focus ? [frame.focus.x, frame.focus.y, 26] : [0, 0, 0];
     camera.set(frame.camera, camera.width, camera.height);
     const seen = camera.visibleRect(0);
     const { world } = this;
@@ -249,7 +252,7 @@ export class V3Renderer {
     this.chips.draw(alpha, uniforms);
     this.car.drawGhosts(frame.cars, uniforms);
     gl.bindVertexArray(this.empty);
-    this.smoke.draw(camera, grainScale, frame.focus ? [frame.focus.x, frame.focus.y, 26] : [0, 0, 0], uniforms);
+    this.smoke.draw(camera, grainScale, uniforms);
     gl.bindVertexArray(this.empty);
     world.drawAir?.(frame.time, this.mood.night, uniforms);
     gl.bindVertexArray(null);
@@ -303,7 +306,7 @@ export class V3Renderer {
       .i('uGrain', 0).i('uShadowMap', 1).i('uLightMap', 2).f4('uLightRect', this.lights.rect).f('uLampsOn', this.lights.on ? 1 : 0)
       .f3('uSun', mood.sun).f3('uInkLit', mood.lit).f3('uInkHalf', mood.half).f3('uInkShade', mood.shade).f3('uInkShadow', mood.shadow)
       .f3('uSkyHigh', mood.skyHigh).f3('uSkyLow', mood.skyLow)
-      .f('uNight', mood.night).f('uTime', this.time);
+      .f('uNight', mood.night).f('uTime', this.time).f3('uKeep', this.keep);
   }
 }
 
