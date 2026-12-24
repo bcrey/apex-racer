@@ -120,6 +120,11 @@ export class RaceSoundV3 {
     this.cue('land', strength);
   }
 
+  /** Something was run into. `strength` is 0 to 1. */
+  knock(strength: number) {
+    this.cue('knock', strength);
+  }
+
   crash() {
     this.cue('crash');
   }

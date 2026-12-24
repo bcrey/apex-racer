@@ -1,8 +1,8 @@
 // The picture on the title. A photographer lies in the grass beside the road
 // and catches a car in the middle of a slide, with the village behind it and
-// the name of the game in the sky. The car and the marks it left
-// are held still; smoke, flags, water and gulls go on. It is only a picture:
-// nothing here is driven, timed, heard or sent.
+// the name of the game in the sky. The car and the marks it left are held
+// still; smoke, flags, water and gulls go on. It is only a picture: nothing
+// here is driven, timed, heard or sent.
 import { Backdrop, type SetGull, type SetLetter } from './backdrop';
 import { Camera, type CameraView } from './camera';
 import type { CarPose } from './car';
@@ -29,6 +29,8 @@ const TOWER = { x: 948, y: 2176, top: 206 };
 const ROW = 2664;
 const TRAVEL = 0.14;
 const SLIP = 0.64;
+/** The body leans far enough to be seen from above. From the roadside this share of it says the same. */
+const LEAN = 0.5;
 const RADIUS = 84;
 /** Speed in units a step, how finely the way in is drawn, and its length: straight, throwing the tail out, holding it. */
 const SPEED = 15;
@@ -117,11 +119,15 @@ export class TitlePicture {
         input: { gas: true, brake: false, steer: -0.8 * out }, onRoad: true,
       };
       const contact = rig.step(motion);
+      rubber.step();
       effects.step(motion, 'road', contact);
       // The pen draws up to the step before: one more brings the marks right under the tyres
       if (i === STEPS - 1) effects.step({ ...motion, x: x + Math.cos(way) * STRIDE, y: y + Math.sin(way) * STRIDE }, 'road', contact);
     });
-    this.pose = { ...rig.pose(1), x, y, angle: heading };
+    // Ink that has dried: nothing of it is still being drawn
+    rubber.step();
+    const leaning = rig.pose(1);
+    this.pose = { ...leaning, x, y, angle: heading, roll: leaning.roll * LEAN };
     // The marks are real, but the smoke from here on is thrown by a car that holds still
     smoke.clear();
     chips.clear();

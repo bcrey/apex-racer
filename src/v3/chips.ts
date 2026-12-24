@@ -152,11 +152,18 @@ export class Chips {
 const TURF = [INK.grass, INK.meadow, INK.scrub, INK.bark, INK.earth].map(rgb);
 const STONES = [INK.sand, INK.gravel, INK.concrete, INK.earth].map(rgb);
 const PAPER = [INK.vermilion, INK.cream, INK.mustard, INK.teal, INK.coral, INK.navy].map(rgb);
+const LEAVES = [INK.pine, INK.scrub, INK.pineDark, INK.meadow].map(rgb);
+const DEBRIS = {
+  tyre: [INK.rubber, INK.rubber, INK.vermilion, INK.cream], box: [INK.sand, INK.bark, INK.earth], pole: [INK.cream, INK.sand],
+  panel: [INK.cream, INK.sand, INK.bark, INK.navy], heavy: [INK.cream, INK.concrete, INK.navy, INK.mustard],
+};
 const pick = <T>(from: readonly T[]) => from[Math.floor(Math.random() * from.length)];
 
 export const chipInk = {
   turf: () => pick(TURF),
   stone: () => pick(STONES),
   paper: () => pick(PAPER),
+  leaf: () => pick(LEAVES),
+  debris: (of: keyof typeof DEBRIS) => rgb(pick(DEBRIS[of])),
   spark: (): Rgb => (Math.random() < 0.5 ? [1, 0.86, 0.45] : [1, 0.62, 0.25]),
 };

@@ -11,6 +11,7 @@ import { DriftJudge } from './drift';
 import { createDrivetrain, stepDrivetrain } from './drivetrain';
 import { CarEffects } from './effects';
 import type { Light } from './lights';
+import type { LooseKind } from './loose';
 import { drawPaper, drawTag, type PaperBit } from './overlay';
 import { Pace } from './pace';
 import { CarRig, type Motion } from './rig';
@@ -75,6 +76,9 @@ const MOST_PIXELS = 5.6e6;
 /** Steps the crowd stays on its feet. */
 const CHEER_STEPS = 170;
 
+/** How much of a hit is felt in the car. */
+const WEIGHT: Record<LooseKind, number> = { tyre: 0.45, box: 0.5, pole: 0.35, panel: 0.5, heavy: 1, tree: 0.9, person: 0 };
+
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const approach = (from: number, to: number, most: number) => from + Math.sign(to - from) * Math.min(Math.abs(to - from), most);
 
@@ -98,6 +102,9 @@ export class GraphicsV3 {
   };
   private cheering = 0;
   private picture: TitlePicture | null = null;
+  private sinceKnock = 0;
+  /** True while the handbrake holds the tail out. */
+  private sideways = false;
   private width = 1;
   private height = 1;
 
@@ -141,21 +148,24 @@ export class GraphicsV3 {
     this.renderer.rubber.clear();
     this.renderer.smoke.clear();
     this.renderer.chips.clear();
+    this.renderer.loose.reset();
     this.cheering = 0;
     this.director.cut();
   }
 
   /** Follows one physics step. */
   step({ car, z, info, input, racing, remotes }: V3Step) {
-    const { world, smoke, chips } = this.renderer;
+    const { world, rubber, smoke, chips } = this.renderer;
+    rubber.step();
     const ground = (x: number, y: number) => world.height(x, y);
     const surface = world.surfaceAt(car.x, car.y, info.isOnTrack);
     const pace = Math.hypot(car.vx, car.vy);
     const motion: Motion = { x: car.x, y: car.y, angle: car.angle, vx: car.vx, vy: car.vy, z, input, onRoad: surface === 'road', ground };
     const contact = this.rig.step(motion);
-    const { landed, fall, airborne } = contact;
+    const { landed, fall, airborne, jolt } = contact;
     this.effects.step(motion, surface, contact);
     if (landed) this.director.thump(clamp01(fall / 12));
+    if (jolt > 0) this.director.thump(jolt * 0.3);
 
     const slide = surface === 'road' && !airborne ? clamp01(Math.abs(info.lateralSpeed) / 8) : 0;
     stepDrivetrain(this.drivetrain, { speedRatio: pace / V2_TOP_SPEED, throttle: input.gas, brake: racing && input.brake, held: !racing, airborne, slide });
@@ -163,11 +173,24 @@ export class GraphicsV3 {
       this.rig.pop(0.4 + this.drivetrain.popStrength * 0.6);
       this.effects.flame(motion, this.drivetrain.popStrength);
     }
-    if (this.drift.step(info, this.rig.slip, airborne)) this.cheer();
+    if (info.isDrifting && !airborne && !this.sideways && pace > 7) {
+      // It lets go: the camera is flung out with the car, and digs in after it
+      this.director.shove(-info.rightX * input.steer * 3.4, -info.rightY * input.steer * 3.4, 0.016);
+    }
+    this.sideways = info.isDrifting && !airborne;
+    if (this.drift.step(info, this.rig.slip, airborne)) {
+      // Caught it
+      this.rig.catch();
+      this.rig.pop(1);
+      this.effects.flame(motion, 1);
+      this.effects.flourish(motion);
+      this.cheer();
+    }
     this.cheering = Math.max(0, this.cheering - 1);
     this.last = { input, slide, pace, surface, airborne };
 
     const present = new Set<string>();
+    const bumpers = [{ ...motion }];
     for (const other of remotes) {
       present.add(other.id);
       let follower = this.remotes.get(other.id);
@@ -176,10 +199,27 @@ export class GraphicsV3 {
       const theirs = world.surfaceAt(other.x, other.y, onRoad);
       const move: Motion = { x: other.x, y: other.y, angle: other.angle, vx: other.vx, vy: other.vy, z: other.z, onRoad: theirs === 'road', ground };
       follower.effects.step(move, theirs, follower.rig.step(move));
+      bumpers.push(move);
     }
     for (const id of this.remotes.keys()) if (!present.has(id)) this.remotes.delete(id);
+    this.collide(bumpers, ground);
     smoke.step();
     chips.step();
+  }
+
+  /** What the cars run into flies about. It costs no speed: the game has no walls. */
+  private collide(bumpers: readonly Motion[], ground: (x: number, y: number) => number) {
+    const [me] = bumpers;
+    let felt = 0;
+    for (const knock of this.renderer.loose.step(bumpers, ground)) {
+      this.effects.knock(knock);
+      if (Math.hypot(knock.x - me.x, knock.y - me.y) < 90) felt = Math.max(felt, knock.hard * WEIGHT[knock.kind]);
+    }
+    this.sinceKnock++;
+    if (felt < 0.04 || this.sinceKnock < 4) return;
+    this.sinceKnock = 0;
+    this.director.thump(felt * 0.5);
+    this.sound.knock(felt);
   }
 
   /** Gets the crowd on its feet. */
@@ -204,7 +244,7 @@ export class GraphicsV3 {
     const ride = this.rig.pose(frame.alpha);
     const view = this.director.update({ ...car, z: ride.z }, {
       ms: frame.frameMs, time: frame.time / 1000, width: this.width, height: this.height, viewportScale,
-      intro: frame.intro, kerb: this.rig.shake, slip: this.rig.slip, drift: this.drift.quality, bravo: this.drift.bravo, circuit: this.level === 'circuit', calm: frame.calm,
+      intro: frame.intro, push: this.rig.push, kerb: this.rig.shake, slip: this.rig.slip, drift: this.drift.quality, bravo: this.drift.bravo, circuit: this.level === 'circuit', calm: frame.calm,
     });
 
     const cars: CarPose[] = [];
@@ -302,16 +342,21 @@ function carLights(pose: CarPose, ground: number, night: number, into: Light[], 
   const at = (x: number, y: number) => ({ x: pose.x + x * cos - y * sin, y: pose.y + x * sin + y * cos });
   // Off the ground, the beams reach further and thinner
   const up = 1 / (1 + Math.max(0, pose.z - ground) / 60);
+  // They follow the nose: down on the brakes, out over the road on the gas
+  const throwOf = 1 + Math.min(0.10, Math.max(-0.20, pose.pitch * 1.35));
   if (pose.lamps > 0.01) {
     const k = pose.lamps * (0.22 + 1.08 * night) * up;
     for (const side of [-1, 1]) {
-      into.push({ ...at(20, side * 8), reach: 640, height: 7, color: [1.0 * k, 0.86 * k, 0.55 * k], angle: pose.angle + side * 0.035, spread: 0.46, blocked: pose.z < 12 });
+      into.push({ ...at(20, side * 8), reach: 640 * throwOf, height: 7, color: [1.0 * k, 0.86 * k, 0.55 * k], angle: pose.angle + side * 0.035, spread: 0.46, blocked: pose.z < 12 });
     }
     into.push({ ...at(-27, 0), reach: 70, height: 6, color: [0.30 * k, 0.03 * k, 0.03 * k] });
   }
   // Enough light to see your own car by
   if (own && night > 0.02) into.push({ ...at(0, 0), reach: 230, height: 70, color: [0.19 * night, 0.22 * night, 0.31 * night] });
-  if (pose.brake > 0.5) into.push({ ...at(-29, 0), reach: 120, height: 9, color: [0.55 * (0.25 + night) * up, 0.06 * up, 0.04 * up] });
+  if (pose.brake > 0.05) {
+    const k = pose.brake * up;
+    for (const side of [-1, 1]) into.push({ ...at(-31, side * 9), reach: 120 + 30 * night, height: 12, color: [(0.62 - 0.14 * night) * k, 0.055 * k, 0.03 * k] });
+  }
   if (pose.flame > 0.05) into.push({ ...at(-32, 0), reach: 130, height: 10, color: [pose.flame * (0.3 + night), pose.flame * 0.5 * (0.3 + night), 0.1 * pose.flame] });
 }
 

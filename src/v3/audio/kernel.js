@@ -297,6 +297,11 @@ export class RaceKernel {
       player.play('thump', 0.3 + 0.65 * hard, 1.08 - 0.14 * hard);
       if (hard > 0.15) player.play('chirp', 0.42 * hard, noise.between(0.94, 1.06), 0.012);
       player.play('rattle', 0.12 + 0.4 * hard, noise.between(0.93, 1.07), 0.02);
+    } else if (name === 'knock') {
+      // Lighter than a landing, and higher: something else took the blow
+      const hard = clamp01(value);
+      player.play('thump', 0.16 + 0.55 * hard, noise.between(1.25, 1.45) - 0.3 * hard);
+      player.play('rattle', 0.10 + 0.30 * hard, noise.between(1.1, 1.4), 0.015);
     } else if (name === 'crash') player.play('crash', 0.95);
   }
 

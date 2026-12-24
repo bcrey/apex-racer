@@ -605,14 +605,14 @@
     --type: min(25.6vw, 12.4vh);
     --start: 24px;
     --line: calc(var(--tab) + env(safe-area-inset-top) + 14px + var(--type) * 0.7);
-    --horizon: calc(var(--line) + var(--type) * 1.36);
+    --horizon: calc(var(--line) + var(--type) * 1.42);
     --form: min(420px, 100vw - 40px);
     --tall: 386px;
     --lane: calc(100dvh - var(--foot) - 12px - var(--tall) - var(--horizon));
     --beside: calc((100vw - var(--form)) / 2);
   }
-  .v3-name { flex-direction: column; gap: 0.13em; }
-  .v3-tower { top: calc(var(--tab) + env(safe-area-inset-top) + 10px); left: calc((var(--start) + var(--type) * 3.1 + 100vw - var(--frame)) / 2); }
+  .v3-name { flex-direction: column; gap: 0.1em; }
+  .v3-tower { top: calc(var(--tab) + env(safe-area-inset-top) + 14px); left: calc((var(--start) + var(--type) * 3.22 + 100vw - var(--frame)) / 2); }
   .v3-spot { --wide: min(64vw, var(--lane) * 1.55); left: calc(54vw - var(--wide) / 2); height: calc(var(--lane) - var(--wide) * 0.13); }
   .v3-gull { top: calc(var(--line) - var(--type) * 0.42); left: calc(var(--start) + var(--type) * 2.52); width: calc(var(--type) * 0.42); }
   .v3-gull + .v3-gull { top: calc(var(--line) + var(--type) * 1.02); left: calc(var(--start) + var(--type) * 0.42); width: calc(var(--type) * 0.26); }

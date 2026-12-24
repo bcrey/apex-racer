@@ -227,7 +227,13 @@ void main() {
   color = mix(color, lens, m2.r);
   float tailLamp = m2.g;
   if (vMaterial == ${MATERIAL.plate}) tailLamp = smoothstep(-1.55, -1.75, vLocal.x + 22.0 + (vLocal.z - 14.4) * 0.35);
-  vec3 red = mix(vec3(0.66, 0.09, 0.10) * (0.55 + 0.45 * sun), vec3(1.0, 0.22, 0.12) * 1.25, clamp(uBrake + uLamps * 0.4, 0.0, 1.0));
+  // A bar of light along the back of the wing, where it can be seen from above
+  float bar = vMaterial == ${MATERIAL.wing} && vLocal.z > 13.2 ? -21.95 - 0.011 * vLocal.y * vLocal.y - vLocal.x : -9.0;
+  tailLamp = max(tailLamp, smoothstep(-0.08, 0.08, bar));
+  float burning = clamp(uBrake + uLamps * 0.4, 0.0, 1.0);
+  vec3 red = mix(vec3(0.66, 0.09, 0.10) * (0.55 + 0.45 * sun), vec3(1.0, 0.22, 0.12) * 1.25, burning);
+  // Hard on the brakes it burns nearly white, with red round the rim
+  red = mix(red, vec3(1.0, 0.90, 0.70), smoothstep(0.7, 1.0, uBrake) * smoothstep(0.22, 0.42, bar) * smoothstep(11.0, 10.2, abs(vLocal.y)));
   color = mix(color, red, tailLamp);
 
   ${LIFT}
@@ -412,6 +418,14 @@ export function bodyMatrix(angle: number, pitch: number, roll: number) {
 
 /** Height the body leans about: low down, near the axles. */
 const ROLL_CENTRE = 3.2;
+/**
+ * The springs only give so far before the floor meets the road, so a lean lifts
+ * the light end more than it presses down the heavy one. Rise of the middle of
+ * the body per radian: on the brakes, on the gas, and into a corner.
+ */
+const LIFT_IN_DIVE = 15.5, LIFT_IN_SQUAT = 3.3, LIFT_IN_LEAN = 5.5;
+/** The body also slides on its wheels, as far as the arches allow: units per radian of lean, lengthways and sideways. */
+const SURGE = 8, SWAY = 6.5;
 
 export class CarModel {
   private readonly body: WebGLVertexArrayObject;
@@ -480,11 +494,13 @@ export class CarModel {
 
   private placeBody(program: Program, pose: CarPose) {
     const m = bodyMatrix(pose.angle, pose.lie.pitch + pose.pitch, pose.lie.roll + pose.roll);
+    const lift = Math.max(-pose.pitch * LIFT_IN_DIVE, pose.pitch * LIFT_IN_SQUAT) + Math.abs(pose.roll) * LIFT_IN_LEAN;
+    const ahead = -pose.pitch * SURGE, aside = pose.roll * SWAY;
     // Lean about the roll centre, not the ground
     const at = [
-      pose.x - m[6] * ROLL_CENTRE,
-      pose.y - m[7] * ROLL_CENTRE,
-      pose.z + pose.heave + ROLL_CENTRE - m[8] * ROLL_CENTRE,
+      pose.x - m[6] * ROLL_CENTRE + m[0] * ahead + m[3] * aside,
+      pose.y - m[7] * ROLL_CENTRE + m[1] * ahead + m[4] * aside,
+      pose.z + pose.heave + lift + ROLL_CENTRE - m[8] * ROLL_CENTRE,
     ];
     const s = CAR_MESH_SCALE;
     this.gl.uniformMatrix3fv(program.location('uBody'), false, m.map((v) => v * s));
