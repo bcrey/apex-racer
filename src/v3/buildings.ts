@@ -375,6 +375,23 @@ export function stoneWall(land: Scenery, x0: number, y0: number, x1: number, y1:
   }
 }
 
+/** A dry-stone wall: two rows of blocks fitted by hand, sunk here and fallen there. */
+export function dryWall(land: Scenery, line: readonly Turn[], random: Random, height = 10) {
+  const age = random() * 6;
+  for (let i = 0; i + 1 < line.length; i++) {
+    const [x0, y0] = line[i], [x1, y1] = line[i + 1];
+    const length = Math.hypot(x1 - x0, y1 - y0), angle = Math.atan2(y1 - y0, x1 - x0), [c, d] = [Math.cos(angle), Math.sin(angle)];
+    for (const side of [-1, 1]) for (let s = 0; s < length;) {
+      const long = between(random, 6, 12), at = Math.min(length, s + long / 2), out = side * 2.7 + between(random, -0.6, 0.6);
+      const sunk = 0.84 + 0.16 * Math.sin((x0 + y0 + s) * 0.045 + age);
+      const ink = mixRgb(rgb(INK.concrete), rgb(pick(random, [INK.stain, INK.sand, INK.joint])), random() * 0.7);
+      land.at(x0 + c * at - d * out, y0 + d * at + c * out, 0, angle + between(random, -0.08, 0.08))
+        .ink(darker(ink, 0.86), SURFACE.stone).box(0, 0, 0, long - 0.7, between(random, 4.6, 6), height * sunk * between(random, 0.8, 1.1), mixRgb(ink, rgb(INK.cream), random() * 0.35));
+      s += long;
+    }
+  }
+}
+
 /** A raised stretch of ground held up by a wall, paved on top. */
 export function terrace(land: Scenery, x: number, y: number, angle: number, length: number, width: number, height: number, top: Ink = INK.concrete, wall: Ink = INK.rose) {
   land.at(x, y, 0, angle).ink(wall, SURFACE.stone).box(0, 0, 0, length, width, height, top);

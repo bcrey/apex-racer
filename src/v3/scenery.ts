@@ -105,7 +105,8 @@ void main() {
     if (rim + grain * 0.9 < 0.10) discard;
     float light = dot(n, uSun) * mix(0.35, 1.0, sun) + (vOpen - 1.0) * 0.55;
     vec3 deep = base * vec3(0.50, 0.62, 0.86);
-    vec3 high = base * vec3(1.42, 1.22, 0.86) + vec3(0.07, 0.055, 0.0);
+    // The sun turns green leaves yellow, and the grey ones of an olive nearly white
+    vec3 high = mix(base * vec3(1.42, 1.22, 0.86) + vec3(0.07, 0.055, 0.0), base * vec3(1.32, 1.26, 1.24), smoothstep(0.37, 0.46, base.b));
     base = mix(deep, base, smoothstep(-0.05, 0.05, light + grain * 0.55 - 0.02));
     base = mix(base, high, smoothstep(-0.05, 0.05, light + grain * 0.75 - 0.72));
     float lit = clamp(0.30 + 0.70 * sun, 0.0, 1.0);

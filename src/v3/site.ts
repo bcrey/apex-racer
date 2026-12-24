@@ -51,8 +51,9 @@ export class GroundPlan {
 export type Clearance = {
   /** Room the thing needs around it. */
   radius: number;
-  /** How tall it is, so it is not put where it would hide the road. */
+  /** How tall it is, so it is not put where it would hide the road, and how far it reaches up there if that is more than its foot. */
   height?: number;
+  spread?: number;
   /** Ground it must not stand on. Water never counts as ground. */
   avoid?: readonly Layer[];
   /** Ground it must stand on. */
@@ -79,7 +80,7 @@ export class Site {
   }
 
   /** Whether something fits here. */
-  clear(x: number, y: number, { radius, height = 0, avoid = ['sand', 'paved', 'path'], only, verge = 24 }: Clearance) {
+  clear(x: number, y: number, { radius, height = 0, spread = radius, avoid = ['sand', 'paved', 'path'], only, verge = 24 }: Clearance) {
     if (lapPosition(x, y).off < HALF_TRACK_WIDTH + verge + radius) return false;
     if (this.taken.some((t) => Math.hypot(t.x - x, t.y - y) < t.r + radius)) return false;
     if (!this.plan.inside('land', x, y) || this.plan.edge('land', x, y) < radius * 0.8) return false;
@@ -91,7 +92,7 @@ export class Site {
     // Would its top cover the road, seen from the south?
     for (let k = 1; k <= 4; k++) {
       const up = (k / 4) * height * RISE;
-      for (const side of [-radius, 0, radius]) if (lapPosition(x + side, y - up).off < HALF_TRACK_WIDTH + 6) return false;
+      for (const side of [-spread, 0, spread]) if (lapPosition(x + side, y - up).off < HALF_TRACK_WIDTH + 6) return false;
     }
     return true;
   }

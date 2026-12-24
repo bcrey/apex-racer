@@ -122,6 +122,50 @@ export function vehicle(land: Scenery, x: number, y: number, angle: number, kind
     b.ink(INK.navy).box(27, 0, 4, 10, 1.4, 1.4);
   }
 }
+/** A two-wheeled cart, waiting between its shafts or behind a donkey, and what it is loaded with. */
+export function cart(land: Scenery, x: number, y: number, angle: number, load: 'hay' | 'grapes', random: Random, donkey = true) {
+  const b = land.at(x, y, 0, angle);
+  const wood = mixRgb(rgb(INK.bark), rgb(INK.clay), 0.4);
+  b.ink(wood).box(0, 0, 9, 36, 19, 2, mixRgb(rgb(INK.sand), rgb(INK.bark), 0.3));
+  b.ink(INK.teal);
+  for (const k of [-1, 1]) {
+    b.box(0, k * 9.6, 11, 36, 1.2, 5);
+    b.box(k * 17.6, 0, 11, 1.2, 19, 5);
+    b.ink(wood).box(28, k * 6, 9, 24, 1.4, 1.4);
+    // Tall spoked wheels, as good as solid from this far up
+    b.ink(INK.vermilion);
+    const rim = Array.from({ length: 12 }, (_, i) => [Math.cos((i / 12) * 6.283) * 9, Math.sin((i / 12) * 6.283) * 9]);
+    for (const [out, way] of [[12.6, 1], [11, -1]]) b.face((way * k > 0 ? [...rim].reverse() : rim).map(([s, z]) => [s, k * out, 9 + z]), 0.9);
+    b.ink(INK.bark);
+    rim.forEach(([s, z], i) => {
+      const [t, w] = rim[(i + 1) % 12];
+      b.face([[s, 11, 9 + z], [s, 12.6, 9 + z], [t, 12.6, 9 + w], [t, 11, 9 + w]].map(([px, py, pz]) => [px, py * k, pz]));
+      b.face([[t, 11, 9 + w], [t, 12.6, 9 + w], [s, 12.6, 9 + z], [s, 11, 9 + z]].map(([px, py, pz]) => [px, py * k, pz]));
+    });
+    b.ink(INK.teal);
+  }
+  if (load === 'hay') {
+    const hay = mixRgb(rgb(INK.straw), rgb(INK.mustard), 0.4);
+    b.ink(hay, SURFACE.stone).blob(-1, 0, 15, 21, 12, 9, { rough: 0.08, coarse: true, seed: random() * 90 });
+    b.ink(mixRgb(hay, rgb(INK.cream), 0.25), SURFACE.stone).blob(-3, -1, 22, 15, 9, 6, { rough: 0.1, coarse: true, seed: random() * 90 });
+  } else {
+    for (const [s, k] of [[-10, -4], [-10, 5], [1, -4], [1, 5], [11, 0]]) {
+      b.ink(INK.earth).box(s, k, 11, 9, 8, 6, INK.bark);
+      b.ink(mixRgb(rgb(INK.navy), rgb(INK.coral), 0.45)).blob(s, k, 16.6, 4, 3.6, 2.4, { coarse: true, rough: 0.2, seed: random() * 90 });
+    }
+  }
+  if (!donkey) return;
+  const coat = mixRgb(rgb(INK.stain), rgb(INK.bark), 0.45);
+  b.ink(coat).blob(38, 0, 13.5, 11, 5, 5.4, { coarse: true });
+  for (const s of [31, 45]) for (const k of [-2.6, 2.6]) b.box(s, k, 0, 2, 2, 11);
+  b.blob(50, 0, 18.5, 5, 2.8, 3.8, { coarse: true });
+  b.ink(INK.cream).blob(54.6, 0, 16.6, 2.8, 2.1, 2.1, { tiny: true });
+  b.ink(coat);
+  for (const k of [-1.6, 1.6]) b.box(48, k, 21, 1.6, 1.2, 6.4);
+  // A straw hat, with holes for the ears
+  b.ink(INK.straw).lathe([[5, 21.6], [2.6, 22.2], [2, 24.4], [0, 24.6]], 8, 1, 49.4, 0);
+}
+
 const darkLeather = mixRgb(rgb(INK.bark), rgb(INK.navy), 0.4);
 
 /** A row of parked cars, side by side, all nosed in the same way more or less. */

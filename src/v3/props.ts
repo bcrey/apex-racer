@@ -17,42 +17,64 @@ const shade = (color: string, by: number): Rgb => {
 
 // --- Trees -----------------------------------------------------------------
 
-/** Umbrella pine: a bare leaning trunk and a flat cloud of needles. */
+/** Every pine on the headland has grown up in the same wind off the sea. */
+const WIND = { x: 0.95, y: -0.31 };
+
+/** A flat cloud of needles, wide across the page: a low dome with a wandering rim, dark along its lower edge. Only its top is made, since nobody ever sees the rest. */
+function cloud(b: MeshBuilder, x: number, y: number, z: number, wide: number, deep: number, thick: number, random: Random) {
+  const sides = 12, [p, q] = [random() * 6.28, random() * 6.28];
+  const top = b.vertex(x, y, z + thick, 0, 0, 1);
+  const rings = [0.62, 1].map((share) => Array.from({ length: sides }, (_, i) => {
+    const a = (i / sides) * Math.PI * 2, c = Math.cos(a), d = Math.sin(a), rim = share === 1;
+    const r = share * (1 + 0.10 * Math.sin(2 * a + p) + 0.10 * Math.sin(3 * a + q)) * between(random, 0.93, 1.07);
+    return b.vertex(x + c * r * wide, y + d * r * deep, z + thick * (rim ? -0.2 : 0.78), c * (rim ? 1.1 : 0.34), d * (rim ? 1.1 : 0.34), rim ? -0.5 : 0.94, rim ? 0.72 - 0.4 * d : 1);
+  }));
+  for (let i = 0; i < sides; i++) {
+    const k = (i + 1) % sides;
+    b.triangle(top, rings[0][i], rings[0][k]);
+    b.triangle(rings[0][i], rings[1][i], rings[1][k]);
+    b.triangle(rings[0][i], rings[1][k], rings[0][k]);
+  }
+}
+
+/** The storeys of a crown, from the lowest: across, towards the camera, up, and how wide, all in shares of its reach. */
+const STOREYS: readonly (readonly (readonly [number, number, number, number])[])[] = [
+  [[-0.58, 0.26, -0.36, 0.46], [0.56, 0.30, -0.38, 0.44], [0.92, 0.08, -0.26, 0.28]],
+  [[-0.80, 0.02, -0.16, 0.34], [-0.30, 0.06, -0.12, 0.54], [0.36, 0.04, -0.12, 0.52], [0.76, -0.12, -0.08, 0.34]],
+  [[-0.42, -0.22, 0.03, 0.42], [0.10, -0.18, 0.08, 0.54], [0.54, -0.28, 0.05, 0.34]],
+];
+
+/** Umbrella pine: a bare trunk bent by the wind, branches reaching up out of it like a candlestick, and a wide flat crown in storeys. */
 export function pine(land: Scenery, x: number, y: number, random: Random, size = 1) {
-  const height = between(random, 96, 132) * size;
-  const reach = between(random, 44, 58) * size;
-  const lean = between(random, -9, 9), leanY = between(random, -5, 7);
-  const b = land.at(x, y, 0, 0);
-  b.ink(INK.bark);
-  trunk(b, 0, 0, 0, lean, leanY, height * 0.84, 4.6 * size, 3.0 * size);
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2 + random();
-    trunk(b, lean, leanY, height * 0.72, lean + Math.cos(a) * reach * 0.5, leanY + Math.sin(a) * reach * 0.5, height * 0.96, 2.2 * size, 1.2 * size);
-  }
+  const height = between(random, 84, 112) * size, reach = between(random, 44, 62) * size;
+  const bent = between(random, 10, 24) * size, aside = between(random, -6, 6) * size;
+  const [lx, ly] = [WIND.x * bent - WIND.y * aside, WIND.y * bent + WIND.x * aside];
+  const b = land.at(x, y);
+  const bark = mixRgb(rgb(INK.bark), rgb(INK.clay), random() * 0.35);
+  b.ink(bark);
+  const fork = height * between(random, 0.46, 0.58);
+  trunk(b, 0, 0, 0, lx * 0.3, ly * 0.3, fork * 0.55, 4.8 * size, 3.7 * size);
+  trunk(b, lx * 0.3, ly * 0.3, fork * 0.55, lx * 0.72, ly * 0.72, fork, 3.7 * size, 3 * size);
   const tint = random();
-  const green = mixRgb(rgb(INK.pine), tint > 0.6 ? rgb(INK.scrub) : rgb(INK.pineDark), Math.abs(tint - 0.6) * 0.7);
-  const crown = { x: lean, y: leanY, z: height - reach * 0.9, mix: 0.42 };
-  const puff = (px: number, py: number, pz: number, r: number, flat: number) => {
-    b.ink(mixRgb(green, rgb(INK.pineDark), random() * 0.25), SURFACE.leaves);
-    b.blob(lean + px, leanY + py, pz, r, r * between(random, 0.85, 1.1), r * flat, { rough: 0.10, seed: Math.floor(random() * 1e6), crown, under: 0.9, turn: random() * 6 });
-  };
-  const outer = 8 + Math.floor(random() * 3);
-  const turn = random() * 6;
-  for (let i = 0; i < outer; i++) {
-    const a = turn + (i / outer) * Math.PI * 2 + between(random, -0.2, 0.2);
-    const d = reach * between(random, 0.68, 0.86);
-    puff(Math.cos(a) * d, Math.sin(a) * d, height - reach * 0.10, reach * between(random, 0.27, 0.38), 0.62);
-  }
-  for (let i = 0; i < 5; i++) {
-    const a = turn + i * 1.257 + between(random, -0.25, 0.25);
-    puff(Math.cos(a) * reach * 0.40, Math.sin(a) * reach * 0.40, height + reach * 0.08, reach * between(random, 0.36, 0.44), 0.56);
-  }
-  puff(between(random, -4, 4), between(random, -4, 4), height + reach * 0.20, reach * 0.36, 0.5);
+  const green = mixRgb(rgb(INK.pine), rgb(tint > 0.5 ? INK.scrub : INK.pineDark), Math.abs(tint - 0.5) * 0.8);
+  const inks = [mixRgb(green, rgb(INK.pineDark), 0.6), green, mixRgb(green, rgb(INK.meadow), 0.34)];
+  const mirror = random() < 0.5 ? -1 : 1;
+  STOREYS.forEach((storey, k) => storey.forEach(([across, near, up, wide], i) => {
+    // A branch came down one winter
+    if (i !== 1 && random() < 0.16) return;
+    const [px, py, pz] = [lx + (across * mirror + between(random, -0.1, 0.1)) * reach, ly + (near + between(random, -0.07, 0.07)) * reach, height + (up + between(random, -0.05, 0.05)) * reach];
+    if (k < 2) {
+      b.ink(bark);
+      trunk(b, lx * 0.72, ly * 0.72, fork - 2, px, py, pz, 2 * size, 0.9 * size, 4);
+    }
+    const r = wide * between(random, 0.86, 1.14) * reach;
+    b.ink(inks[k], SURFACE.leaves);
+    cloud(b, px, py, pz, r, r * between(random, 0.5, 0.62), r * 0.3, random);
+  }));
 }
 
 /** A limb from one point to another. */
-function trunk(b: MeshBuilder, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, r0: number, r1: number) {
-  const sides = 6;
+function trunk(b: MeshBuilder, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, r0: number, r1: number, sides = 6) {
   const ids: number[] = [];
   for (let i = 0; i <= sides; i++) {
     const a = (i / sides) * Math.PI * 2;
@@ -89,21 +111,46 @@ export function cypress(land: Scenery, x: number, y: number, random: Random, siz
   b.moving(0, 0);
 }
 
-/** Olive: silver-green, twisted, never the same twice. */
-export function olive(land: Scenery, x: number, y: number, random: Random, size = 1) {
-  const height = between(random, 38, 50) * size;
-  const reach = between(random, 20, 27) * size;
+const SILVER: Rgb = [0.60, 0.68, 0.52];
+
+/** Olive, silver-green: a sapling on its stake, a grown tree, or one so old that its trunk has split and gone hollow. */
+export function olive(land: Scenery, x: number, y: number, random: Random, size = 1, age = random()) {
   const b = land.at(x, y);
-  b.ink(INK.bark);
-  trunk(b, 0, 0, 0, between(random, -6, 6), between(random, -5, 5), height * 0.8, 4, 2.4);
-  const silver: Rgb = mixRgb([0.60, 0.68, 0.52], rgb(INK.scrub), random() * 0.45);
-  const crown = { x: 0, y: 0, z: height * 0.45, mix: 0.4 };
-  for (let i = 0; i < 6; i++) {
-    const a = i * 1.047 + random();
-    const d = i === 0 ? 0 : reach * between(random, 0.35, 0.62);
-    b.ink(mixRgb(silver, rgb(INK.pine), random() * 0.18), SURFACE.leaves);
-    b.blob(Math.cos(a) * d, Math.sin(a) * d, height + between(random, -5, 6), reach * between(random, 0.38, 0.55), reach * between(random, 0.38, 0.55), reach * 0.38, { rough: 0.13, seed: Math.floor(random() * 1e6), crown, under: 0.8 });
+  const silver = mixRgb(SILVER, rgb(INK.scrub), random() * 0.5);
+  const puff = (px: number, py: number, pz: number, r: number) => {
+    b.ink(mixRgb(silver, rgb(INK.pine), random() * 0.22), SURFACE.leaves);
+    cloud(b, px, py, pz, r, r * between(random, 0.76, 0.96), r * between(random, 0.5, 0.7), random);
+  };
+  b.ink(mixRgb(rgb(INK.bark), rgb(INK.joint), 0.4));
+  if (age < 0.22) {
+    const high = between(random, 24, 32) * size, lean = between(random, -4, 4);
+    trunk(b, 0, 0, 0, lean, 0, high * 0.8, 1.6, 1.1, 4);
+    b.ink(INK.earth);
+    trunk(b, 4, 1, 0, 3.4, 1, high * 0.72, 0.8, 0.8, 4);
+    puff(lean - 4 * size, 2, high - 3, between(random, 8, 10) * size);
+    puff(lean + 5 * size, -1, high - 2, between(random, 7, 10) * size);
+    puff(lean, -3, high + 3, between(random, 7, 9) * size);
+    return;
   }
+  const old = age > 0.76;
+  const high = between(random, old ? 34 : 38, old ? 42 : 50) * size, reach = between(random, old ? 29 : 20, old ? 37 : 27) * size;
+  const way = random() * 6.28, apart = old ? 9 : 4;
+  // Two or three stems out of one foot, leaning away from each other
+  for (let i = 0; i < (old ? 3 : 2); i++) {
+    const a = way + i * (old ? 2.1 : 3.14), [c, d] = [Math.cos(a), Math.sin(a)];
+    trunk(b, c * apart * 0.4, d * apart * 0.4, 0, c * apart * 1.3, d * apart, high * 0.5, old ? 5 : 3.2, old ? 3.2 : 2.2);
+    trunk(b, c * apart * 1.3, d * apart, high * 0.5, c * reach * 0.52, d * reach * 0.46, high * 0.92, old ? 3 : 2.1, 1.2, 4);
+  }
+  if (old) b.ink(INK.navy).lathe([[3.4, 0], [3, 9], [0, 10]], 6, 0.4);
+  // Loose puffs with a hole on one side, wider and lower as the tree gets on
+  const count = old ? 8 : 6;
+  for (let i = 0; i < count; i++) {
+    const a = way + 0.5 + (i / count) * (old ? 5.3 : 5.9);
+    puff(Math.cos(a) * reach * between(random, 0.52, 0.72), Math.sin(a) * reach * between(random, 0.44, 0.62), high + between(random, -6, 1), reach * between(random, 0.34, 0.46));
+  }
+  const [mx, my] = [Math.cos(way) * reach * 0.2, Math.sin(way) * reach * 0.16];
+  puff(-mx, -my, high + 3, reach * between(random, 0.44, 0.54));
+  puff(mx, my - reach * 0.12, high + 7, reach * between(random, 0.32, 0.42));
 }
 
 /** Low scrub, or oleander when given a flower colour. */
