@@ -19,7 +19,7 @@ export const SURFACE = {
   window: 4,
   /** A lamp: pale by day, bright at night. */
   lamp: 5,
-  /** People: they shift about, and jump up when there is something to cheer. */
+  /** People: they shift about, and jump up when there is something to cheer. u is somebody's own rhythm, v how much of a gesture a point makes. */
   crowd: 6,
   /** Rough stone or plaster: more grain than usual. */
   stone: 7,
@@ -31,6 +31,8 @@ export const SURFACE = {
   flying: 10,
   /** Painted blocks that get driven over. u runs along, v from the tarmac to the back, and what openness lacks is rubber. */
   kerb: 11,
+  /** A start lamp. Openness times 4 is the count at which it comes on, and past the point how near the middle of the glass. */
+  signal: 12,
 } as const;
 export type Surface = (typeof SURFACE)[keyof typeof SURFACE];
 

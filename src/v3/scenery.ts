@@ -34,8 +34,10 @@ vec3 stir(vec3 p, int surface) {
     p.z += cos(aUv.x * 6.0 - t * 0.9) * aUv.x * 2.0;
   } else if (surface == ${SURFACE.crowd}) {
     float t = uTime * (2.0 + aUv.x * 1.5) + aUv.x * 60.0;
-    p.x += sin(t) * 0.45 * aUv.y;
-    p.z += uCheer * abs(sin(t * 3.0)) * 7.0;
+    p.x += sin(t) * 1.1 * aUv.y * aUv.y;
+    // A cheer rolls along the stand: up as it arrives, arms in the air, and down again
+    float crest = smoothstep(0.1, 1.0, sin(p.x * 0.019 + p.y * 0.011 - uTime * 4.4 + aUv.x));
+    p.z += uCheer * (crest * (7.0 + 40.0 * max(0.0, aUv.y - 0.7)) + abs(sin(t * 3.0)) * 1.5);
   } else if (surface == ${SURFACE.afloat}) {
     float t = uTime * 0.9 + aUv.x * 40.0;
     p.z += sin(t) * 1.1;
@@ -80,6 +82,7 @@ uniform sampler2D uSigns;
 uniform vec3 uFade;          // a car that must stay visible: x, y, radius
 uniform float uGrainScale;
 uniform float uScreen;       // size of one dot of the screen that things thin out to, in pixels
+uniform float uStart;        // how far the start has been counted down: 1, 2, 3, and 0 when the lamps are out
 in vec3 vWorld;
 in vec3 vNormal;
 in vec3 vInk;
@@ -111,7 +114,8 @@ void main() {
     if (rim + grain * 0.9 < 0.10) discard;
     float light = dot(n, uSun) * mix(0.35, 1.0, sun) + (vOpen - 1.0) * 0.55;
     vec3 deep = base * vec3(0.50, 0.62, 0.86);
-    vec3 high = base * vec3(1.42, 1.22, 0.86) + vec3(0.07, 0.055, 0.0);
+    // The sun turns green leaves yellow, and the grey ones of an olive nearly white
+    vec3 high = mix(base * vec3(1.42, 1.22, 0.86) + vec3(0.07, 0.055, 0.0), base * vec3(1.32, 1.26, 1.24), smoothstep(0.37, 0.46, base.b));
     base = mix(deep, base, smoothstep(-0.05, 0.05, light + grain * 0.55 - 0.02));
     base = mix(base, high, smoothstep(-0.05, 0.05, light + grain * 0.75 - 0.72));
     float lit = clamp(0.30 + 0.70 * sun, 0.0, 1.0);
@@ -146,6 +150,13 @@ void main() {
       float heart = smoothstep(0.35, 0.70, dot(n, view) + grain * 0.30);
       color = mix(color, mix(vec3(1.0, 0.74, 0.36), vec3(1.0, 0.95, 0.76), heart), uNight);
       base *= 1.0 - uNight;
+    }
+    if (vSurface == ${SURFACE.signal}) {
+      // Red glass, dark until its turn comes, then white hot in the middle
+      float turn = max(1.0, vOpen * 4.0 + 0.06);
+      float on = step(floor(turn) - 0.5, uStart);
+      color = mix(color * vec3(0.46, 0.40, 0.52), mix(vec3(1.0, 0.19, 0.09), vec3(1.0, 0.90, 0.68), smoothstep(0.30, 0.56, fract(turn) + grain * 0.16)), on);
+      base *= 1.0 - on;
     }
   }
   color += base * lamps(vWorld, n) * (0.45 + 0.55 * vOpen);
@@ -254,9 +265,9 @@ export class SceneryRenderer {
     }
   }
 
-  draw(patches: StaticMesh[], knocked: Knocked, view: Rect, frame: { time: number; cheer: number; fade: ArrayLike<number>; grainScale: number; screen: number }, setUniforms: (program: Program) => void) {
+  draw(patches: StaticMesh[], knocked: Knocked, view: Rect, frame: { time: number; cheer: number; start: number; fade: ArrayLike<number>; grainScale: number; screen: number }, setUniforms: (program: Program) => void) {
     setUniforms(this.program.use());
-    this.program.f('uCheer', frame.cheer).f3('uFade', frame.fade).f('uGrainScale', frame.grainScale).f('uScreen', frame.screen).i('uSigns', 3);
+    this.program.f('uCheer', frame.cheer).f3('uFade', frame.fade).f('uGrainScale', frame.grainScale).f('uScreen', frame.screen).f('uStart', frame.start).i('uSigns', 3);
     this.drawPatches(this.program, patches, knocked, view, 'count');
   }
 

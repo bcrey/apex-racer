@@ -90,6 +90,13 @@ export function vineRow(land: Scenery, x0: number, y0: number, x1: number, y1: n
   }
 }
 
+/** A picker's basket, full. */
+export function basket(land: Scenery, x: number, y: number) {
+  const b = land.at(x, y);
+  b.ink(INK.earth).lathe([[2.8, 0], [3.8, 5]], 8, [0.6, 1]);
+  b.ink(mixRgb(rgb(INK.navy), rgb(INK.coral), 0.45)).lathe([[3.6, 4.6], [2, 6], [0, 6.3]], 8);
+}
+
 /** Sheaves stood up together to dry. */
 export function stook(land: Scenery, x: number, y: number, random: Random, size = 1) {
   const b = land.at(x, y, 0, random() * 6, size);

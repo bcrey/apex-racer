@@ -27,6 +27,8 @@ export type SceneFrame = {
   night: number;
   /** 0 to 1: how excited the crowd is. */
   cheer: number;
+  /** How far the start has been counted down: 1, 2, 3, and 0 when the lamps are out. */
+  start?: number;
   /** The car nothing may hide. */
   focus?: { x: number; y: number };
   /** Lights that move: headlights, brake lights, flames. */
@@ -210,7 +212,7 @@ export class V3Renderer {
     const grainScale = this.grainScale(frame.camera.zoom);
     const uniforms = (program: Program) => this.sceneUniforms(program);
     const shadowUniforms = (program: Program) => this.shadowUniforms(program);
-    const stage = { time: frame.time, cheer: frame.cheer, grainScale, fade: frame.focus && !world.open ? [frame.focus.x, frame.focus.y, 58] : [0, 0, -1], screen: 6 * this.pixelRatio };
+    const stage = { time: frame.time, cheer: frame.cheer, start: frame.start ?? 0, grainScale, fade: frame.focus && !world.open ? [frame.focus.x, frame.focus.y, 58] : [0, 0, -1], screen: 6 * this.pixelRatio };
 
     // Shadows. The map is laid out in world directions, which mirrors nothing,
     // so faces keep their usual winding there
@@ -227,14 +229,12 @@ export class V3Renderer {
     this.scenery.drawShadow(world.patches, knocked, this.shadowReach(seen), stage, shadowUniforms);
     this.car.drawShadow(cars, shadowUniforms);
 
-    this.lights.gather([...(frame.lights ?? []), ...(world.movingLights?.(frame.time, this.mood.night) ?? []), ...(this.mood.night > 0.05 ? world.lamps.map((l) => ({ ...l, color: dimmed(l.color, this.mood.night) })) : [])], seen);
+    this.lights.gather([...(frame.lights ?? []), ...(world.movingLights?.(frame.time, this.mood.night, frame.start ?? 0) ?? []), ...(this.mood.night > 0.05 ? world.lamps.map((l) => ({ ...l, color: dimmed(l.color, this.mood.night) })) : [])], seen);
     this.smoke.gather(camera, alpha, uniforms);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.clear(gl.DEPTH_BUFFER_BIT);
-    // Again: the first smoke makes itself a picture, and that takes the grain's place
-    this.bind(0, this.grain);
     this.bind(1, this.shadow.texture);
     this.bind(2, this.lights.on ? this.lights.texture : this.blank);
     this.bind(3, this.signs);

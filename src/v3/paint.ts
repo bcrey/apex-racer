@@ -43,20 +43,46 @@ void main() {
 }
 `;
 
+/** A change of tone in what lies underneath: its texture, its shadows and its light stay as they are. */
+const TINT = `
+${PRECISION}
+uniform sampler2D uGrain;
+uniform float uGrainScale;
+in vec3 vWorld;
+in vec2 vUv;
+flat in vec4 vInk;
+out vec4 outColor;
+void main() {
+  float left = smoothstep(-0.10, 0.10, texture(uGrain, vWorld.xy * uGrainScale).r * 0.55 + texture(uGrain, vWorld.xy * 0.0052 + 0.21).g * 0.6 - vInk.w);
+  outColor = vec4(mix(vec3(1.0), vInk.rgb, left) * 0.5, 1.0);
+}
+`;
+
 export type PaintRect = { u0: number; v0: number; u1: number; v1: number };
 
 /** Collects painted shapes, then draws them all at once. */
 export class Paint {
   private readonly points: number[] = [];
+  private readonly tints: number[] = [];
   private readonly program: Program;
+  private readonly tintProgram: Program;
   private vao: WebGLVertexArrayObject | null = null;
   private count = 0;
+  private tintCount = 0;
 
   constructor(private readonly gl: GL) {
     this.program = new Program(gl, 'paint', VERTEX, FRAGMENT);
+    this.tintProgram = new Program(gl, 'tint', VERTEX, TINT);
   }
 
-  get allPrograms() { return [this.program]; }
+  get allPrograms() { return [this.program, this.tintProgram]; }
+
+  /** Makes a four-cornered patch of whatever lies there lighter or darker: 1 leaves it alone. */
+  tint(corners: readonly (readonly [number, number])[], [r, g, b]: Rgb, wear = 0) {
+    const at = corners.map(([x, y]) => [x, y, -1, -1, r, g, b, wear]);
+    for (const i of [0, 1, 2, 0, 2, 3]) this.tints.push(...at[i]);
+    return this;
+  }
 
   /** A plain four-cornered patch. */
   shape(corners: readonly (readonly [number, number])[], ink: string | Rgb, wear = 0.2) {
@@ -86,21 +112,28 @@ export class Paint {
     const { gl } = this;
     if (!this.vao) {
       this.count = this.points.length / 8;
-      if (this.count === 0) return;
-      const buffer = createBuffer(gl, gl.ARRAY_BUFFER, new Float32Array(this.points), gl.STATIC_DRAW);
+      this.tintCount = this.tints.length / 8;
+      if (this.count + this.tintCount === 0) return;
+      const buffer = createBuffer(gl, gl.ARRAY_BUFFER, new Float32Array([...this.tints, ...this.points]), gl.STATIC_DRAW);
       this.vao = createVertexArray(gl, [{
         buffer, stride: 32, attributes: [{ location: 0, size: 4, type: gl.FLOAT, offset: 0 }, { location: 1, size: 4, type: gl.FLOAT, offset: 16 }],
       }]);
     }
-    setUniforms(this.program.use());
-    this.program.i('uSigns', 3).f('uGrainScale', grainScale);
     gl.bindVertexArray(this.vao);
     gl.enable(gl.BLEND);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(-1, -2);
     gl.depthMask(false);
-    gl.drawArrays(gl.TRIANGLES, 0, this.count);
+    if (this.tintCount > 0) {
+      setUniforms(this.tintProgram.use());
+      this.tintProgram.f('uGrainScale', grainScale);
+      gl.blendFunc(gl.DST_COLOR, gl.SRC_COLOR);
+      gl.drawArrays(gl.TRIANGLES, 0, this.tintCount);
+    }
+    setUniforms(this.program.use());
+    this.program.i('uSigns', 3).f('uGrainScale', grainScale);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.drawArrays(gl.TRIANGLES, this.tintCount, this.count);
     gl.depthMask(true);
     gl.disable(gl.POLYGON_OFFSET_FILL);
     gl.disable(gl.BLEND);

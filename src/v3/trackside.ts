@@ -1,70 +1,82 @@
 // What a race weekend brings with it: the start gantry, the pits, marshals,
 // tents, and people everywhere there is something to see.
-import { house, stripedAwning } from './buildings';
+import { house, stripedAwning, strut } from './buildings';
 import { INK, mixRgb, rgb, type Rgb } from './look';
 import { SURFACE, type MeshBuilder, type Scenery } from './mesh';
-import { person, type SignRect } from './props';
+import { person, SKIN } from './people';
+import type { SignRect } from './props';
 
 type Random = () => number;
 type Ink = string | Rgb;
+type Point = readonly [number, number, number];
 const between = (random: Random, a: number, b: number) => a + (b - a) * random();
 const pick = <T>(random: Random, from: readonly T[]) => from[Math.floor(random() * from.length)];
 
-/** A thin strut from one point to another, square in section. */
-function strut(b: MeshBuilder, p: readonly number[], q: readonly number[], r: number) {
-  const d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
-  const l = Math.hypot(d[0], d[1], d[2]) || 1;
-  // Two directions across it
-  const flat = Math.hypot(d[0], d[1]);
-  const s = flat > 1e-3 ? [-d[1] / flat, d[0] / flat, 0] : [1, 0, 0];
-  const t = [(d[1] * s[2] - d[2] * s[1]) / l, (d[2] * s[0] - d[0] * s[2]) / l, (d[0] * s[1] - d[1] * s[0]) / l];
-  const corner = (o: readonly number[], a: number, c: number) => [0, 1, 2].map((k) => o[k] + (s[k] * a + t[k] * c) * r);
-  const ring = [[1, 1], [-1, 1], [-1, -1], [1, -1]] as const;
-  ring.forEach(([a, c], i) => {
-    const [e, f] = ring[(i + 1) % 4];
-    b.face([corner(p, a, c), corner(p, e, f), corner(q, e, f), corner(q, a, c)]);
-  });
-}
-
 /**
- * The start gantry: a lattice tower on each side and the name of the circuit
- * across the road. The lettering lies on top, where the camera can read it,
+ * The start gantry: a light steel arch, so that its shadow is a bow and not a
+ * plank, with the name of the circuit on top, where the camera can read it,
  * running up the page like the title on the spine of a book.
  */
-export function startGantry(land: Scenery, x: number, half: number, sign: SignRect, high = 92) {
-  const [y0, y1] = [-half, half];
-  const deep = 38, thick = 13;
-  const [a, c] = [-deep / 2, deep / 2];
-  for (const y of [y0, y1]) {
+export function startGantry(land: Scenery, x: number, half: number, sign: SignRect) {
+  const deep = 7.5, foot = 5, low = 84;
+  const high = (y: number) => low + 20 * Math.cos((y / half) * (Math.PI / 2));
+  for (const y of [-half, half]) {
     const b = land.at(x, y);
-    b.ink(INK.concrete, SURFACE.stone).box(0, 0, 0, deep + 12, 26, 5, INK.cream);
+    b.ink(INK.concrete, SURFACE.stone).box(0, 0, 0, 28, 24, foot, INK.cream);
     b.ink(INK.navy);
-    const legs = [[a + 5, -7], [c - 5, -7], [c - 5, 7], [a + 5, 7]] as const;
-    legs.forEach(([px, py], i) => {
-      strut(b, [px, py, 5], [px, py, high], 1.5);
-      const [qx, qy] = legs[(i + 1) % 4];
-      const bays = 4;
+    // Four legs that come together a little on the way up, laced from corner to corner
+    const bays = 4;
+    const leg = (i: number, k: number): Point => {
+      const [sx, sy] = [[-1, -1], [1, -1], [1, 1], [-1, 1]][i % 4], in_ = 1 - (k / bays) * 0.3;
+      return [sx * 10.5 * in_, sy * 8 * in_, foot + ((low - foot) * k) / bays];
+    };
+    for (let i = 0; i < 4; i++) {
+      strut(b, leg(i, 0), leg(i, bays), 1.2);
       for (let k = 0; k < bays; k++) {
-        const [z0, z1] = [5 + ((high - 5) * k) / bays, 5 + ((high - 5) * (k + 1)) / bays];
-        if (k % 2) strut(b, [px, py, z0], [qx, qy, z1], 0.9);
-        else strut(b, [qx, qy, z0], [px, py, z1], 0.9);
-        strut(b, [px, py, z1], [qx, qy, z1], 0.9);
+        strut(b, leg(k % 2 ? i : i + 1, k), leg(k % 2 ? i + 1 : i, k + 1), 0.65);
+        strut(b, leg(i, k + 1), leg(i + 1, k + 1), 0.65);
       }
-    });
+    }
   }
+  // Two rails over the road and one below them, with lacing between
   const b = land.at(x, 0);
-  const [w0, w1] = [y0 - 9, y1 + 9];
-  const top = high + thick;
+  const bays = 26;
+  const rail = (k: number, side: number): Point => {
+    const y = -half + (2 * half * k) / bays;
+    return [side * deep, y, high(y) - (side ? 0 : 6)];
+  };
+  b.ink(INK.navy);
+  for (let k = 0; k < bays; k++) {
+    for (const side of [-1, 0, 1]) strut(b, rail(k, side), rail(k + 1, side), side ? 1.1 : 0.8);
+    const [near, far] = k % 2 ? [-1, 1] : [1, -1];
+    strut(b, rail(k, near), rail(k + 1, far), 0.55);
+    for (const side of [-1, 1]) strut(b, rail(k + (k % 2), side), rail(k + 1 - (k % 2), 0), 0.55);
+  }
+  // The board. What throws its shadow is the plank under the lettering
+  const [long, wide, parts] = [116, 10.5, 6];
   const { u0, u1, v0, v1 } = sign;
-  b.ink('#ffffff', SURFACE.sign);
-  b.face([[a, w0, top], [c, w0, top], [c, w1, top], [a, w1, top]], 1, [[u1, v0], [u1, v1], [u0, v1], [u0, v0]]);
-  b.ink(INK.vermilion);
-  b.face([[a, w1, high], [a, w0, high], [a, w0, top], [a, w1, top]]);
-  b.face([[c, w0, high], [c, w1, high], [c, w1, top], [c, w0, top]]);
-  b.face([[c, w1, high], [a, w1, high], [a, w1, top], [c, w1, top]]);
-  // Start lamps along the edge the grid looks at
-  b.ink(INK.navy).box(a - 5, 0, high + 1, 9, 92, thick - 2);
-  for (let i = 0; i < 5; i++) b.ink(INK.vermilion, SURFACE.lamp).lathe([[5, top - 1], [5, top + 1.4], [0, top + 2]], 10, 1, a - 5, (i - 2) * 17);
+  for (let i = 0; i < parts; i++) {
+    const [y0, y1] = [-long + (2 * long * i) / parts, -long + (2 * long * (i + 1)) / parts];
+    const [a, c] = [u1 + ((u0 - u1) * i) / parts, u1 + ((u0 - u1) * (i + 1)) / parts];
+    const top = (lift: number, out: number) => [[-wide - out, y0, high(y0) + lift], [wide + out, y0, high(y0) + lift], [wide + out, y1, high(y1) + lift], [-wide - out, y1, high(y1) + lift]];
+    b.ink(INK.cream).face(top(1.6, 1.4));
+    b.ink('#ffffff', SURFACE.sign).face(top(2.2, 0), 1, [[a, v0], [a, v1], [c, v1], [c, v0]]);
+  }
+  // Start lamps on the side the grid looks at
+  const lamp = high(0);
+  b.ink(INK.navy).box(-wide - 5, 0, lamp - 6, 7.5, 60, 8);
+  // that come on from the outside in as the start is counted down
+  for (let i = 0; i < 5; i++) {
+    const turn = 3 - Math.abs(i - 2);
+    b.ink(INK.vermilion, SURFACE.signal).lathe([[4.1, lamp + 2], [4.1, lamp + 3], [0, lamp + 3.6]], 12, [turn / 4, turn / 4, (turn + 0.9) / 4], -wide - 5, (i - 2) * 11.4);
+  }
+  // And two floodlights that look down on the line. Returns where they hang
+  return [-150, 150].map((y) => {
+    const z = high(y);
+    b.ink(INK.navy).box(-deep - 6, y, z + 1, 7, 17, 3.4);
+    b.ink(INK.paper, SURFACE.lamp).box(-deep - 10, y, z + 0.6, 2, 15, 3);
+    return { x: x - deep - 14, y, height: z };
+  });
 }
 
 const TEAMS: readonly (readonly [string, string])[] = [[INK.vermilion, INK.cream], [INK.teal, INK.cream], [INK.mustard, INK.navy], [INK.navy, INK.cream], [INK.coral, INK.cream]];
@@ -95,7 +107,7 @@ export function pitBuilding(land: Scenery, x0: number, y: number, bay: number, n
     land.at(x, y).ink('#ffffff', SURFACE.sign).face([[-s, ny - s, 0.3], [s, ny - s, 0.3], [s, ny + s, 0.3], [-s, ny + s, 0.3]], 1, [[number.u0, number.v0], [number.u1, number.v0], [number.u1, number.v1], [number.u0, number.v1]]);
     // Guests up on the roof, some of them under a parasol
     const guests = 2 + Math.floor(random() * 5);
-    for (let k = 0; k < guests; k++) person(land.at(x + between(random, -bay * 0.4, bay * 0.4), y + between(random, -deep * 0.38, -deep * 0.1), high, Math.PI + between(random, -0.6, 0.6)), 0, 0, 0, random, false);
+    for (let k = 0; k < guests; k++) person(land, x + between(random, -bay * 0.4, bay * 0.4), y + between(random, -deep * 0.38, -deep * 0.1), high, -Math.PI / 2 + between(random, -0.6, 0.6), random, pick(random, ['stands', 'watches', 'proud', 'points', 'cheers']));
     if (i % 3 === 1) shade(land, x - bay * 0.18, y + 10, random, TEAMS[(i + 2) % 5], 1.05, high);
   });
 }
@@ -122,29 +134,17 @@ export function marshalPost(land: Scenery, x: number, y: number, number: SignRec
   b.face([[-12.5, -11, 24], [12.5, -11, 24], [12.5, 11.5, 27.5], [-12.5, 11.5, 27.5]].map(([px, py, pz]) => [px, py, pz]));
   b.box(0, 10.6, 24, 25, 1.6, 3.4);
   b.ink('#ffffff', SURFACE.sign).face([[6.5, 8.9, 5], [-6.5, 8.9, 5], [-6.5, 8.9, 18], [6.5, 8.9, 18]], 1, [[number.u1, number.v1], [number.u0, number.v1], [number.u0, number.v0], [number.u1, number.v0]]);
-  const m = land.at(x + 19, y + 5, 0, between(random, -0.5, 0.5));
-  person(m, 0, 0, 0, random, false);
-  const f = land.at(x + 23, y + 8);
-  f.ink(INK.cream).box(0, 0, 9, 0.9, 0.9, 20);
+  // White overalls, one arm up with the flag
+  const m = 1.05;
+  person(land, x + 19, y + 5, 0, Math.PI / 2, random, 'waves', { dress: false, shirt: INK.cream, trousers: INK.cream, hat: 'cap', hatInk: INK.vermilion, size: m });
+  const f = land.at(x + 19 + 7.4 * m, y + 5.6);
+  f.ink(INK.cream).box(0, 0, 20, 0.9, 0.9, 19);
   const ink = pick(random, [INK.mustard, INK.mustard, INK.teal, INK.vermilion]);
   for (let i = 0; i < 4; i++) {
-    const [p, q] = [(i / 4) * 13, ((i + 1) / 4) * 13];
-    const quad = [[p, 0, 20], [q, 0, 20], [q, 0, 29], [p, 0, 29]], uv = [[i / 4, 0], [(i + 1) / 4, 0], [(i + 1) / 4, 1], [i / 4, 1]];
+    const [p, q] = [(i / 4) * 15, ((i + 1) / 4) * 15];
+    const quad = [[p, 0, 28], [q, 0, 28], [q, 0, 38], [p, 0, 38]], uv = [[i / 4, 0], [(i + 1) / 4, 0], [(i + 1) / 4, 1], [i / 4, 1]];
     f.ink(ink, SURFACE.cloth).face(quad, 1, uv);
     f.face([...quad].reverse(), 1, [...uv].reverse());
-  }
-}
-
-/** People standing about in twos and threes along a line, looking along `facing`. */
-export function onlookers(land: Scenery, x0: number, y0: number, x1: number, y1: number, facing: number, count: number, random: Random, deep = 16) {
-  const [dx, dy] = [x1 - x0, y1 - y0];
-  let at = random() * 0.05;
-  for (let i = 0; i < count; i++) {
-    // Clusters: small steps, then a longer one
-    at += (random() < 0.7 ? 0.35 : 2.4) / count;
-    const t = at % 1;
-    const back = random() * deep;
-    person(land.at(x0 + dx * t - Math.cos(facing) * back, y0 + dy * t - Math.sin(facing) * back, 0, facing - Math.PI / 2 + between(random, -0.45, 0.45)), 0, 0, 0, random, false);
   }
 }
 
@@ -253,7 +253,7 @@ export function sunbather(land: Scenery, x: number, y: number, angle: number, ra
   const [ink, pale] = pick(random, [[INK.vermilion, INK.cream], [INK.teal, INK.cream], [INK.mustard, INK.cream], [INK.navy, INK.cream], [INK.coral, INK.paper]] as const);
   for (let i = 0; i < 5; i++) b.ink(i % 2 ? pale : ink).face([[-11 + i * 4.4, -5, 0.5], [-6.6 + i * 4.4, -5, 0.5], [-6.6 + i * 4.4, 5, 0.5], [-11 + i * 4.4, 5, 0.5]]);
   if (random() < 0.3) return;
-  const skin = pick(random, ['#e9b08c', '#d99a74', '#b97a58', '#8d5a46', '#f0c3a0']);
+  const skin = pick(random, SKIN);
   b.ink(skin).box(-5, 0, 0.6, 9, 3.4, 1.8);
   b.ink(pick(random, [INK.vermilion, INK.navy, INK.turquoise, INK.mustard])).box(1, 0, 0.6, 4, 4, 2.2);
   b.ink(skin).box(4.6, 0, 0.6, 4, 4.4, 2.2);

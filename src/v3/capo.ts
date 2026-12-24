@@ -63,11 +63,15 @@ export function capoGround(): GroundShape[] {
 
   // Paddock and pit lane, the quays, the mole, the promenade, the square in town
   add('paved', points([[330, 226], [1250, 226], [1330, 300], [1330, 520], [1240, 600], [330, 600], [240, 520], [250, 300]]));
-  add('paved', points([[1040, 1762], [1590, 1762], [1700, 1816], [1810, 1884], [2400, 1902], [2424, 1930], ...QUAY, [1440, 2106], [1350, 2184], [1262, 2240], [990, 2240], [950, 2140], [950, 1900], [1010, 1800]] as Pair[]));
+  add('paved', points([[1096, 1762], [1590, 1762], [1700, 1816], [1810, 1884], [2400, 1902], [2424, 1925], ...QUAY, [1440, 2106], [1350, 2184], [1262, 2240], [776, 2240], [762, 2226], [762, 2112], [1074, 1800]] as Pair[]));
   add('paved', points(MOLE));
   add('paved', points([[336, 4244], [1652, 4244], [1652, 4286], [336, 4286]]));
   add('paved', points([[20, -470], [404, -470], [404, -346], [60, -346]]));
   add('paved', points([[1440, 3560], [1720, 3560], [1720, 3690], [1440, 3690]]));
+
+  // Cobbles: the village and the square in town are paved and a path at once
+  add('path', points([[766, 2108], [1056, 1818], [1056, 2246], [766, 2246]]));
+  add('path', points([[20, -470], [404, -470], [404, -346], [60, -346]]));
 
   // Lanes and beaten paths
   const path = (list: readonly Pair[], width = 26) => add('path', smoothLine(list, false, 8), width);
