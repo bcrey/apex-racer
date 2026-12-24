@@ -1,0 +1,811 @@
+/* The V3 HUD, printed: flat inks on card, hard violet shadows falling right and
+   a little down, like everything else in the picture. No blur, no gradients,
+   and no corner a guillotine could not cut. */
+
+.v3-print {
+  /* Fibres in the card, pinholes in a solid ink, and the dry crayon shadows are rubbed in with */
+  --hairs: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADAAgMAAAAvsoSUAAAADFBMVEUAAABcRm5cRm5cRm6Lfe97AAAABHRSTlMAGCxI4JA2XgAAAu5JREFUeNrVWb2RqzAQRgK/ER6GUXAFEDhwSEioEijhwitD8yp4wRXg8K4Ll+JS7jwejAGt9keY8dsIC1Za9ufbb3GWCeQNue9nv8+aeYAftzDjah1TaYaLYnajABS68LLLVPyEBn/fDHwyfEfH91kqqLuxRAVY/nw7VOESPMEy88Rm6fJrSStQO8iPA6VgFgGqcBf2GzbZU6QRmVWtdv5uWpdRmSZXnW0vcBAMd6sCTIl889cKoaF2kVJXjxXQwpuQRBN96uBziuBlpGRO4+WRpPAZfGoPGq7Caa1JMXAPOXHium4nL1CV/R/y+3YlWlg2sLyDnOijvWvmF+05xuYeBbYQQ2HKmcZX2HlhEnuXJgE/5sL1UmcFnN4AjFWo6+l+7lqkXj9SzOjJT1phyibnPF6GdSKHsvGcuSDZ0hJ4ZouXzJZMp05xN18sbWB7XSm4IPXJTUX6XN1wFcYTcsLOhyB9GmBVRQu5iTZVh8CuAhLQ0QDCz0+siPz+a/CmISosS0S56WTaYLFV0YaloyPZeQlBhRjXW87w949LT9KxXU6NllDcszZs5Yz53dDr+DZhnNLYyFWhfBGsbOUfaRA+aNOJmuPSwyMckEXpHMJ7K7cS8osUrhO+5/AxlYkmGV6NVAJE4n+ukc0CaTTWL817znCxS+TVbJp8XC510XDpvz0zqEeJIwhoU1J46XWEDxSXARU0DMYOyAYsSioVHAxl2w5NAzW1tkEVbud+w4lmHhLBj78dOTMNXHCQAtgS39ATXCRubjDT3NMmhA/dEhMMMQ/88EoU8Coe47v5hwwCLQyVqqFsuo+PkYEQfdHsKLHmnHM7h36ui5s1NzsLdCCQ7aUc+aZg5/jL34oQpT57ZalmQc6HINUY5bccZ6iT/KvHEp8CqDcsVfI+DdR7KbLcphZZ7oWpd4EGgD1h6vHsCbmctzbR//NynqxlSAglZLWOiYUElNK/b680BU3uaXEw6OfNm1+XhhAchVuUfgDiikKD/yLkrQAAAABJRU5ErkJggg==);
+  --wear: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADAAgMAAAAvsoSUAAAADFBMVEUAAAD78Nb78Nb78Nbg8R1LAAAABHRSTlMAMmSv04RHvgAAArxJREFUeNrtWMFuwyAMBZJIdKqqHHrYMYcctluOOaJ9QT9h530Fn5BP4lP6KdOSVisEsA002WFWVaGEgLGfn20YQ4ief4wdMZNPD2MZWI3x27j1LjE/Pc/D6edPKPY3RMde1qglOscw5KMp8EFY22XzV+pOYl6pAabzh3Ef8X/YKncbnrfxZmcDziMm4OQWMDn3IjpfBnhKj1yqzdTgmhII01MCr4zwVRxV888voeMLH7zYZb1yOZfQpdJu5CK3buxQ7xBW/dJ+hgrz3hvZc7GXF+QiU3TVIaq7yeAsSQVAnet99fQPVlpe8zQG6g7hezhuxxxgfCW4T6YyhPGNJzvrVdtm13QRHvcP27qSQeZSVGSoKA5aBLatsGjDxjn9btMnnn/A4GwX0MhyYDOJ+aUKvOXQx0dsCUKQE5E100sQRf0AmiQ+nAQKutNpYZSk6PwjLx57GwAEElly0GlOgTprBCKXZQR+39co2tUvb+BwWbRLHxAzBh8F8EgC7dIQP1KICptcJXuO6N12Liw4IB/KVJJ5NuGQ7r0Fmuo2pWb/QkepJNJNXxNb6xYHNFPuUG7iN9T6QOdF1+hw2i0hHdFd9sPxGpsLVQ5HFu2DsR9cssjVOaJKc8gi79R645NY7HGf1/cSCxRNgGNVsWuQfCIaiKkKksmyhE4NZlwGPTi5KVbM8cIHfVjyOZDTqGDOyO87YW70vNEZURbYtVPICqpOrZ6kq8tyZXbOKgbFksiWLCk0tdZ/o5YETjrGJjV0X94G4cBxPdL2fG5IdUubBFtePFfhWG3EtsDIG8pDCBu4whJ/D6ojLatB40Zzx2AgtW7OmqVKS5qo5aiKpoFeWRnAV7fatYvjCSTl2gkBmRQ3gpDJBDUCyfUGFXOGhwycS6fxy9zajuSRqnpHzi/NTvEzJHbL2lbeRsL1PvgGJGQ6StK2dPwAAAAASUVORK5CYII=);
+  --fibre: var(--hairs);
+  --crayon: url(data:image/png;base64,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);
+  --cast: rgba(14, 0, 92, 0.5);
+  --card: var(--cream);
+  --leaf: var(--paper);
+  --ink: var(--navy);
+  --rule: rgba(29, 39, 71, 0.3);
+  --faint: rgba(29, 39, 71, 0.72);
+  --red: var(--vermilion);
+  --accent: var(--vermilion);
+  --focus: var(--deep);
+  color: var(--ink);
+  font-family: Apice, sans-serif;
+  font-weight: 700;
+  line-height: 1;
+  text-transform: uppercase;
+}
+@media (min-resolution: 1.5dppx) {
+  .v3-print { --hairs: url(data:image/png;base64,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) 0 0 / 192px; --wear: url(data:image/png;base64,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) 0 0 / 192px; }
+}
+/* The night edition is printed in cream on dark stock, so it does not glare */
+.v3-print.v3-night {
+  --cast: rgba(3, 2, 26, 0.6);
+  --card: #2b3664;
+  --leaf: #222b52;
+  --ink: var(--cream);
+  --rule: rgba(251, 240, 214, 0.28);
+  --faint: rgba(251, 240, 214, 0.76);
+  --red: #cf3b26;
+  --accent: var(--mustard);
+  --focus: var(--mustard);
+  /* A solid ink all over, so the paper shows through as pinholes: a few stars, kept faint for the small type */
+  --fibre: linear-gradient(rgba(30, 38, 75, 0.62) 0 0), var(--wear);
+}
+.v3-print button { text-transform: inherit; }
+.v3-print button:not(:disabled) { cursor: pointer; }
+.v3-print :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+.v3-hud {
+  display: contents;
+  --edge: 24px;
+  --top: max(var(--edge), env(safe-area-inset-top));
+  --left: max(var(--edge), env(safe-area-inset-left));
+  --right: max(var(--edge), env(safe-area-inset-right));
+}
+.v3-paper { position: relative; background: var(--fibre) var(--card); }
+.v3-shade {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--cast);
+  mask: var(--crayon) 0 0 / 128px;
+  transform: translate(var(--throw, 7px), calc(var(--throw, 7px) * 0.68));
+}
+/* Lines of type are trimmed to their capitals, so they hang exactly where they are put */
+.v3-label, .v3-value { height: 0.7em; line-height: 0.7em; white-space: nowrap; }
+.v3-label { font-size: 10px; letter-spacing: 0.07em; }
+.v3-spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* ------------------------------------------------------------- the programme */
+
+.v3-programme {
+  --page: 288px;
+  --strip: 84px;
+  --stub: 52px;
+  --pad: 21px;
+  --control: 120px;
+  position: absolute;
+  z-index: 20;
+  top: var(--top);
+  left: var(--left);
+  width: var(--page);
+  pointer-events: none;
+}
+.v3-strip { position: relative; z-index: 2; display: flex; height: var(--strip); }
+.v3-strip > .v3-paper { display: flex; flex: 1; min-width: 0; }
+.v3-fold {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--stub);
+  background: var(--wear) var(--red);
+  color: var(--cream);
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+.v3-fold:hover { background-color: color-mix(in srgb, var(--red) 86%, var(--navy)); }
+.v3-fold:focus-visible { outline-color: var(--cream); outline-offset: -6px; }
+.v3-fold svg { transition: transform 0.15s; }
+.v3-fold:active svg { transform: scale(0.84); }
+/* Where the stub tears off */
+.v3-fold::before, .v3-spine::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 -1.5px;
+  width: 3px;
+  background: radial-gradient(circle at 1.5px 3.5px, var(--card) 1.4px, transparent 1.6px) 0 0 / 3px 7px;
+}
+
+.v3-figure { display: flex; flex-direction: column; min-width: 0; }
+.v3-strip .v3-figure { position: relative; justify-content: space-between; padding: 14px 0 15px 13px; }
+.v3-lap { width: 59px; }
+.v3-lap::after { content: ''; position: absolute; inset: 14px 0 15px auto; width: 2px; background: var(--rule); }
+.v3-lap .v3-value { color: var(--accent); font-size: 34px; }
+.v3-lap[data-long='1'] .v3-value { font-size: 29px; }
+.v3-lap[data-long='2'] .v3-value { font-size: 22px; }
+.v3-clock .v3-value { font-size: 53px; }
+.v3-clock .v3-value small { font-size: 0.6em; }
+.v3-clock[data-long='1'] .v3-value { font-size: 45px; }
+.v3-clock[data-long='2'] .v3-value { font-size: 38px; }
+
+/* However far the programme is folded, its row with the three looks stays out, one press away at any moment */
+.v3-tag { --throw: 5px; position: relative; z-index: 1; width: calc(var(--page) - var(--stub)); transition: transform 0.24s cubic-bezier(0.2, 0.85, 0.3, 1.06), visibility 0s; }
+.v3-tag > .v3-paper { display: flex; align-items: center; justify-content: space-between; padding: 5px 13px 7px; }
+.v3-tag > .v3-paper::before {
+  content: '';
+  position: absolute;
+  inset: -1px 4px auto;
+  height: 3px;
+  background: radial-gradient(circle at 3.5px 1.5px, var(--rule) 1.3px, transparent 1.5px) 0 0 / 7px 3px;
+}
+.v3-tag .v3-choice { height: 34px; font-size: 14px; }
+.v3-programme[data-open='true'][data-waiting='false'] .v3-tag { visibility: hidden; transform: translateY(-110%); transition: transform 0.12s ease-in, visibility 0s 0.12s; }
+
+.v3-sheet {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--strip) - 1px);
+  left: 0;
+  display: flex;
+  width: var(--page);
+  max-height: calc(100dvh - var(--top) - var(--strip) - 24px);
+  transform-origin: 50% 0;
+  transition: transform 0.36s cubic-bezier(0.2, 0.85, 0.3, 1.06), max-height 0.5s cubic-bezier(0.6, 0, 0.3, 1);
+}
+.v3-programme[data-open='false'] .v3-sheet {
+  transform: perspective(1200px) rotateX(-90deg);
+  transition: transform 0.2s cubic-bezier(0.6, 0, 0.9, 0.6), visibility 0s 0.2s;
+  visibility: hidden;
+}
+.v3-sheet > .v3-paper { display: flex; flex: 1; min-width: 0; background-color: var(--leaf); }
+.v3-scroll { flex: 1; min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 13px 14px var(--pad); pointer-events: auto; scrollbar-width: none;
+  /* While there is more below, the foot of the page is in shadow and a small arrow in the margin says so */
+  background:
+    linear-gradient(var(--leaf) 0 0) 0 100% / 100% 14px no-repeat local,
+    conic-gradient(from -45deg at 50% 100%, var(--accent) 90deg, transparent 0) calc(100% - 2px) calc(100% - 8px) / 10px 5px no-repeat,
+    linear-gradient(var(--cast) 0 0) 0 100% / 100% 5px no-repeat;
+}
+.v3-spine {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  width: var(--stub);
+  padding: 20px 0 16px;
+  overflow: hidden;
+  background: var(--wear) var(--red);
+  color: var(--cream);
+}
+.v3-spine h1 { width: 0.7em; font-size: 49px; line-height: 0.7em; white-space: nowrap; writing-mode: vertical-rl; transform: rotate(180deg); }
+.v3-spine-badge { width: 36px; }
+
+.v3-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.v3-row > div:first-child { display: grid; gap: 7px; }
+.v3-row em { color: var(--accent); font-style: normal; }
+
+/* The switch between looks sits where V1 and V2 have it: what is above it has a fixed height */
+.v3-upper { display: flex; flex-direction: column; justify-content: space-between; height: var(--upper, 149px); padding: 15px 0 10px; }
+.v3-lower { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; }
+.v3-times { display: grid; grid-template-columns: repeat(2, 1fr); padding-bottom: 11px; border-bottom: 2px solid var(--rule); }
+.v3-times[data-count='3'] { grid-template-columns: repeat(3, auto); }
+.v3-times .v3-figure { gap: 8px; }
+.v3-times .v3-label { font-size: 9px; letter-spacing: 0.05em; }
+.v3-times .v3-value { font-size: 17px; }
+.v3-times small { font-size: 0.62em; }
+
+.v3-choice {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--of), 1fr);
+  width: var(--control);
+  height: 29px;
+  border: 2px solid var(--ink);
+  font-size: 11px;
+  letter-spacing: 0.03em;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+.v3-looks .v3-choice { height: 33px; font-size: 14px; }
+.v3-pick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: calc(100% / var(--of));
+  background: var(--ink);
+  transform: translateX(calc(100% * var(--at)));
+  transition: transform 0.18s cubic-bezier(0.3, 0.9, 0.4, 1);
+}
+.v3-choice[data-accent] .v3-pick { background: var(--red); }
+.v3-choice > :not(.v3-pick) { position: relative; display: flex; align-items: center; justify-content: center; gap: 4px; }
+.v3-choice > [data-on] { color: var(--leaf); }
+.v3-choice[data-accent] > [data-on] { color: var(--cream); }
+.v3-choice > button:not([data-on]):hover { color: var(--accent); }
+
+.v3-paints { display: grid; grid-template-columns: repeat(5, 20px); justify-content: space-between; gap: 5px 0; width: var(--control); pointer-events: auto; }
+/* The rim is the body colour, so a band the colour of the paper does not cut the chip in two */
+.v3-paint {
+  --rim: inset 0 0 0 1.5px var(--body);
+  position: relative;
+  height: 20px;
+  border-radius: 50%;
+  box-shadow: var(--rim);
+  background: linear-gradient(114deg, var(--body) 36%, var(--band) 36% 64%, var(--body) 64%);
+}
+.v3-paint:not(:disabled):hover { box-shadow: var(--rim), 0 0 0 2px var(--leaf), 0 0 0 3.5px var(--rule); }
+.v3-paint[aria-checked='true'] { box-shadow: var(--rim), 0 0 0 2px var(--leaf), 0 0 0 4.5px var(--ink); }
+/* Taken: struck off the list */
+.v3-paint:disabled { cursor: not-allowed; background: var(--body); box-shadow: inset 0 0 0 20px color-mix(in srgb, var(--leaf) 62%, transparent); }
+.v3-paint:disabled::after { content: ''; position: absolute; inset: calc(50% - 1.25px) -4px; background: var(--ink); transform: rotate(-45deg); }
+
+.v3-boards { display: grid; gap: 11px; margin-top: 4px; }
+.v3-board-head { display: flex; align-items: center; justify-content: space-between; height: 21px; padding: 0 7px; background: var(--ink); color: var(--leaf); font-size: 10px; letter-spacing: 0.06em; white-space: nowrap; }
+.v3-board ol { padding-top: 4px; }
+.v3-board li { display: flex; align-items: baseline; gap: 5px; height: 18px; font-size: 13px; line-height: 18px; }
+.v3-board li i { width: 13px; color: var(--accent); font-style: normal; }
+.v3-board li b { letter-spacing: 0.04em; }
+.v3-dots { flex: 1; min-width: 0; height: 2px; background: radial-gradient(circle at 1px 1px, var(--faint) 0.9px, transparent 1.1px) 0 0 / 5px 2px; }
+.v3-note { padding: 5px 0 1px; color: var(--faint); font-size: 11px; }
+.v3-error { color: var(--accent); }
+.v3-reset { height: 17px; margin-right: -4px; padding: 0 6px; background: var(--red); color: var(--cream); font-size: 9px; letter-spacing: 0.04em; pointer-events: auto; }
+.v3-reset:disabled { opacity: 0.6; cursor: not-allowed; }
+.v3-keys { margin-top: 2px; padding-top: 9px; border-top: 2px solid var(--rule); font-size: 9.5px; font-weight: 400; letter-spacing: 0.03em; line-height: 15px; }
+.v3-keys span { margin-right: 6px; white-space: nowrap; }
+.v3-hint { padding: 6px 0 2px; font-size: 12px; font-weight: 400; line-height: 1.5; }
+
+/* ------------------------------------------------------ tickets and moments */
+
+/* Tickets slide out from behind the programme */
+.v3-corner { position: absolute; top: var(--top); left: calc(var(--left) + 288px); display: flex; align-items: flex-start; pointer-events: none; }
+.v3-slot { position: relative; z-index: 15; margin: 12px 0 0 -6px; }
+.v3-ticket { --throw: 6px; position: relative; z-index: 0; width: max-content; animation: v3-ticket 2.5s both; }
+.v3-ticket > .v3-paper {
+  display: block;
+  padding: 16px 25px 16px 23px;
+  background: var(--wear) var(--stock);
+  color: var(--print);
+  font-size: 40px;
+  line-height: 0.7em;
+  white-space: nowrap;
+}
+.v3-ticket > .v3-paper, .v3-ticket > .v3-shade { clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 12.5%, 100% 25%, calc(100% - 7px) 37.5%, 100% 50%, calc(100% - 7px) 62.5%, 100% 75%, calc(100% - 7px) 87.5%, 100% 100%, 0 100%); }
+.v3-ticket[data-tone='ahead'] { --stock: var(--teal); --print: var(--cream); }
+.v3-ticket[data-tone='behind'] { --stock: var(--vermilion); --print: var(--cream); }
+.v3-ticket[data-tone='warn'] { --stock: var(--cream); --print: var(--vermilion); }
+.v3-ticket[data-tone='trick'] { --stock: var(--mustard); --print: var(--navy); }
+.v3-ticket[data-tone='warn'] > .v3-paper { padding-block: 20px; background: var(--hairs) var(--stock); font-size: 25px; }
+.v3-ticket[data-tone='trick'] > .v3-paper { font-size: 34px; }
+@keyframes v3-ticket {
+  0% { transform: translate(var(--hide)); }
+  8% { transform: translate(var(--over)); }
+  11%, 90% { transform: none; animation-timing-function: ease-in; }
+  100% { transform: translate(var(--hide)); }
+}
+.v3-corner { --away: -104%; --hide: var(--away), 0; --over: 8px, 0; }
+/* The first split after a best lap or a record lets that go before it comes out itself */
+.v3-slot { display: grid; place-items: start; }
+.v3-slot > * { grid-area: 1 / 1; }
+.v3-bestlap[data-leaving] { translate: var(--away); transition: translate 0.16s ease-in; }
+.v3-slot[data-next] > .v3-ticket:not(.v3-bestlap) { animation-duration: 2.34s; animation-delay: 0.16s; }
+
+.v3-bestlap { --stock: var(--teal); --print: var(--cream); animation-duration: 3s; }
+.v3-bestlap > .v3-paper { display: grid; grid-template-columns: auto auto; align-items: end; gap: 11px 14px; padding-block: 13px 15px; }
+.v3-bestlap .v3-label { grid-column: 1 / -1; font-size: 12px; }
+.v3-bestlap em { font-size: 0.6em; font-style: normal; line-height: 0.7em; }
+
+.v3-rosette { position: absolute; z-index: 21; top: 10px; left: 12px; display: grid; place-items: center; width: 50px; height: 50px; color: var(--navy); font-size: 32px; animation: v3-pin 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.3) both; }
+.v3-rosette::before {
+  content: '';
+  position: absolute;
+  inset: 26px 8px -20px;
+  background: var(--vermilion);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 78% 84%, 56% 100%, 50% 60%, 44% 100%, 22% 84%, 0 100%);
+}
+.v3-rosette b { position: relative; display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; background: var(--medal); box-shadow: inset 0 0 0 3px var(--medal), inset 0 0 0 5px var(--navy), 5px 3.4px 0 var(--cast); }
+/* Pinned over a ticket, which moves its print out of the way */
+.v3-corner[data-podium] .v3-ticket > .v3-paper { padding-left: 82px; }
+@keyframes v3-pin { from { transform: scale(1.5) rotate(-14deg); opacity: 0; } }
+
+.v3-victory { --size: 150px; position: absolute; z-index: 30; top: var(--top); left: 50%; width: calc(var(--size) * 1.78); translate: -50% 0; color: var(--navy); pointer-events: none; animation: v3-victory 3.4s both; }
+.v3-disc { position: relative; display: grid; place-items: center; width: var(--size); height: var(--size); margin: 0 auto; font-size: calc(var(--size) * 0.5); }
+.v3-disc::before, .v3-disc::after { content: ''; position: absolute; inset: 0; border-radius: 50%; }
+.v3-disc::before { background: var(--cast); mask: var(--crayon) 0 0 / 128px; transform: translate(9px, 6px); }
+.v3-disc::after { background: var(--hairs) var(--cream); box-shadow: inset 0 0 0 5px var(--cream), inset 0 0 0 7px var(--navy); }
+.v3-disc > * { position: relative; z-index: 1; }
+.v3-laurel { position: absolute; inset: 9% 6% 4%; color: var(--pine); }
+.v3-disc b { margin-top: -8%; line-height: 0.7em; }
+.v3-ribbon { position: relative; z-index: 2; display: grid; justify-items: center; gap: calc(var(--size) * 0.075); margin-top: calc(var(--size) * -0.23); padding: calc(var(--size) * 0.09) 0 calc(var(--size) * 0.1); background: var(--wear) var(--vermilion); color: var(--cream); clip-path: polygon(0 0, 100% 0, calc(100% - 13px) 50%, 100% 100%, 0 100%, 13px 50%); }
+.v3-ribbon span { font-size: calc(var(--size) * 0.1); letter-spacing: 0.14em; line-height: 0.7em; }
+.v3-ribbon p { display: flex; align-items: flex-end; gap: 0.35em; font-size: calc(var(--size) * 0.255); line-height: 0.7em; }
+.v3-ribbon[data-long] p { font-size: calc(var(--size) * 0.22); }
+.v3-ribbon em { font-size: 0.6em; font-style: normal; line-height: 0.7em; }
+@keyframes v3-victory {
+  0% { transform: translateY(-130%) rotate(-7deg); }
+  8% { transform: translateY(6px) rotate(1.5deg); }
+  11%, 92% { transform: none; animation-timing-function: ease-in; }
+  100% { transform: translateY(-130%); }
+}
+/* Where the first split of the next lap would run into it, or the car comes close on its way out of Turn 1 */
+@media (max-width: 1279px), (max-height: 499px), (pointer: coarse) {
+  .v3-victory[data-leaving] { translate: -50% calc(-100% - 180px); transition: translate 0.22s ease-in; }
+}
+
+/* The starter's cards */
+.v3-start { --wide: 148px; position: absolute; z-index: 30; top: 52px; left: 50%; width: var(--wide); height: calc(var(--wide) * 1.19); margin-left: calc(var(--wide) / -2); font-size: calc(var(--wide) * 1.32); pointer-events: none; }
+.v3-card { --throw: 9px; position: absolute; inset: 0; z-index: 0; transform: rotate(var(--turn)); animation: v3-slap 0.2s cubic-bezier(0.3, 0.1, 0.4, 1) both; }
+.v3-card > .v3-paper { display: grid; place-items: center; width: 100%; height: 100%; background: var(--wear) var(--stock); color: var(--print); line-height: 0; }
+.v3-card > .v3-paper::after { content: ''; position: absolute; inset: 5%; border: 3px solid var(--print); }
+.v3-card[data-card='0'] { --stock: var(--mustard); --print: var(--navy); --turn: -4deg; }
+.v3-card[data-card='1'] { --stock: var(--teal); --print: var(--cream); --turn: 3deg; }
+.v3-card[data-card='2'] { --stock: var(--vermilion); --print: var(--cream); --turn: -2deg; }
+.v3-card[data-card='3'] { --stock: var(--cream); --print: var(--navy); --turn: 2deg; inset: 9% -34% 6%; font-size: 0.6em; }
+.v3-card[data-card='3'] > .v3-paper { background: var(--hairs) var(--stock); }
+.v3-card[data-card='3'] > .v3-paper::after {
+  --square: calc(var(--wide) * 0.09);
+  inset: 0;
+  border: 0;
+  background: repeating-conic-gradient(var(--navy) 0 25%, transparent 0 50%) 0 0 / calc(var(--square) * 2) calc(var(--square) * 2);
+  clip-path: polygon(0 0, 100% 0, 100% var(--square), 0 var(--square), 0 calc(100% - var(--square)), 100% calc(100% - var(--square)), 100% 100%, 0 100%);
+}
+.v3-card[data-card='3'] i { color: var(--vermilion); font-style: normal; }
+@keyframes v3-slap { from { transform: rotate(calc(var(--turn) - 13deg)) scale(1.5) translateY(-22px); opacity: 0; } 55% { opacity: 1; } }
+.v3-start[data-leaving] { transform: translateY(-150%) rotate(-8deg); transition: transform 0.3s cubic-bezier(0.6, 0, 0.9, 0.5); }
+
+/* ------------------------------------------------------------- instruments */
+
+/* Side by side along the top edge, where they hide the least of the road and nothing of the outside of the first corners */
+.v3-instruments { position: absolute; top: calc(var(--top) - 6px); right: calc(var(--right) - 8px); display: flex; flex-direction: row-reverse; align-items: flex-start; gap: 4px; pointer-events: none; }
+.v3-dial { width: 172px; height: 172px; }
+.v3-map { width: 100px; aspect-ratio: 156 / 186; margin-top: 6px; }
+
+/* --------------------------------------------------------------- controls */
+
+.v3-steer, .v3-pedals { position: absolute; bottom: max(2rem, env(safe-area-inset-bottom)); display: flex; gap: 16px; }
+.v3-steer { left: max(2rem, env(safe-area-inset-left)); }
+.v3-pedals { right: max(2rem, env(safe-area-inset-right)); align-items: flex-end; }
+.v3-stack { display: flex; flex-direction: column; align-items: center; gap: 24px; }
+.v3-button {
+  --down: 5px;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--stock);
+  color: var(--print);
+  box-shadow: inset 0 0 0 4px var(--stock), inset 0 0 0 6px var(--print), var(--down) calc(var(--down) * 0.7) 0 var(--cast);
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  touch-action: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+/* Pressed down onto the road: the shadow goes under it */
+.v3-button:active { --down: 1px; transform: translate(4px, 2.8px); }
+.v3-steer .v3-button { --stock: var(--cream); --print: var(--navy); }
+.v3-brake { --stock: var(--navy); --print: var(--cream); margin-bottom: 8px; }
+.v3-gas { --stock: var(--vermilion); --print: var(--cream); width: 80px; height: 80px; font-size: 21px; }
+.v3-lamp { --stock: var(--navy); --print: var(--cream); width: 48px; height: 48px; }
+.v3-lamp[aria-pressed='true'] { --stock: var(--mustard); --print: var(--navy); }
+@media (pointer: fine) { .v3-touch { display: none; } }
+
+/* --------------------------------------------------------------- the poster */
+
+/* Where everything on the title goes. The scene reads it off the page: the
+   letters, .v3-tower and .v3-spot are its marks. */
+.v3-hud, .v3-desk {
+  --frame: 20px;
+  --foot: 36px;
+  --tab: 48px;
+  --from: max(0px, env(safe-area-inset-left));
+  /* The name is 5.86 times as wide as its type is large, with the tower between the words. In a low window it stays above the card */
+  --type: min((100vw - 120px) / 5.86, 29vh, (95.1vh - 411px) / 0.7);
+  --start: calc((100vw - var(--type) * 5.86) / 2);
+  --line: calc(var(--tab) + 4.9vh + var(--type) * 0.7);
+  --horizon: calc(var(--line) + var(--type) * 0.57);
+  --stand: calc(var(--horizon) + (100% - var(--horizon)) * 0.6);
+  --form: 332px;
+  --beside: 72px;
+}
+.v3-poster, .v3-desk { position: absolute; inset: 0; pointer-events: none; }
+.v3-poster { overflow: hidden; }
+.v3-night .v3-margin { background-color: var(--navy); }
+.v3-margin {
+  --a: var(--frame);
+  --b: calc(100% - var(--frame));
+  --c: calc(100% - var(--foot));
+  position: absolute;
+  inset: 0;
+  background: var(--fibre) var(--card);
+  clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, var(--a) var(--a), var(--b) var(--a), var(--b) var(--c), var(--a) var(--c), var(--a) var(--a));
+  transition: clip-path 0.5s cubic-bezier(0.6, 0, 0.3, 1);
+}
+.v3-name { position: absolute; top: calc(var(--line) - var(--type) * 0.7); left: var(--start); display: flex; gap: 0.37em; color: transparent; font-size: var(--type); line-height: 0.7em; white-space: nowrap; }
+.v3-word { display: flex; height: 0.7em; }
+.v3-word i { height: 0.7em; font-style: normal; }
+/* From the tip of its spire down to the horizon */
+.v3-tower { position: absolute; top: calc(var(--line) - var(--type) * 0.84); bottom: calc(100% - var(--horizon)); left: calc(var(--start) + var(--type) * 2.569); }
+/* As wide as the car, and down to the road under it: no more than twice the height of the tower, or no lens gets both.
+   The smoke is thinner where there is little sky */
+.v3-spot {
+  --puff: 0.72;
+  --room: calc(100vw - var(--frame) - var(--beside) - var(--form));
+  --wide: min(37vw, (100dvh - var(--horizon)) * 1.02, var(--room) * 0.62, var(--type) * 2.9);
+  position: absolute;
+  top: var(--horizon);
+  left: calc(var(--frame) + var(--room) * 0.56 - var(--wide) / 2);
+  width: var(--wide);
+  height: min(var(--stand) - var(--horizon), var(--wide) * 0.64);
+}
+/* Gulls: from wing tip to wing tip */
+.v3-gull { position: absolute; top: calc(var(--line) - var(--type) * 0.83); left: calc(var(--start) + var(--type) * 4.72); width: calc(var(--type) * 0.36); }
+.v3-gull + .v3-gull { top: calc(var(--line) + var(--type) * 0.21); left: calc(var(--start) + var(--type) * 3.86); width: calc(var(--type) * 0.2); }
+.v3-gull + .v3-gull + .v3-gull { top: calc(var(--line) + var(--type) * 0.15); left: calc(var(--start) + var(--type) * 5.2); width: calc(var(--type) * 0.14); }
+.v3-imprint { position: absolute; bottom: 15px; left: 44px; font-size: 8px; font-weight: 400; letter-spacing: 0.12em; }
+/* The lights change: the margins open and the race fills the screen */
+.v3-poster[data-leaving] .v3-margin { clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, 0 0, 100% 0, 100% 100%, 0 100%, 0 0); }
+.v3-poster[data-leaving] .v3-imprint { transform: translateY(300%); transition: transform 0.3s ease-in; }
+
+/* The programme and the three looks hang over the top edge of the picture */
+.v3-programme[data-waiting='true'] { top: 0; left: calc(var(--from) + 44px); display: flex; align-items: flex-start; gap: 14px; width: auto; }
+.v3-programme[data-waiting='true'] .v3-strip { width: auto; height: auto; }
+.v3-tab { display: flex; align-items: center; gap: 11px; width: auto; height: calc(var(--tab) + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 19px 0 16px; font-size: 16px; letter-spacing: 0.03em; }
+.v3-tab::before { display: none; }
+.v3-programme[data-waiting='true'] .v3-tag { width: max-content; }
+.v3-programme[data-waiting='true'] .v3-tag > .v3-paper { padding: calc(var(--tab) - 40px + env(safe-area-inset-top)) 6px 6px; }
+.v3-programme[data-waiting='true'] .v3-tag > .v3-paper::before { display: none; }
+.v3-programme[data-waiting='true'] .v3-tag .v3-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.v3-programme[data-waiting='true'] .v3-sheet { top: calc(var(--tab) + env(safe-area-inset-top) + 6px); width: 262px; max-height: calc(100dvh - var(--tab) - env(safe-area-inset-top) - 30px); }
+.v3-programme[data-waiting='true'] .v3-scroll { padding: 17px 17px 14px; }
+@media (pointer: fine) { .v3-programme[data-waiting='true'] .v3-lower { padding-top: 12px; } }
+
+/* ---------------------------------------------------------- the entry form */
+
+.v3-entry {
+  --gap: 17px;
+  --in: 24px;
+  --plate: 82px;
+  position: absolute;
+  z-index: 0;
+  right: var(--beside);
+  bottom: var(--low, 20px);
+  width: var(--form);
+  padding: 0 var(--in) var(--in);
+  pointer-events: auto;
+}
+.v3-entry > .v3-shade { --throw: 10px; }
+.v3-entry > .v3-paper { position: absolute; inset: 0; z-index: -1; }
+.v3-entry-kicker { display: flex; align-items: center; height: 34px; margin: 0 calc(var(--in) * -1); padding: 0 0 0 var(--in); background: var(--bar, var(--navy)); color: var(--cream); font-size: 13px; letter-spacing: 0.1em; }
+/* A length of finish-line tape */
+.v3-entry-kicker::after {
+  content: '';
+  width: 102px;
+  height: 100%;
+  margin-left: auto;
+  background: repeating-conic-gradient(var(--cream) 0 25%, transparent 0 50%) 0 0 / 22.67px 22.67px;
+}
+.v3-night .v3-entry-kicker { --bar: var(--red); }
+.v3-entry-title { margin-top: calc(var(--gap) + 5px); font-size: 27px; line-height: 0.7em; white-space: nowrap; }
+.v3-entry-note { margin-top: 11px; color: var(--faint); font-size: 11px; font-weight: 400; line-height: 1.45; letter-spacing: 0.02em; }
+.v3-letters { position: relative; margin-top: 13px; }
+.v3-letters input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  color: transparent;
+  caret-color: transparent;
+  font-size: 16px;
+  outline: none;
+  cursor: text;
+}
+.v3-print .v3-letters input:focus-visible { outline: none; }
+.v3-letters input::placeholder { color: transparent; }
+.v3-letters input::selection { background: transparent; }
+.v3-plates { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
+.v3-plates span { position: relative; display: grid; place-items: center; height: var(--plate); padding-bottom: calc(var(--plate) * 0.05); border: 3px solid var(--ink); background: var(--leaf); font-size: calc(var(--plate) * 0.86); line-height: 0; }
+.v3-plates span[data-empty] { color: color-mix(in srgb, var(--ink) 20%, var(--leaf)); }
+.v3-plates span[data-caret] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.v3-plates span[data-caret][data-empty]::after { content: ''; position: absolute; right: 9px; bottom: 6px; left: 9px; height: 4px; background: var(--accent); animation: v3-caret 1.06s steps(1) infinite; }
+@keyframes v3-caret { 55% { opacity: 0; } }
+/* Nobody starts without initials: the boxes shake their heads and turn red */
+.v3-entry-note[data-missed] { color: var(--accent); font-weight: 700; }
+.v3-plates[data-missed] { animation: v3-no 0.42s cubic-bezier(0.3, 0, 0.5, 1); }
+.v3-plates[data-missed] > :first-child[data-empty], .v3-plates[data-missed] > :first-child[data-empty] ~ span { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--leaf)); }
+@keyframes v3-no { 16% { transform: translateX(-11px); } 36% { transform: translateX(9px); } 58% { transform: translateX(-6px); } 80% { transform: translateX(3px); } }
+.v3-entry-levels { margin-top: calc(var(--gap) - 2px); }
+.v3-entry-levels legend { font-size: 10px; line-height: 0.7em; letter-spacing: 0.1em; }
+.v3-entry-levels > div { display: grid; grid-template-columns: 5fr 6fr; gap: 0 14px; margin-top: 9px; border-top: 2px solid var(--rule); border-bottom: 2px solid var(--rule); }
+.v3-entry-levels button { display: grid; grid-template-columns: 20px 1fr; align-content: start; gap: 6px 9px; padding: 10px 0 8px; text-align: left; }
+.v3-entry-level { align-self: center; font-size: 17px; line-height: 0.75em; white-space: nowrap; }
+.v3-entry-blurb { grid-column: 1 / -1; color: var(--faint); font-size: 9.5px; font-weight: 400; line-height: 1.35; letter-spacing: 0.01em; }
+.v3-tick { width: 20px; height: 20px; border: 2.5px solid var(--ink); }
+.v3-tick svg { width: 29px; height: 29px; margin: -8px 0 0 -5px; color: var(--accent); }
+.v3-entry-levels button:hover .v3-entry-level { color: var(--accent); }
+/* The one thing to press */
+.v3-entry-go {
+  --down: 6px;
+  width: 100%;
+  height: 58px;
+  margin-top: var(--gap);
+  background: var(--wear) var(--red);
+  color: var(--cream);
+  font-size: 25px;
+  letter-spacing: 0.02em;
+  box-shadow: inset 0 0 0 3px var(--red), inset 0 0 0 4.5px var(--cream), var(--down) calc(var(--down) * 0.68) 0 var(--cast);
+  transition: transform 0.08s, box-shadow 0.08s, background-color 0.12s;
+}
+.v3-entry-go:hover { --down: 8px; transform: translate(-2px, -1.4px); background-color: color-mix(in srgb, var(--red) 88%, var(--mustard)); }
+.v3-entry-go:active { --down: 1px; transform: translate(5px, 3.4px); }
+
+/* Low windows: the card stays clear of the name */
+@media (min-width: 640px) and (max-height: 760px) { .v3-victory { --size: 118px; } }
+@media (min-width: 640px) and (max-height: 710px) {
+  .v3-entry { --gap: 13px; --plate: 66px; }
+  .v3-entry-title { font-size: 24px; }
+  .v3-entry-go { height: 52px; }
+}
+@media (min-width: 640px) and (max-height: 630px) {
+  .v3-entry-note { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+
+/* ------------------------------------------------- phones, tablets, touch */
+
+@media (max-width: 767px), (max-height: 499px), (pointer: coarse) {
+  .v3-programme { --strip: 78px; --stub: 44px; --pad: 13px; --control: 144px; --upper: 216px; }
+  .v3-strip { width: 232px; flex-direction: row-reverse; }
+  .v3-fold::before, .v3-spine::before { inset: 0 -1.5px 0 auto; }
+  .v3-strip .v3-figure { padding: 13px 0 14px 12px; }
+  .v3-lap { width: 48px; }
+  .v3-lap::after { inset: 13px 0 14px auto; }
+  .v3-lap .v3-value { font-size: 30px; }
+  .v3-lap[data-long='1'] .v3-value { font-size: 24px; }
+  .v3-lap[data-long='2'] .v3-value { font-size: 17px; }
+  .v3-clock .v3-value { font-size: 42px; }
+  .v3-clock[data-long='1'] .v3-value { font-size: 35px; }
+  .v3-clock[data-long='2'] .v3-value { font-size: 30px; }
+  /* Here it is the switch and nothing round it: large enough for a thumb, and no more road gone than that takes */
+  .v3-tag { width: max-content; }
+  .v3-tag > .v3-paper { padding: 0; }
+  .v3-tag > .v3-paper::before { display: none; }
+  .v3-tag .v3-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .v3-tag .v3-choice { width: 138px; height: 40px; font-size: 15px; }
+  /* It lies level with the ticket, whose shadow would eat into its frame, but comes out from behind it */
+  .v3-programme[data-open='false'][data-waiting='false'] .v3-tag { z-index: 3; transition: transform 0.24s cubic-bezier(0.2, 0.85, 0.3, 1.06), visibility 0s, z-index 0s 0.24s; }
+  .v3-programme[data-waiting='true'] .v3-tag > .v3-paper { padding-right: 5px; padding-bottom: 5px; padding-left: 5px; }
+
+  .v3-sheet { flex-direction: row-reverse; max-height: calc(100dvh - var(--top) - var(--strip) - 200px); }
+  .v3-scroll { padding-right: 17px; }
+  .v3-spine h1 { font-size: 41px; }
+  .v3-spine-badge { width: 30px; }
+  .v3-upper { padding: 20px 0 15px; }
+  .v3-times { padding-bottom: 16px; }
+  .v3-times .v3-label { font-size: 10px; }
+  .v3-times .v3-value { font-size: 20px; }
+  .v3-times[data-count='3'] .v3-label { font-size: 9px; }
+  .v3-label { font-size: 10.5px; }
+  .v3-choice { height: 36px; font-size: 12px; }
+  .v3-paints { grid-template-columns: repeat(5, 25px); gap: 8px 0; }
+  .v3-paint { height: 25px; }
+  .v3-boards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
+  .v3-board-head { height: 20px; padding: 0 5px; font-size: 8.5px; letter-spacing: 0.01em; }
+  .v3-board li { gap: 3px; font-size: 11.5px; }
+  .v3-board li i { width: 9px; }
+  .v3-reset { height: 16px; padding: 0 4px; font-size: 7.5px; }
+  .v3-error { grid-column: 1 / -1; margin-top: 7px; }
+  .v3-corner { left: calc(var(--left) + 232px); }
+
+  .v3-dial { width: 122px; height: 122px; }
+  .v3-start { --wide: 104px; top: 150px; }
+  .v3-victory { --size: 116px; top: 152px; }
+}
+@media (pointer: coarse) { .v3-keys { display: none; } }
+
+/* Phones held upright: the map goes under the dial, and tickets come in from the side, below the looks */
+@media (max-width: 639px) and (min-height: 500px) {
+  .v3-hud { --edge: 16px; }
+  .v3-programme { --upper: 208px; }
+  .v3-lower { gap: 11px; padding-top: 11px; }
+  .v3-start { --wide: 96px; }
+  .v3-victory { --size: 100px; }
+  .v3-corner { --away: calc(-100% - 40px); top: calc(var(--top) + 124px); left: var(--left); width: 232px; }
+  .v3-slot { z-index: 21; margin: 0; }
+  .v3-ticket > .v3-paper { padding: 15px 22px 14px 16px; font-size: 34px; }
+  .v3-ticket[data-tone='warn'] > .v3-paper { font-size: 21px; padding-block: 17px 16px; }
+  .v3-ticket[data-tone='trick'] > .v3-paper { font-size: 27px; }
+  .v3-ticket[data-long] > .v3-paper { padding-right: 18px; font-size: 22px; }
+  .v3-rosette { top: -51px; right: -8px; left: auto; width: 44px; height: 44px; font-size: 27px; }
+  /* An open programme reaches under the dial, which stays on top; the medal hangs from it */
+  .v3-instruments { flex-direction: column; align-items: flex-end; }
+  .v3-dial { position: relative; z-index: 21; }
+  .v3-map { width: 68px; aspect-ratio: 156 / 169; margin: 0 6px 0 0; }
+  .v3-programme[data-open='true'] ~ .v3-corner .v3-rosette { z-index: 22; top: -24px; right: -59px; width: 38px; height: 38px; font-size: 23px; }
+  .v3-programme[data-open='true'] ~ .v3-corner .v3-rosette::before { inset: 23px 7px -15px; }
+  .v3-corner[data-podium] .v3-ticket > .v3-paper { padding-left: 16px; }
+}
+
+/* The poster upright: the words one above the other, the tower beside them, and the card along the foot */
+@media (max-width: 639px) and (min-height: 500px), (max-aspect-ratio: 9/10) {
+  .v3-hud, .v3-desk {
+    --frame: 10px;
+    --foot: 24px;
+    --tab: 52px;
+    /* Small enough, and the horizon low enough, that no roof covers the last letter */
+    --type: min(22.4vw, 12.4vh);
+    --start: 24px;
+    --line: calc(var(--tab) + env(safe-area-inset-top) + 14px + var(--type) * 0.7);
+    --horizon: calc(var(--line) + var(--type) * 1.5);
+    --form: 420px;
+    --below: 12px;
+    --tall: 386px;
+    --lane: calc(100dvh - var(--foot) - var(--below) - var(--tall) - var(--horizon));
+    --beside: calc((100vw - var(--form)) / 2);
+  }
+  .v3-name { flex-direction: column; gap: 0.1em; }
+  .v3-tower { top: calc(var(--tab) + env(safe-area-inset-top) + 14px); left: calc((var(--start) + var(--type) * 3.22 + 100vw - var(--frame)) / 2); }
+  .v3-spot { --wide: max(min(64vw, var(--lane) * 1.55), 110px); left: calc(54vw - var(--wide) / 2); height: max(var(--lane) - var(--wide) * 0.13, var(--wide) * 0.36); }
+  .v3-gull { top: calc(var(--line) - var(--type) * 0.42); left: calc(var(--start) + var(--type) * 2.52); width: calc(var(--type) * 0.42); }
+  .v3-gull + .v3-gull { top: calc(var(--line) + var(--type) * 1.02); left: calc(var(--start) + var(--type) * 0.42); width: calc(var(--type) * 0.26); }
+  .v3-gull + .v3-gull + .v3-gull { top: calc(var(--line) + var(--type) * 1.1); left: calc(var(--start) + var(--type) * 1.1); width: calc(var(--type) * 0.17); }
+  .v3-imprint { bottom: 9px; left: 22px; font-size: 7px; }
+  .v3-programme[data-waiting='true'] { right: 20px; left: 20px; justify-content: space-between; }
+  .v3-tab { padding-right: 15px; padding-left: 13px; font-size: 15px; }
+  .v3-programme[data-waiting='true'] .v3-tag > .v3-paper { padding-top: calc(var(--tab) - 45px + env(safe-area-inset-top)); }
+  .v3-entry { --in: 20px; --plate: 72px; --gap: 14px; bottom: calc(var(--foot) + var(--below)); }
+  .v3-entry-kicker { height: 30px; font-size: 12px; }
+  .v3-entry-kicker::after { width: 90px; background-size: 20px 20px; }
+  .v3-entry-title { font-size: min(27px, 7vw); }
+  .v3-entry-go { height: 54px; }
+}
+/* On a phone the card is the lower half of the sheet: no slivers of picture beside it */
+@media (max-width: 519px) and (min-height: 500px) {
+  .v3-hud, .v3-desk { --form: calc(100vw - 2 * var(--frame)); --below: 0px; }
+  .v3-entry > .v3-shade { display: none; }
+}
+/* With the browser's own bars on screen most phones are this low, and the car needs the room. The hint is still read out */
+@media (max-width: 639px) and (min-height: 500px) and (max-height: 800px) {
+  .v3-hud, .v3-desk { --tall: 262px; }
+  .v3-entry { --plate: 58px; --gap: 11px; --in: 18px; }
+  .v3-entry-title { margin-top: 15px; }
+  .v3-entry-note { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .v3-letters { margin-top: 12px; }
+  .v3-entry-levels legend, .v3-entry-blurb { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .v3-entry-levels > div { margin-top: 0; }
+  .v3-entry-levels button { min-height: 40px; padding: 11px 0 9px; }
+  .v3-entry-go { height: 48px; font-size: 22px; }
+}
+@media (max-width: 639px) and (min-height: 500px) and (max-height: 740px) {
+  .v3-start { --wide: 84px; top: 146px; }
+  /* Out of the slot the tickets use, since the car comes up close on its way out of Turn 1 */
+  .v3-victory { --size: 70px; top: calc(var(--top) + 122px); left: var(--left); translate: none; }
+  .v3-victory[data-leaving] { translate: calc(-100% - 40px); }
+}
+/* The wreath and its ribbon side by side, clear of the car */
+@media (max-height: 499px), (max-width: 639px) and (max-height: 740px) {
+  .v3-victory { display: flex; align-items: center; width: auto; }
+  .v3-ribbon { width: calc(var(--size) * 2); margin: 0 0 0 calc(var(--size) * -0.19); padding: calc(var(--size) * 0.13) 0 calc(var(--size) * 0.14) calc(var(--size) * 0.1); gap: calc(var(--size) * 0.095); }
+  .v3-ribbon[data-gap] { width: calc(var(--size) * 2.53); }
+  .v3-ribbon span { font-size: calc(var(--size) * 0.13); }
+  .v3-ribbon p { font-size: calc(var(--size) * 0.345); }
+  .v3-ribbon[data-long] p { font-size: calc(var(--size) * 0.3); }
+}
+
+/* The narrowest phones: everything along the top and bottom edges draws in a little so that nothing touches */
+@media (max-width: 371px) {
+  .v3-strip, .v3-corner { width: 222px; }
+  .v3-clock .v3-value { font-size: 39px; }
+  .v3-clock[data-long='1'] .v3-value { font-size: 32px; }
+  .v3-clock[data-long='2'] .v3-value { font-size: 27px; }
+  .v3-programme[data-open='true'] ~ .v3-corner .v3-rosette { right: -69px; }
+  .v3-dial { width: 112px; height: 112px; }
+  .v3-steer { left: 20px; gap: 12px; }
+}
+@media (max-width: 341px) {
+  .v3-programme { --stub: 36px; }
+  .v3-strip, .v3-corner { width: 186px; }
+  .v3-strip .v3-figure { padding-left: 9px; }
+  .v3-lap { width: 38px; }
+  .v3-lap .v3-value { font-size: 25px; }
+  .v3-lap[data-long='1'] .v3-value { font-size: 20px; }
+  .v3-lap[data-long='2'] .v3-value { font-size: 14px; }
+  .v3-clock .v3-value { font-size: 31px; }
+  .v3-clock[data-long='1'] .v3-value { font-size: 26px; }
+  .v3-clock[data-long='2'] .v3-value { font-size: 22px; }
+  .v3-programme[data-open='true'] ~ .v3-corner .v3-rosette { right: -101px; }
+  .v3-ticket[data-tone='warn'] > .v3-paper { font-size: 19px; }
+  .v3-steer { left: 10px; gap: 6px; }
+  .v3-pedals { right: 12px; gap: 8px; }
+  .v3-programme[data-waiting='true'] { right: 14px; left: 14px; }
+  .v3-tab { gap: 7px; padding-right: 11px; padding-left: 10px; font-size: 13px; }
+}
+
+/* Phones on their side */
+@media (max-height: 499px) {
+  .v3-programme { --strip: 64px; --page: 286px; }
+  .v3-strip { width: 222px; }
+  .v3-strip .v3-figure { padding: 10px 0 11px 11px; }
+  .v3-lap::after { inset: 10px 0 11px auto; }
+  .v3-clock .v3-value { font-size: 39px; }
+  .v3-clock[data-long='1'] .v3-value { font-size: 32px; }
+  .v3-clock[data-long='2'] .v3-value { font-size: 27px; }
+  .v3-sheet { max-height: calc(100dvh - var(--top) - var(--strip) - 104px); }
+  .v3-spine { padding: 12px 0; }
+  .v3-spine h1 { font-size: min(30px, (100dvh - 195px) * 0.154); }
+  .v3-spine-badge { display: none; }
+  .v3-scroll { display: flex; flex-direction: column; gap: 7px; padding: 10px 15px 12px 15px; }
+  .v3-upper, .v3-lower { display: contents; }
+  .v3-looks { order: 1; }
+  .v3-lower > * { order: 2; }
+  .v3-times { order: 3; padding: 6px 0 12px; border-bottom: 0; }
+  .v3-lower > .v3-boards, .v3-lower > .v3-hint { order: 4; }
+  .v3-choice { height: 30px; }
+  .v3-paints { grid-template-columns: repeat(5, 23px); gap: 6px 0; }
+  .v3-paint { height: 23px; }
+  .v3-corner { left: calc(var(--left) + 222px); }
+  .v3-slot { margin-top: 6px; }
+  .v3-ticket > .v3-paper { padding: 12px 22px 12px 18px; font-size: 34px; }
+  .v3-ticket[data-tone='warn'] > .v3-paper { padding-block: 15px; font-size: 20px; }
+  .v3-ticket[data-tone='trick'] > .v3-paper { font-size: 28px; }
+  .v3-bestlap > .v3-paper { gap: 8px 12px; padding-block: 9px 10px; font-size: 29px; }
+  .v3-bestlap .v3-label { font-size: 11px; }
+  .v3-rosette { width: 44px; height: 44px; font-size: 27px; }
+
+  .v3-map { display: none; }
+  .v3-pedals { bottom: max(1rem, env(safe-area-inset-bottom)); }
+  .v3-stack { gap: 12px; }
+  .v3-start { --wide: 80px; top: 14px; }
+  .v3-card { --throw: 6px; }
+  .v3-victory { --size: 84px; top: 10px; }
+
+  .v3-hud, .v3-desk {
+    --frame: 8px;
+    --foot: 20px;
+    --tab: 46px;
+    --form: 296px;
+    /* The card lies over the edge of the picture: any sliver left beside it would only be noise */
+    --beside: max(var(--frame), env(safe-area-inset-right));
+    --start: calc(var(--from) + 24px);
+    --type: min(calc((100vw - var(--start) - var(--form) - var(--beside) - 18px) / 5.86), 25vh);
+    --line: calc(var(--tab) + 11px + var(--type) * 0.7);
+    /* However small the name, the tower grows with the car, so that both fit one lens and the car stays in the frame */
+    --tip: calc(var(--line) - var(--type) * 0.84);
+    --across: min((100dvh - var(--tip)) * 0.687, (100vw - var(--frame) - var(--beside) - var(--form)) * 0.56);
+    --horizon: calc(var(--tip) + var(--across) * 0.477);
+    --stand: calc(var(--horizon) + min((100% - var(--horizon)) * 0.64, var(--across) * 0.625));
+  }
+  .v3-spot { --puff: 0.54; --wide: var(--across); }
+  .v3-gull { top: calc(var(--line) - var(--type) * 0.98); left: calc(var(--start) + var(--type) * 3); width: calc(var(--type) * 0.42); }
+  .v3-imprint { bottom: 7px; left: calc(var(--from) + 24px); font-size: 7px; }
+  .v3-programme[data-waiting='true'] { right: calc(var(--beside) + var(--form) + 20px); left: calc(var(--from) + 22px); justify-content: space-between; }
+  .v3-programme[data-waiting='true'] .v3-tag > .v3-paper { padding-top: 1px; }
+  .v3-programme[data-waiting='true'] .v3-scroll { padding: 13px 15px 12px; }
+  .v3-tab { padding-right: 15px; padding-left: 13px; font-size: 15px; }
+  .v3-entry { --in: 17px; --plate: 62px; --gap: 11px; bottom: calc(50% + (var(--foot) - var(--frame)) / 2); translate: 0 50%; }
+  .v3-entry-kicker { height: 26px; font-size: 11px; }
+  .v3-entry-kicker::after { width: 78px; background-size: 17.33px 17.33px; }
+  .v3-entry-title { margin-top: 14px; font-size: 24px; }
+  .v3-entry-note { margin-top: 9px; font-size: 10px; line-height: 1.35; }
+  .v3-letters { margin-top: 9px; }
+  .v3-entry-levels > div { margin-top: 7px; }
+  .v3-entry-levels button { grid-template-columns: 18px 1fr; gap: 4px 8px; padding: 7px 0 5px; }
+  .v3-entry-level { font-size: 15px; }
+  .v3-entry-blurb { font-size: 9px; line-height: 1.3; }
+  .v3-tick { width: 18px; height: 18px; }
+  .v3-tick svg { width: 26px; height: 26px; margin: -7px 0 0 -4px; }
+  .v3-entry-go { height: 46px; font-size: 21px; }
+}
+/* The very smallest, on their side: what is said fits in between the ticket and the dial */
+@media (max-width: 639px) and (max-height: 499px) {
+  .v3-hud { --edge: 16px; }
+  .v3-start { left: calc((var(--left) + 100vw + 84px) / 2); }
+  .v3-victory { --size: 62px; left: calc(var(--left) + 226px); translate: none; }
+  .v3-victory[data-leaving] { translate: 0 -200%; }
+  .v3-ribbon[data-gap] { width: calc(var(--size) * 2); }
+  .v3-ribbon em { display: none; }
+  .v3-ticket[data-tone='warn'] > .v3-paper { padding-right: 16px; font-size: 17px; }
+  /* The tab keeps its three bars and lets go of its word, or the switch would lie over the card */
+  .v3-tab { gap: 0; padding-inline: 14px; font-size: 0; }
+}
+@media (max-height: 372px) {
+  .v3-entry-note { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v3-print *, .v3-print *::before, .v3-print *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition: none !important; }
+  /* Messages simply appear, stay as long as usual, and go */
+  .v3-ticket, .v3-victory { animation: none !important; }
+  .v3-start[data-leaving], .v3-poster[data-leaving] { display: none; }
+}
