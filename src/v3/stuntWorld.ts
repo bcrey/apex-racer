@@ -53,8 +53,8 @@ export class StuntWorld implements World {
 
   constructor(private readonly gl: GL, private readonly signs: SignSheet['signs']) {
     const sheet = cutStencils(gl);
-    this.lot = new Lot(gl, sheet);
-    this.painter = new LotPainter(this.field, sheet.stencils);
+    this.lot = new Lot(gl, sheet.texture);
+    this.painter = new LotPainter(sheet.stencils);
     this.life = new LotLife(gl, this.field);
   }
 
