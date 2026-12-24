@@ -8,7 +8,6 @@ import type { Paint } from './paint';
 import { dressCapo } from './places';
 import type { SignSheet } from './signs';
 import { GroundPlan, Site } from './site';
-import { createRandom } from './textures';
 
 /** The gantry is the one thing that crosses the road, well above the cars. It thins out over your own. */
 const GANTRY = { left: 870, right: 930, clearance: 80 };
@@ -16,7 +15,7 @@ const GANTRY = { left: 870, right: 930, clearance: 80 };
 const land = new Scenery();
 const signs = new Proxy({}, { get: () => ({ u0: 0, v0: 0, u1: 1, v1: 1, aspect: 5 }) }) as SignSheet['signs'];
 const paint = { shape() {}, box() {}, word() {} } as unknown as Paint;
-const site = new Site(land, new GroundPlan(capoGround()), signs, paint, createRandom(56));
+const site = new Site(land, new GroundPlan(capoGround()), signs, paint);
 for (const _ of dressCapo(site));
 
 /** Counts, by the hundred units, where `isBad` holds, so a failure says where to look. */

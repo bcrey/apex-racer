@@ -281,7 +281,7 @@ export function gulls(land: Scenery, x: number, y: number, count: number, random
         b.ink(ink, SURFACE.flying).face(k > 0 ? p : [...p].reverse(), 1, k > 0 ? uv : [...uv].reverse());
       };
       wing([[-2, k * 1, 0.8], [3, k * 1, 0.8], [3.8, k * 7.5, 2.4], [-0.6, k * 7.5, 2.4]], INK.cream);
-      wing([[-0.6, k * 7.5, 2.4], [3.8, k * 7.5, 2.4], [0.4, k * 13, 1.6], [-1.8, k * 13, 1.6]], mixRgb(rgb(INK.cream), rgb(INK.roadWorn), 0.55));
+      wing([[-0.6, k * 7.5, 2.4], [3.8, k * 7.5, 2.4], [0.4, k * 13, 1.6], [-1.8, k * 13, 1.6]], mixRgb(rgb(INK.cream), rgb(INK.joint), 0.55));
       wing([[-1.8, k * 13, 1.6], [0.4, k * 13, 1.6], [-2.6, k * 16, 1], [-2.8, k * 16, 1]], INK.navy);
     }
     b.moving(0, 0);

@@ -3,7 +3,11 @@ import { Program, type GL } from './gl';
 import type { Rect } from './camera';
 import type { StaticMesh } from './mesh';
 import { SURFACE, TILE_SPAN } from './mesh';
-import { LIGHTING, PRECISION, SHADOW_FRAGMENT, SHADOW_POSITION } from './shaders';
+import { KERB_SPAN } from './kerbs';
+import { INK, rgb } from './look';
+import { LIGHTING, PRECISION, SHADOW_POSITION } from './shaders';
+
+const glsl = (hex: string) => `vec3(${rgb(hex).map((v) => v.toFixed(4)).join(', ')})`;
 
 const ATTRIBUTES = `
 layout(location = 0) in vec3 aPosition;
@@ -69,6 +73,7 @@ ${LIGHTING}
 uniform sampler2D uSigns;
 uniform vec3 uFade;          // a car that must stay visible: x, y, radius
 uniform float uGrainScale;
+uniform float uScreen;       // size of one dot of the screen that things thin out to, in pixels
 in vec3 vWorld;
 in vec3 vNormal;
 in vec3 vInk;
@@ -86,7 +91,7 @@ void main() {
   vec3 ray = uEye - vWorld;
   vec2 under = vWorld.xy - ray.xy * (vWorld.z / ray.z);
   float cover = uFade.z > 0.0 ? smoothstep(uFade.z, uFade.z * 0.45, length(under - uFade.xy)) * step(14.0, vWorld.z) : 0.0;
-  if (cover * 0.78 > fine.a) discard;
+  if (cover > 0.0 && length(fract(mat2(0.7071, 0.7071, -0.7071, 0.7071) * gl_FragCoord.xy / uScreen) - 0.5) > mix(0.74, 0.21, cover)) discard;
 
   vec3 view = normalize(ray);
   float sun = sunlight(vWorld + n * 1.2, 1.4);
@@ -116,7 +121,17 @@ void main() {
       base *= mix(vec3(1.0), vec3(0.62, 0.50, 0.66), max(smoothstep(0.22, 0.44, across + grain * 0.25) * 0.8, step_ * 0.7));
     }
     if (vSurface == ${SURFACE.cloth} && dot(n, view) < 0.0) n = -n;
-    color = printInk(base * (1.0 + grain * 0.04), n, sun, grain, vOpen);
+    float open = vOpen;
+    if (vSurface == ${SURFACE.kerb}) {
+      // Paint flaking off the concrete, and rubber ground in by everyone who cut the corner
+      float flake = smoothstep(-0.05, 0.05, fine.r * 0.45 + texture(uGrain, vWorld.xy * 0.021).r * 0.55 - 0.80);
+      base = mix(base, ${glsl(INK.concrete)}, flake * 0.75);
+      float streak = mix(texture(uGrain, vec2(vUv.x * ${(KERB_SPAN * 0.0048).toFixed(3)}, vUv.y * 0.10 + 0.4)).b, fine.r, 0.32);
+      float press = (1.0 - vOpen) * (1.12 - 0.72 * vUv.y);
+      base *= mix(vec3(1.0), vec3(0.47, 0.41, 0.52), smoothstep(-0.12, 0.12, press - streak));
+      open = 1.0;
+    }
+    color = printInk(base * (1.0 + grain * 0.04), n, sun, grain, open);
     if (vSurface == ${SURFACE.window}) color = mix(color, vec3(1.0, 0.78, 0.42) * (0.75 + 0.4 * vUv.x), uNight * step(0.35, vUv.x));
     if (vSurface == ${SURFACE.lamp}) {
       // Lit from inside: pale in the middle, amber round the rim
@@ -134,7 +149,30 @@ const SHADOW_VERTEX = `
 ${PRECISION}
 ${ATTRIBUTES}
 ${SHADOW_POSITION}
-void main() { gl_Position = shadowPosition(stir(aPosition, int(aInk.w + 0.5))); }
+out vec2 vFoot;
+flat out float vGaps;
+void main() {
+  int surface = int(aInk.w + 0.5);
+  vec3 p = stir(aPosition, surface);
+  vFoot = p.xy - uShear * p.z;
+  vGaps = surface == ${SURFACE.leaves} ? 1.0 - aUv.y : 0.0;
+  gl_Position = shadowPosition(p);
+}
+`;
+
+// The sun comes through a crown in patches, and they shift with the breeze.
+// Measured where the light lands, so every leaf on the way agrees on the gaps
+const SHADOW_FRAGMENT = `
+${PRECISION}
+uniform sampler2D uGrain;
+uniform float uTime;
+in vec2 vFoot;
+flat in float vGaps;
+void main() {
+  if (vGaps == 0.0) return;
+  vec2 at = vFoot + vec2(sin(uTime * 0.9 + vFoot.y * 0.02), cos(uTime * 0.7 + vFoot.x * 0.02)) * 1.3;
+  if (textureLod(uGrain, at * 0.0021, 0.0).r > 1.0 - 0.30 * vGaps) discard;
+}
 `;
 
 export class SceneryRenderer {
@@ -158,15 +196,15 @@ export class SceneryRenderer {
     }
   }
 
-  draw(patches: StaticMesh[], view: Rect, frame: { time: number; cheer: number; fade: ArrayLike<number>; grainScale: number }, setUniforms: (program: Program) => void) {
+  draw(patches: StaticMesh[], view: Rect, frame: { time: number; cheer: number; fade: ArrayLike<number>; grainScale: number; screen: number }, setUniforms: (program: Program) => void) {
     setUniforms(this.program.use());
-    this.program.f('uCheer', frame.cheer).f3('uFade', frame.fade).f('uGrainScale', frame.grainScale).i('uSigns', 3);
+    this.program.f('uCheer', frame.cheer).f3('uFade', frame.fade).f('uGrainScale', frame.grainScale).f('uScreen', frame.screen).i('uSigns', 3);
     this.drawPatches(patches, view, 'count');
   }
 
   drawShadow(patches: StaticMesh[], view: Rect, frame: { time: number; cheer: number }, setUniforms: (program: Program) => void) {
     setUniforms(this.shadow.use());
-    this.shadow.f('uTime', frame.time).f('uCheer', frame.cheer);
+    this.shadow.f('uTime', frame.time).f('uCheer', frame.cheer).i('uGrain', 0);
     this.drawPatches(patches, view, 'casting');
   }
 }

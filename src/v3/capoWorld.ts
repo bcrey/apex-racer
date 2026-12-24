@@ -14,7 +14,6 @@ import { Paint } from './paint';
 import { dressCapo } from './places';
 import type { SignSheet } from './signs';
 import { GroundPlan, Site } from './site';
-import { createRandom } from './textures';
 import type { World } from './world';
 
 /** Seconds for one turn of the lighthouse lamp. */
@@ -43,7 +42,7 @@ export class CapoWorld implements World {
 
   *build() {
     const land = new Scenery();
-    const site = new Site(land, this.plan, this.signs, this.paint, createRandom(56));
+    const site = new Site(land, this.plan, this.signs, this.paint);
     const { beacon, parked } = yield* dressCapo(site);
     this.beacon = beacon;
     this.parked.push(...parked);

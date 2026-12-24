@@ -7,10 +7,10 @@ import type { CarPose } from './car';
 import type { Pair } from './capo';
 import { alongCorner, CORNERS, spaced, type EdgePoint } from './course';
 import { INK, mixRgb, rgb, type Rgb } from './look';
-import { KERBS } from './kerbs';
+import { kerb, KERBS } from './kerbs';
 import { SURFACE } from './mesh';
 import { agave, hedge, lemon, palm, stook, vineRow } from './plants';
-import { armco, board, bush, cypress, flag, grandstand, kerb, lampPost, olive, pine, rock, tyreWall } from './props';
+import { armco, board, bush, cypress, flag, grandstand, lampPost, olive, pine, rock, tyreWall } from './props';
 import { SPONSORS, type SignId } from './signs';
 import type { Site } from './site';
 import {
@@ -34,38 +34,43 @@ export type Dressing = {
 /** Builds everything, a stretch at a time, so a page that is loading can breathe in between. */
 export function* dressCapo(site: Site): Generator<void, Dressing> {
   nextSponsor = 0;
-  for (const run of KERBS) kerb(site.land, run);
-  roadworks(site);
-  marshals(site);
+  for (const run of KERBS) kerb(site.land, site.paint, run);
+  let count = 0;
+  const stretch = <T>(build: (site: Site) => T) => {
+    site.begin(count++);
+    return build(site);
+  };
+  stretch(roadworks);
+  stretch(marshals);
   yield;
-  startStraight(site);
+  stretch(startStraight);
   yield;
-  const parked = pits(site);
+  const parked = stretch(pits);
   yield;
-  turnOneAndTwo(site);
+  stretch(turnOneAndTwo);
   yield;
-  eastStraight(site);
+  stretch(eastStraight);
   yield;
-  harbour(site);
-  village(site);
+  stretch(harbour);
+  stretch(village);
   yield;
-  fields(site);
-  vineyard(site);
+  stretch(fields);
+  stretch(vineyard);
   yield;
-  boatyard(site);
-  corniche(site);
-  villa(site);
+  stretch(boatyard);
+  stretch(corniche);
+  stretch(villa);
   yield;
-  beach(site);
+  stretch(beach);
   yield;
-  groves(site);
-  const beacon = point(site);
+  stretch(groves);
+  const beacon = stretch(point);
   yield;
-  westCliffs(site);
-  pineWood(site);
+  stretch(westCliffs);
+  stretch(pineWood);
   yield;
-  town(site);
-  shoreline(site);
+  stretch(town);
+  stretch(shoreline);
   gulls(site.land, 900, 1900, 11, site.random);
   return { beacon, parked };
 }
@@ -122,27 +127,17 @@ function flagRow(site: Site, x0: number, y0: number, x1: number, y1: number, cou
 
 // ---------------------------------------------------------------- the circuit
 
-/** Joints and mended patches in the tarmac. They pass under the car like telegraph poles past a train. */
+/** Joints in the tarmac. They pass under the car like telegraph poles past a train. */
 function roadworks({ paint, random }: Site) {
-  const tar = mixRgb(rgb(INK.roadWorn), rgb(INK.navy), 0.24);
-  const fresh = mixRgb(rgb(INK.road), rgb(INK.roadWorn), 0.45), bleached = mixRgb(rgb(INK.road), rgb(INK.cream), 0.07);
+  const tar = mixRgb(rgb(INK.roadWorn), rgb(INK.navy), 0.34);
   for (let i = 0; i + 1 < trackPoints.length; i++) {
     const [a, b] = [trackPoints[i], trackPoints[i + 1]];
     const length = Math.hypot(b.x - a.x, b.y - a.y);
     const [ux, uy] = [(b.x - a.x) / length, (b.y - a.y) / length];
     const at = (s: number, d: number): Pair => [a.x + ux * s - uy * d, a.y + uy * s + ux * d];
-    const block = (s0: number, s1: number, d0: number, d1: number, skew: number, ink: Rgb, wear: number) => paint.shape([at(s0, d0), at(s1, d0), at(s1 + skew, d1), at(s0 + skew, d1)], ink, wear);
     for (let s = 130 + random() * 60; s < length - 120; s += 130 + random() * 170) {
       const skew = (random() - 0.5) * 10;
-      block(s, s + 1.7, -191, 191, skew, tar, 0.42);
-      if (random() > 0.5) continue;
-      const [long, wide] = [70 + random() * 190, 22 + random() * 34], d = (random() - 0.5) * (360 - wide);
-      const [s0, s1, d0, d1] = [s + 26, Math.min(length - 110, s + 26 + long), d - wide / 2, d + wide / 2];
-      if (s1 - s0 < 30) continue;
-      // Cut by hand: no two corners are quite square
-      const lean = (random() - 0.5) * 9;
-      block(s0 - 1.2, s1 + 1.2, d0 - 1.2, d1 + 1.2, lean, tar, 0.52);
-      block(s0, s1, d0, d1, lean, random() < 0.72 ? fresh : bleached, 0.2);
+      paint.shape([at(s, -191), at(s + 1.7, -191), at(s + 1.7 + skew, 191), at(s + skew, 191)], tar, 0.42);
     }
   }
 }
@@ -603,7 +598,7 @@ function pineWood(site: Site) {
   for (const [x, y] of tents) { tent(land, x, y, 0.4, random); site.claim(x, y, 40); }
   onlookers(land, -640, 306, -420, 86, Math.PI / 4, 34, random, 30);
   for (const [x, y] of [[-600, 260], [-520, 190], [-450, 118]]) site.claim(x, y, 46);
-  site.scatter(150, [-1500, -420, -330, 780], { radius: 43, height: 130, avoid: ['sand', 'path'], verge: 96 }, (x, y) => pine(land, x, y, random));
+  site.scatter(150, [-1500, -420, -330, 780], { radius: 43, height: 130, avoid: ['sand', 'path'], verge: 126 }, (x, y) => pine(land, x, y, random));
   site.scatter(60, [-1300, -200, -300, 760], { radius: 12, height: 12, verge: 34 }, (x, y) => bush(land, x, y, random, 0.8));
   // Straw stooks in the field on the inside
   site.grid([-720, 420, -40, 1100], [76, 66], 0.78, 12, { radius: 14, height: 20, only: 'straw', verge: 60 }, (x, y) => stook(land, x, y, random));

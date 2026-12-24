@@ -182,10 +182,11 @@ export class V3Renderer {
     const grainScale = this.grainScale(frame.camera.zoom);
     const uniforms = (program: Program) => this.sceneUniforms(program);
     const shadowUniforms = (program: Program) => this.shadowUniforms(program);
-    const stage = { time: frame.time, cheer: frame.cheer, grainScale, fade: frame.focus && !world.open ? [frame.focus.x, frame.focus.y, 46] : [0, 0, -1] };
+    const stage = { time: frame.time, cheer: frame.cheer, grainScale, fade: frame.focus && !world.open ? [frame.focus.x, frame.focus.y, 46] : [0, 0, -1], screen: 6 * this.pixelRatio };
 
     // Shadows. The map is laid out in world directions, which mirrors nothing,
     // so faces keep their usual winding there
+    this.bind(0, this.grain);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadow.framebuffer);
     gl.viewport(0, 0, this.shadow.width, this.shadow.height);
     gl.enable(gl.DEPTH_TEST);
@@ -196,7 +197,6 @@ export class V3Renderer {
     this.scenery.drawShadow(world.patches, this.shadowReach(seen), stage, shadowUniforms);
     this.car.drawShadow(cars, shadowUniforms);
 
-    this.bind(0, this.grain);
     const alpha = frame.alpha ?? 1;
     this.lights.gather([...(frame.lights ?? []), ...(world.movingLights?.(frame.time, this.mood.night) ?? []), ...(this.mood.night > 0.05 ? world.lamps.map((l) => ({ ...l, color: dimmed(l.color, this.mood.night) })) : [])], seen);
     this.smoke.gather(camera, alpha, uniforms);
@@ -273,7 +273,7 @@ export class V3Renderer {
     program
       .m4('uCamera', this.camera.matrix).f3('uEye', this.camera.eye)
       .i('uGrain', 0).i('uShadowMap', 1).i('uLightMap', 2).f4('uLightRect', this.lights.rect).f('uLampsOn', this.lights.on ? 1 : 0)
-      .f3('uSun', mood.sun).f3('uInkLit', mood.lit).f3('uInkHalf', mood.half).f3('uInkShade', mood.shade)
+      .f3('uSun', mood.sun).f3('uInkLit', mood.lit).f3('uInkHalf', mood.half).f3('uInkShade', mood.shade).f3('uInkShadow', mood.shadow)
       .f3('uSkyHigh', mood.skyHigh).f3('uSkyLow', mood.skyLow)
       .f('uNight', mood.night).f('uTime', this.time);
   }

@@ -23,6 +23,7 @@ uniform float uLampsOn;
 uniform vec3 uInkLit;
 uniform vec3 uInkHalf;
 uniform vec3 uInkShade;
+uniform vec3 uInkShadow;
 uniform float uNight;
 uniform float uTime;
 uniform vec3 uEye;
@@ -70,6 +71,11 @@ vec3 printInk(vec3 base, vec3 n, float sun, float grain, float open) {
   vec3 ink = mix(shade, mix(uInkHalf, uInkLit, full), lit);
   ink *= mix(uInkShade * 0.5 + 0.42, vec3(1.0), smoothstep(0.15, 0.85, open + grain * 0.35));
   return base * ink;
+}
+
+/** The same for flat ground. A shadow is an ink of its own there, so it stays one colour from the grass to the road. */
+vec3 printGround(vec3 base, float sun, float grain) {
+  return mix(printInk(base, vec3(0.0, 0.0, 1.0), sun, grain, 1.0), uInkShadow, 0.42 * (1.0 - sun));
 }
 `;
 

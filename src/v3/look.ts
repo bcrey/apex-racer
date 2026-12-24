@@ -28,9 +28,11 @@ export const INK = {
   turquoise: '#58bdb0',
   sea: '#2797a1',
   deep: '#1b6a8d',
-  road: '#bda6a8',
-  roadWorn: '#a48f99',
+  road: '#806b77',
+  roadWorn: '#6c5969',
   concrete: '#d9c8b0',
+  stain: '#bda6a8',
+  joint: '#a48f99',
   sand: '#ecd3a0',
   gravel: '#dfbf8c',
   earth: '#d99a5b',
@@ -52,6 +54,8 @@ export type Mood = {
   lit: Rgb;
   half: Rgb;
   shade: Rgb;
+  /** What a shadow on the ground is printed with, over grass and road alike. */
+  shadow: Rgb;
   /** Reflected in bodywork, glass and water. */
   skyHigh: Rgb;
   skyLow: Rgb;
@@ -71,6 +75,7 @@ export const DAY: Mood = {
   lit: [1.05, 1.0, 0.92],
   half: [0.94, 0.81, 0.77],
   shade: [0.52, 0.45, 0.70],
+  shadow: [0.27, 0.205, 0.375],
   skyHigh: rgb('#8fc4cf'),
   skyLow: rgb('#fdf0d2'),
   night: 0,
@@ -82,6 +87,7 @@ export const NIGHT: Mood = {
   lit: [0.215, 0.275, 0.475],
   half: [0.175, 0.225, 0.42],
   shade: [0.095, 0.12, 0.285],
+  shadow: [0.06, 0.075, 0.17],
   skyHigh: rgb('#16244e'),
   skyLow: rgb('#4a62a0'),
   night: 1,
@@ -96,6 +102,7 @@ export function moodAt(night: number): Mood {
     lit: [1.0, 0.70, 0.52],
     half: [0.80, 0.52, 0.52],
     shade: [0.32, 0.27, 0.52],
+    shadow: [0.18, 0.13, 0.30],
     skyHigh: rgb('#6a5a92'),
     skyLow: rgb('#ffb27a'),
     night: 0.45,
@@ -108,6 +115,7 @@ export function moodAt(night: number): Mood {
     lit: mixRgb(a.lit, b.lit, t),
     half: mixRgb(a.half, b.half, t),
     shade: mixRgb(a.shade, b.shade, t),
+    shadow: mixRgb(a.shadow, b.shadow, t),
     skyHigh: mixRgb(a.skyHigh, b.skyHigh, t),
     skyLow: mixRgb(a.skyLow, b.skyLow, t),
     night: a.night + (b.night - a.night) * t,
