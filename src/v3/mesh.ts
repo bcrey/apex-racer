@@ -18,7 +18,7 @@ export const SURFACE = {
   window: 4,
   /** A lamp: pale by day, bright at night. */
   lamp: 5,
-  /** People: they shift about, and jump up when there is something to cheer. */
+  /** People: they shift about, and jump up when there is something to cheer. u is somebody's own rhythm, v how much of a gesture a point makes. */
   crowd: 6,
   /** Rough stone or plaster: more grain than usual. */
   stone: 7,

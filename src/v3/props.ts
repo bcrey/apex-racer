@@ -3,7 +3,9 @@
 import { INK, mixRgb, rgb, type Rgb } from './look';
 import type { MeshBuilder, Scenery } from './mesh';
 import { SURFACE } from './mesh';
+import type { Sign } from './signs';
 import { spaced, type EdgePoint } from './course';
+import { draw, person, type Outfit, type Pose } from './people';
 
 type Random = () => number;
 const between = (random: Random, a: number, b: number) => a + (b - a) * random();
@@ -205,36 +207,21 @@ export function flag(land: Scenery, x: number, y: number, z: number, height: num
   void random;
 }
 
-const SHIRTS = [INK.cream, INK.vermilion, INK.turquoise, INK.mustard, INK.navy, INK.coral, INK.cream, INK.teal, INK.rose, INK.paper];
-const HAIR = ['#3a2630', '#5b3a34', '#2c2438', '#8a5a48', '#c79a5c'];
-const SKIN = ['#e9b08c', '#d99a74', '#b97a58', '#8d5a46', '#f0c3a0'];
+/** Runs of seats taken by people who came together and dressed for it. */
+const MOBS: readonly { over: Partial<Outfit>; shirts?: readonly string[] }[] = [
+  { over: { hat: 'cap', hatInk: INK.vermilion }, shirts: [INK.vermilion, INK.cream] },
+  { over: { hat: 'straw', hatInk: INK.sand } },
+  // The town band, in uniform
+  { over: { hat: 'cap', hatInk: INK.cream, shirt: INK.navy, trousers: INK.navy, dress: false } },
+  { over: { hat: 'cap', hatInk: INK.turquoise }, shirts: [INK.teal, INK.turquoise, INK.cream] },
+  { over: { hat: 'scarf', hatInk: INK.mustard }, shirts: [INK.mustard, INK.navy, INK.cream] },
+];
 
-/** Someone watching. Faces +y in the builder's own axes. */
-export function person(b: MeshBuilder, x: number, y: number, z: number, random: Random, seated = true, colours: readonly string[] = SHIRTS) {
-  const phase = random();
-  const tall = between(random, 0.92, 1.08) * (seated ? 1 : 1.45);
-  const shirt = pick(random, colours);
-  const [hip, neck] = [seated ? 0 : 5, 9.5 * tall];
-  b.moving(phase, 0.6);
-  if (!seated) b.ink(pick(random, [INK.navy, INK.cream, INK.teal, INK.bark]), SURFACE.crowd).lathe([[1.7, z], [2.5, z + hip + 2]], 5, [0.4, 0.8], x, y);
-  b.ink(shirt, SURFACE.crowd).lathe([[2.7, z + hip], [3.3, z + neck * 0.72], [1.5, z + neck]], 5, [0.55, 0.95, 1], x, y);
-  if (seated) b.box(x, y + 2.8, z, 4.6, 3.4, 2.4);
-  b.moving(phase, 1);
-  b.ink(pick(random, SKIN), SURFACE.crowd).blob(x, y + 0.5, z + neck + 1.7, 2.1, 2.1, 2.3, { tiny: true, under: 0.3 });
-  const hat = random();
-  if (hat < 0.3) b.ink(hat < 0.2 ? INK.sand : pick(random, SHIRTS), SURFACE.crowd).lathe([[3.4, z + neck + 2.6], [1.9, z + neck + 3.0], [1.6, z + neck + 4.6], [0, z + neck + 4.8]], 7, 1, x, y);
-  else b.ink(pick(random, HAIR), SURFACE.crowd).blob(x, y - 0.3, z + neck + 2.6, 2.3, 2.3, 1.9, { tiny: true, under: 0 });
-  b.moving(0, 0);
-}
-
-/** What the two loudest sets of supporters wear. */
-const FANS: readonly (readonly string[])[] = [[INK.vermilion, INK.vermilion, INK.cream], [INK.teal, INK.turquoise, INK.mustard]];
-
-export type StandOptions = { length: number; rows?: number; inks?: readonly [string, string]; full?: number; roof?: boolean; seats?: string };
+export type StandOptions = { length: number; rows?: number; inks?: readonly [string, string]; full?: number; roof?: boolean; seats?: string; banners?: readonly (readonly [at: number, row: number, sheet: Sign])[] };
 
 /** Grandstand with its crowd. The front row is at x, y and the seats look along `angle`. */
 export function grandstand(land: Scenery, x: number, y: number, angle: number, random: Random, options: StandOptions) {
-  const { length, rows = 7, inks = [INK.vermilion, INK.cream], full = 0.86, roof = true, seats = INK.concrete } = options;
+  const { length, rows = 7, inks = [INK.vermilion, INK.cream], full = 0.86, roof = true, seats = INK.concrete, banners = [] } = options;
   const deep = 12.5, rise = 6.6, base = 12;
   const turn = angle - Math.PI / 2;
   const b = land.at(x, y, 0, turn);
@@ -251,23 +238,41 @@ export function grandstand(land: Scenery, x: number, y: number, angle: number, r
   // Stairs keep the crowd in blocks
   const stairs = Math.max(1, Math.round(length / 150));
   const isStair = (px: number) => Array.from({ length: stairs - 1 }, (_, i) => -w + (length * (i + 1)) / stairs).some((s) => Math.abs(px - s) < 7);
-  // Friends sit together and rivals do not: colours come in patches, and so do empty seats
+  const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+  const world = (px: number, py: number): [number, number] => [x + px * cos - py * sin, y + px * sin + py * cos];
+  // Friends sit together, so hats and colours come in runs, and so do empty seats
+  const mobs = Array.from({ length: Math.round(length / 62) }, (_, i) => ({
+    ...MOBS[i % MOBS.length], from: -w + (length * (i + random() * 0.8)) / Math.round(length / 62), wide: between(random, 34, 66), row: Math.floor(random() * 4), rows: 2 + Math.floor(random() * 2),
+  }));
   const drift = random() * 9;
-  const held: [number, number, number, readonly string[]][] = [];
-  b.casting(false);
   for (let r = 0; r < rows; r++) {
-    for (let px = -w + 5 + random() * 6; px < w - 5; px += between(random, 7.2, 10.6)) {
-      const mob = Math.sin(px * 0.031 + r * 0.55 + drift) + 0.7 * Math.sin(px * 0.013 - r * 0.8 + drift * 2);
-      const gap = Math.sin(px * 0.047 - r * 1.1 + drift * 3) + Math.sin(px * 0.021 + r * 0.6);
-      if (isStair(px) || random() > full - Math.max(0, gap - 0.9) * 0.7) continue;
-      const side = mob > 0.75 ? FANS[0] : mob < -0.85 ? FANS[1] : null;
-      const [py, pz] = [-4 - deep * (r + 0.55) + between(random, -1.4, 1.2), base + r * rise];
-      const up = random() < 0.07;
-      person(b, px, py, pz, random, !up, side && random() < 0.72 ? side : SHIRTS);
-      if (side && random() < 0.05) held.push([px, py, pz, side]);
+    for (let px = -w + 5 + random() * 6; px < w - 5; px += between(random, 7.4, 10.8)) {
+      const gap = Math.sin(px * 0.047 - r * 1.1 + drift * 3) + Math.sin(px * 0.021 + r * 0.6 + drift);
+      if (isStair(px) || random() > full - Math.max(0, gap - 0.8) * 0.8) continue;
+      const mob = mobs.find((m) => px > m.from + r * 5 && px < m.from + r * 5 + m.wide && r >= m.row && r < m.row + m.rows);
+      const over: Partial<Outfit> = mob && random() < 0.85 ? { ...mob.over, ...(mob.shirts && { shirt: pick(random, mob.shirts) }) } : {};
+      const [wx, wy] = world(px, -4 - deep * (r + 0.6) + between(random, -1.2, 1.2));
+      const pose = draw<Pose>(random, [['sits', 74], ['watches', 6], ['cheers', 6], ['points', 5], ['peers', 5], ['waves', 4], ['flags', r < rows * 0.4 ? 2 : 0]]);
+      const seat = land.at(wx, wy).casting(false);
+      person(land, wx, wy, base + r * rise, angle + between(random, -0.45, 0.45), random, pose, over, random() < 0.95 ? 5 : 0);
+      seat.casting(true);
     }
   }
-  b.casting(true);
+  for (const [px, r, { u0, u1, v0, v1, aspect }] of banners) {
+    const tall = 20, half = (tall * aspect) / 2, parts = 4;
+    const [py, pz] = [-4 - deep * (r + 0.6), base + r * rise];
+    for (const s of [-1, 1]) {
+      const [wx, wy] = world(px + s * (half + 5), py);
+      person(land, wx, wy, pz, angle, random, 'cheers', { dress: false, size: 1.05 });
+    }
+    // Tipped back so that the whole straight can read it, and sagging between the two who hold it
+    const b = land.at(x, y, 0, turn);
+    const at = (t: number, up: number) => [px + (t - 0.5) * half * 2, py + 5 - up * tall * 0.7, pz + 19 - Math.sin(t * Math.PI) * 4 + up * tall * 0.72];
+    for (let i = 0; i < parts; i++) {
+      const [t, k] = [i / parts, (i + 1) / parts], u = (at: number) => u0 + (u1 - u0) * at;
+      b.ink('#ffffff', SURFACE.sign).face([at(k, 0), at(t, 0), at(t, 1), at(k, 1)], 1, [[u(k), v1], [u(t), v1], [u(t), v0], [u(k), v0]]);
+    }
+  }
   if (roof) {
     const [front, rear] = [-4 - deep * (rows * 0.42), back - 8];
     const [zf, zr] = [high + 34, high + 46];
@@ -285,12 +290,6 @@ export function grandstand(land: Scenery, x: number, y: number, angle: number, r
       const px = -w + 4 + ((length - 8) * i) / (stairs * 2);
       b.ink(INK.navy).box(px, front - 4, base, 2, 2, zf - base - 1);
     }
-  }
-  // Flags held up over the crowd, where there is no roof in the way
-  const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
-  for (const [px, py, pz, side] of held) {
-    if (roof && py < -4 - deep * (rows * 0.42)) continue;
-    flag(land, x + px * cos - py * sin, y + px * sin + py * cos, pz + 6, between(random, 17, 23), side.slice(1), 15);
   }
   return { back, high };
 }

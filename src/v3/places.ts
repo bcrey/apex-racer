@@ -10,11 +10,12 @@ import { INK, mixRgb, rgb, type Rgb } from './look';
 import { kerb, KERBS } from './kerbs';
 import { SURFACE } from './mesh';
 import { agave, hedge, lemon, palm, stook, vineRow } from './plants';
+import { onlookers } from './people';
 import { armco, board, bush, cypress, flag, grandstand, lampPost, olive, pine, rock, tyreWall } from './props';
 import { SPONSORS, type SignId } from './signs';
 import type { Site } from './site';
 import {
-  cargo, farm, festoon, gulls, lantern, marquee, marshalPost, onlookers, pitBuilding, railFence, shade, startGantry, sunbather, tent, tyreStack,
+  cargo, farm, festoon, gulls, lantern, marquee, marshalPost, pitBuilding, railFence, shade, startGantry, sunbather, tent, tyreStack,
 } from './trackside';
 import { carPark, vehicle } from './vehicles';
 
@@ -179,7 +180,7 @@ function startStraight(site: Site) {
   }
   startGantry(land, 900, 226, signs.gantry);
 
-  const stand = grandstand(land, 800, -296, SOUTH, random, { length: 712, rows: 9, inks: [INK.vermilion, INK.cream], full: 0.9 });
+  const stand = grandstand(land, 800, -296, SOUTH, random, { length: 712, rows: 9, inks: [INK.vermilion, INK.cream], full: 0.94, banners: [[-150, 1, signs.ciaoMamma], [252, 2, signs.daiGas]] });
   site.claim(800, -350, 80);
   for (let x = 480; x <= 1120; x += 80) site.claim(x, -360, 70);
   const [front, high] = [-296 - 4 - 12.5 * 9 * 0.42, stand.high + 34];
@@ -599,7 +600,7 @@ function pineWood(site: Site) {
   onlookers(land, -640, 306, -420, 86, Math.PI / 4, 34, random, 30);
   for (const [x, y] of [[-600, 260], [-520, 190], [-450, 118]]) site.claim(x, y, 46);
   site.scatter(150, [-1500, -420, -330, 780], { radius: 43, height: 130, avoid: ['sand', 'path'], verge: 126 }, (x, y) => pine(land, x, y, random));
-  site.scatter(60, [-1300, -200, -300, 760], { radius: 12, height: 12, verge: 34 }, (x, y) => bush(land, x, y, random, 0.8));
+  site.scatter(60, [-1300, -200, -300, 760], { radius: 24, height: 12, verge: 34 }, (x, y) => bush(land, x, y, random, 0.8));
   // Straw stooks in the field on the inside
   site.grid([-720, 420, -40, 1100], [76, 66], 0.78, 12, { radius: 14, height: 20, only: 'straw', verge: 60 }, (x, y) => stook(land, x, y, random));
   site.scatter(16, [-560, 560, 240, 1500], { radius: 26, height: 48, avoid: ['straw', 'path', 'paved', 'sand'], verge: 70 }, (x, y) => olive(land, x, y, random));

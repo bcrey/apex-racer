@@ -3,7 +3,8 @@
 import { house, stripedAwning } from './buildings';
 import { INK, mixRgb, rgb, type Rgb } from './look';
 import { SURFACE, type MeshBuilder, type Scenery } from './mesh';
-import { person, type SignRect } from './props';
+import { person, SKIN } from './people';
+import type { SignRect } from './props';
 
 type Random = () => number;
 type Ink = string | Rgb;
@@ -95,7 +96,7 @@ export function pitBuilding(land: Scenery, x0: number, y: number, bay: number, n
     land.at(x, y).ink('#ffffff', SURFACE.sign).face([[-s, ny - s, 0.3], [s, ny - s, 0.3], [s, ny + s, 0.3], [-s, ny + s, 0.3]], 1, [[number.u0, number.v0], [number.u1, number.v0], [number.u1, number.v1], [number.u0, number.v1]]);
     // Guests up on the roof, some of them under a parasol
     const guests = 2 + Math.floor(random() * 5);
-    for (let k = 0; k < guests; k++) person(land.at(x + between(random, -bay * 0.4, bay * 0.4), y + between(random, -deep * 0.38, -deep * 0.1), high, Math.PI + between(random, -0.6, 0.6)), 0, 0, 0, random, false);
+    for (let k = 0; k < guests; k++) person(land, x + between(random, -bay * 0.4, bay * 0.4), y + between(random, -deep * 0.38, -deep * 0.1), high, -Math.PI / 2 + between(random, -0.6, 0.6), random, pick(random, ['stands', 'watches', 'proud', 'points', 'cheers']));
     if (i % 3 === 1) shade(land, x - bay * 0.18, y + 10, random, TEAMS[(i + 2) % 5], 1.05, high);
   });
 }
@@ -122,29 +123,17 @@ export function marshalPost(land: Scenery, x: number, y: number, number: SignRec
   b.face([[-12.5, -11, 24], [12.5, -11, 24], [12.5, 11.5, 27.5], [-12.5, 11.5, 27.5]].map(([px, py, pz]) => [px, py, pz]));
   b.box(0, 10.6, 24, 25, 1.6, 3.4);
   b.ink('#ffffff', SURFACE.sign).face([[6.5, 8.9, 5], [-6.5, 8.9, 5], [-6.5, 8.9, 18], [6.5, 8.9, 18]], 1, [[number.u1, number.v1], [number.u0, number.v1], [number.u0, number.v0], [number.u1, number.v0]]);
-  const m = land.at(x + 19, y + 5, 0, between(random, -0.5, 0.5));
-  person(m, 0, 0, 0, random, false);
-  const f = land.at(x + 23, y + 8);
-  f.ink(INK.cream).box(0, 0, 9, 0.9, 0.9, 20);
+  // White overalls, one arm up with the flag
+  const m = 1.05;
+  person(land, x + 19, y + 5, 0, Math.PI / 2, random, 'waves', { dress: false, shirt: INK.cream, trousers: INK.cream, hat: 'cap', hatInk: INK.vermilion, size: m });
+  const f = land.at(x + 19 + 7.4 * m, y + 5.6);
+  f.ink(INK.cream).box(0, 0, 20, 0.9, 0.9, 19);
   const ink = pick(random, [INK.mustard, INK.mustard, INK.teal, INK.vermilion]);
   for (let i = 0; i < 4; i++) {
-    const [p, q] = [(i / 4) * 13, ((i + 1) / 4) * 13];
-    const quad = [[p, 0, 20], [q, 0, 20], [q, 0, 29], [p, 0, 29]], uv = [[i / 4, 0], [(i + 1) / 4, 0], [(i + 1) / 4, 1], [i / 4, 1]];
+    const [p, q] = [(i / 4) * 15, ((i + 1) / 4) * 15];
+    const quad = [[p, 0, 28], [q, 0, 28], [q, 0, 38], [p, 0, 38]], uv = [[i / 4, 0], [(i + 1) / 4, 0], [(i + 1) / 4, 1], [i / 4, 1]];
     f.ink(ink, SURFACE.cloth).face(quad, 1, uv);
     f.face([...quad].reverse(), 1, [...uv].reverse());
-  }
-}
-
-/** People standing about in twos and threes along a line, looking along `facing`. */
-export function onlookers(land: Scenery, x0: number, y0: number, x1: number, y1: number, facing: number, count: number, random: Random, deep = 16) {
-  const [dx, dy] = [x1 - x0, y1 - y0];
-  let at = random() * 0.05;
-  for (let i = 0; i < count; i++) {
-    // Clusters: small steps, then a longer one
-    at += (random() < 0.7 ? 0.35 : 2.4) / count;
-    const t = at % 1;
-    const back = random() * deep;
-    person(land.at(x0 + dx * t - Math.cos(facing) * back, y0 + dy * t - Math.sin(facing) * back, 0, facing - Math.PI / 2 + between(random, -0.45, 0.45)), 0, 0, 0, random, false);
   }
 }
 
@@ -253,7 +242,7 @@ export function sunbather(land: Scenery, x: number, y: number, angle: number, ra
   const [ink, pale] = pick(random, [[INK.vermilion, INK.cream], [INK.teal, INK.cream], [INK.mustard, INK.cream], [INK.navy, INK.cream], [INK.coral, INK.paper]] as const);
   for (let i = 0; i < 5; i++) b.ink(i % 2 ? pale : ink).face([[-11 + i * 4.4, -5, 0.5], [-6.6 + i * 4.4, -5, 0.5], [-6.6 + i * 4.4, 5, 0.5], [-11 + i * 4.4, 5, 0.5]]);
   if (random() < 0.3) return;
-  const skin = pick(random, ['#e9b08c', '#d99a74', '#b97a58', '#8d5a46', '#f0c3a0']);
+  const skin = pick(random, SKIN);
   b.ink(skin).box(-5, 0, 0.6, 9, 3.4, 1.8);
   b.ink(pick(random, [INK.vermilion, INK.navy, INK.turquoise, INK.mustard])).box(1, 0, 0.6, 4, 4, 2.2);
   b.ink(skin).box(4.6, 0, 0.6, 4, 4.4, 2.2);
