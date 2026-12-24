@@ -96,22 +96,22 @@ float stamp(float cover, float g) { return smoothstep(-0.07, 0.07, cover - g); }
 
 vec2 turned(vec2 p, float a) { return vec2(p.x * cos(a) - p.y * sin(a), p.x * sin(a) + p.y * cos(a)); }
 
-/** Distance from the middle of the road, with the direction the road runs there. */
-float road(vec2 p, out vec2 along, out float s, out float bend) {
+/** Distance from the middle of the road, with the direction it runs there and the one it takes round the nearest bend. */
+float road(vec2 p, out vec2 along, out vec2 round, out float bend) {
   float best = 1e12;
   float second = 1e12;
   along = vec2(1.0, 0.0);
-  s = 0.0;
+  vec2 other = along;
   for (int i = 0; i < uRoadCount; i++) {
     vec2 e = uRoad[i].zw - uRoad[i].xy;
     vec2 w = p - uRoad[i].xy;
     float t = clamp(dot(w, e) / dot(e, e), 0.0, 1.0);
     vec2 q = w - e * t;
     float d = dot(q, q);
-    if (d < best) { second = best; best = d; along = e; s = t * length(e); }
-    else second = min(second, d);
+    if (d < best) { second = best; other = along; best = d; along = normalize(e); }
+    else if (d < second) { second = d; other = normalize(e); }
   }
-  along = normalize(along);
+  round = normalize(along + other + vec2(1e-4));
   // Near a bend, another stretch of road is almost as close
   bend = sqrt(second) - sqrt(best);
   return sqrt(best);
@@ -151,9 +151,9 @@ void main() {
   ink = mix(ink, mix(${color('sand')}, ${color('earth')}, stamp(0.24 + smoothstep(-9.0, 0.0, path) * 0.6, fine.g * 0.5 + fine.r * 0.5)), smoothstep(1.2, -1.2, path));
 
   vec2 along;
-  float s;
+  vec2 round;
   float bend;
-  float centre = road(p, along, s, bend);
+  float centre = road(p, along, round, bend);
   float edge = centre - ${HALF_TRACK_WIDTH.toFixed(1)};
 
   // Sand: raked in lines that follow the road next to it, loose further off
@@ -170,8 +170,8 @@ void main() {
   if (paved < 2.0) {
     vec2 slab = abs(fract(p / 64.0) - 0.5);
     float joint = smoothstep(0.482, 0.492, max(slab.x, slab.y));
-    vec3 slabInk = mix(${color('concrete')}, ${color('road')}, stamp(0.16 + 0.3 * smoothstep(0.45, 0.8, blotch), fine.r) * 0.55);
-    ink = mix(ink, mix(slabInk, ${color('roadWorn')}, joint * 0.6), smoothstep(0.6, -0.6, paved));
+    vec3 slabInk = mix(${color('concrete')}, ${color('stain')}, stamp(0.16 + 0.3 * smoothstep(0.45, 0.8, blotch), fine.r) * 0.55);
+    ink = mix(ink, mix(slabInk, ${color('joint')}, joint * 0.6), smoothstep(0.6, -0.6, paved));
   }
 
   // One hard edge, not the four faint ones the shadow filter gives
@@ -210,9 +210,10 @@ void main() {
   // The road
   float onRoad = smoothstep(0.35, -0.35, edge / max(0.35, fwidth(edge)) * 0.7);
   if (onRoad > 0.0) {
-    vec2 across = vec2(-along.y, along.x);
-    vec2 lane = vec2(dot(p, along), dot(p, across));
-    float drag = texture(uGrain, lane * vec2(0.0016, 0.0105)).b;
+    // Brushed the way the traffic goes: along each straight, and on the slant where two of them meet
+    vec2 lane = vec2(dot(p, along), dot(p, vec2(-along.y, along.x)));
+    vec2 cut = vec2(dot(p, round), dot(p, vec2(-round.y, round.x)));
+    float drag = mix(texture(uGrain, cut * vec2(0.0016, 0.0105)).b, texture(uGrain, lane * vec2(0.0016, 0.0105)).b, smoothstep(20.0, 110.0, bend));
     vec3 tar = mix(${color('road')}, ${color('roadWorn')}, stamp(0.16 + 0.34 * smoothstep(0.35, 0.8, blotch), mix(drag, fine.r, 0.35)) * 0.6);
     // Laid in two passes, with a tarred seam down the middle that stops short of the bends
     float seam = smoothstep(1.2, 0.5, centre + grain * 1.6) * smoothstep(40.0, 150.0, bend);
@@ -226,7 +227,7 @@ void main() {
     ink *= mix(vec3(1.0), vec3(0.70, 0.64, 0.74), smoothstep(3.4, 1.4, edge + grain * 2.0));
   }
 
-  vec3 color = printInk(ink * (1.0 + grain * 0.045), vec3(0.0, 0.0, 1.0), sun, grain, 1.0);
+  vec3 color = printGround(ink * (1.0 + grain * 0.045), sun, grain);
   color += ink * lampsOnGround(vWorld, sun) + glow;
   outColor = vec4(color, 1.0);
 }

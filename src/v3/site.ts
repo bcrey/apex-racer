@@ -7,6 +7,7 @@ import type { GroundShape, Layer } from './ground';
 import type { Scenery } from './mesh';
 import type { Paint } from './paint';
 import type { SignSheet } from './signs';
+import { createRandom } from './textures';
 
 /** A lamp standing somewhere, for the night's light map. `warm` runs from 0 (moon white) to 1 (tungsten). */
 export type Lamp = { x: number; y: number; height: number; reach: number; warm: number; strength?: number };
@@ -63,8 +64,14 @@ export type Clearance = {
 export class Site {
   readonly lamps: Lamp[] = [];
   private readonly taken: { x: number; y: number; r: number }[] = [];
+  random = createRandom(1);
 
-  constructor(readonly land: Scenery, readonly plan: GroundPlan, readonly signs: SignSheet['signs'], readonly paint: Paint, readonly random: () => number) {}
+  constructor(readonly land: Scenery, readonly plan: GroundPlan, readonly signs: SignSheet['signs'], readonly paint: Paint) {}
+
+  /** Throws new dice for one stretch, so changing it leaves all the others exactly as they were. */
+  begin(stretch: number) {
+    this.random = createRandom(5600 + stretch * 37);
+  }
 
   /** Marks a spot as used, so nothing else is scattered there. */
   claim(x: number, y: number, r: number) {

@@ -8,7 +8,7 @@ import { createRandom } from './textures';
 /** What the scenery shader does with a surface beyond printing its ink. */
 export const SURFACE = {
   plain: 0,
-  /** Dabbed on in three greens, with ragged edges, moving in the breeze. */
+  /** Dabbed on in three greens, with ragged edges, moving in the breeze. v is 1 where no light gets through. */
   leaves: 1,
   /** Flags and awnings. */
   cloth: 2,
@@ -28,6 +28,8 @@ export const SURFACE = {
   afloat: 9,
   /** Crosses the map in a straight line, again and again. u is the heading, v how far out on a wing. */
   flying: 10,
+  /** Painted blocks that get driven over. u runs along, v from the tarmac to the back, and what openness lacks is rubber. */
+  kerb: 11,
 } as const;
 export type Surface = (typeof SURFACE)[keyof typeof SURFACE];
 

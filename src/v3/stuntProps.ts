@@ -113,7 +113,7 @@ export function kicker(b: MeshBuilder, ramp: Ramp, signs: SignSheet['signs'], ra
   }
 
   // Steel sheet where the wheels first hit
-  b.ink(INK.roadWorn);
+  b.ink(INK.joint);
   patch(-hl, -hl + foot - 0.6, [-deck, -deck], [deck, deck], 0.3);
 
   // The lip: two boards of hazard stripes that run on down both wings to the ground

@@ -174,14 +174,14 @@ void main() {
 
   // Each slab was mixed on its own day
   float tone = chance(s.id, 2);
-  vec3 ink = mix(${color('concrete')}, ${color('road')}, 0.20);
+  vec3 ink = mix(${color('concrete')}, ${color('stain')}, 0.20);
   if (tone < 0.24) ink = mix(ink, ${color('paper')}, 0.55);
   else if (tone < 0.38) ink = mix(ink, ${color('gravel')}, 0.30);
-  else if (tone < 0.56) ink = mix(ink, ${color('road')}, 0.34);
+  else if (tone < 0.56) ink = mix(ink, ${color('stain')}, 0.34);
   ink *= 0.975 + 0.05 * chance(s.id, 4);
   // Brushed while it was wet
   float brushed = texture(uGrain, (chance(s.id, 13) < 0.5 ? s.at.yx : s.at) * vec2(0.0036, 0.0098) + chance(s.id, 14)).b;
-  ink = mix(ink, mix(${color('road')}, ${color('concrete')}, 0.35), stamp(0.12 + 0.34 * smoothstep(0.40, 0.66, blotch), mix(brushed, fine.r, 0.35)) * 0.55);
+  ink = mix(ink, mix(${color('stain')}, ${color('concrete')}, 0.35), stamp(0.12 + 0.34 * smoothstep(0.40, 0.66, blotch), mix(brushed, fine.r, 0.35)) * 0.55);
   // Sand off the beach, lying where the wind leaves it
   ink = mix(ink, ${color('sand')}, stamp(0.80 * smoothstep(0.31, 0.20, blotch), mix(texture(uGrain, turned(p, 0.42) * vec2(0.0042, 0.0105)).b, fine.r, 0.3)) * 0.62);
 
@@ -193,9 +193,9 @@ void main() {
   // Light catches the edge that faces it
   vec2 out2 = vec2(dot(s.side, vec2(SKEW.x, -SKEW.y)), dot(s.side, vec2(SKEW.y, SKEW.x)));
   float lip = smoothstep(4.6, 3.2, s.edge + grain * 2.0) * (1.0 - tarred);
-  ink = mix(ink, dot(out2, uSun.xy) > 0.0 ? ${color('paper')} : ${color('roadWorn')}, lip * 0.42);
+  ink = mix(ink, dot(out2, uSun.xy) > 0.0 ? ${color('paper')} : ${color('joint')}, lip * 0.42);
   float joint = jointAt(s, grain, patchy);
-  ink = mix(ink, ${color('roadWorn')} * 0.72, joint * 0.86);
+  ink = mix(ink, ${color('joint')} * 0.72, joint * 0.86);
 
   // The yellow lines the flying boats were towed along, older than anything on top
   vec2 q = vec2(dot(p, SKEW), dot(p, vec2(-SKEW.y, SKEW.x)));
@@ -244,7 +244,7 @@ void main() {
   }
 
   float sun = daylight(vWorld, grain, patchy);
-  vec3 color = printInk(ink * (1.0 + grain * 0.045), vec3(0.0, 0.0, 1.0), sun, grain, 1.0);
+  vec3 color = printGround(ink * (1.0 + grain * 0.045), sun, grain);
   color += ink * lampsOnGround(vWorld, sun);
   outColor = vec4(color, 1.0);
 }
@@ -354,7 +354,7 @@ void main() {
   else cover *= smoothstep(-0.09, 0.09, 1.02 - vInk.w - mix(fine.r, texture(uGrain, p * 0.0075 + 0.61).g, 0.55) * 0.9) * (1.0 - joint * 0.9);
   vec3 ink = vInk.rgb * (1.0 + grain * 0.05);
   float sun = daylight(vWorld, grain, patchy);
-  vec3 color = printInk(ink, vec3(0.0, 0.0, 1.0), sun, grain, 1.0) + ink * lampsOnGround(vWorld, sun);
+  vec3 color = printGround(ink, sun, grain) + ink * lampsOnGround(vWorld, sun);
   outColor = vec4(color * cover, cover);
 }
 `;

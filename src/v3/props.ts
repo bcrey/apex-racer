@@ -3,9 +3,7 @@
 import { INK, mixRgb, rgb, type Rgb } from './look';
 import type { MeshBuilder, Scenery } from './mesh';
 import { SURFACE } from './mesh';
-import { HALF_TRACK_WIDTH } from '../track';
 import { spaced, type EdgePoint } from './course';
-import { KERB_BLOCK, KERB_PROFILE, type KerbRun } from './kerbs';
 
 type Random = () => number;
 const between = (random: Random, a: number, b: number) => a + (b - a) * random();
@@ -75,6 +73,8 @@ export function cypress(land: Scenery, x: number, y: number, random: Random, siz
   trunk(b, 0, 0, 0, 0, 0, 14, 2.4, 2.2);
   const green = mixRgb(rgb(INK.pineDark), rgb(INK.pine), random() * 0.6);
   const lean = between(random, -3, 3);
+  // Too dense for the sun to get through
+  b.moving(0, 1);
   const steps = 6;
   for (let i = 0; i < steps; i++) {
     const t = i / (steps - 1);
@@ -84,6 +84,7 @@ export function cypress(land: Scenery, x: number, y: number, random: Random, siz
       rough: 0.09, seed: Math.floor(random() * 1e6), under: 0.35, crown: { x: 0, y: 0, z: 10 + t * (height - 30), mix: 0.55 },
     });
   }
+  b.moving(0, 0);
 }
 
 /** Olive: silver-green, twisted, never the same twice. */
@@ -124,53 +125,13 @@ export function bush(land: Scenery, x: number, y: number, random: Random, size =
 /** A boulder or a run of them. */
 export function rock(land: Scenery, x: number, y: number, random: Random, size = 1) {
   const b = land.at(x, y, -2, random() * 6.28);
-  const tone = mixRgb(rgb(INK.concrete), rgb(pick(random, [INK.rose, INK.sand, INK.roadWorn])), between(random, 0.2, 0.6));
+  const tone = mixRgb(rgb(INK.concrete), rgb(pick(random, [INK.rose, INK.sand, INK.joint])), between(random, 0.2, 0.6));
   b.ink(tone, SURFACE.stone);
   const r = between(random, 9, 20) * size;
   b.blob(0, 0, r * 0.25, r, r * between(random, 0.6, 0.95), r * between(random, 0.5, 0.8), { rough: 0.13, seed: Math.floor(random() * 1e6), coarse: true, under: 0.8 });
 }
 
 // --- Trackside -------------------------------------------------------------
-
-/**
- * Kerb blocks between two matching edge lines. The top rises away from the
- * tarmac and drops off behind, and the stripes run right through each block.
- */
-export function kerb(land: Scenery, { lineAt, middle }: KerbRun, first: string = INK.vermilion, second: string = INK.cream) {
-  const profile = KERB_PROFILE;
-  const lines = profile.map(([d]) => lineAt(HALF_TRACK_WIDTH + d));
-  const total = middle[middle.length - 1].s;
-  const blocks = Math.max(2, Math.round(total / KERB_BLOCK));
-  const sample = (line: EdgePoint[], along: number) => {
-    // Position by distance along the middle of the kerb, so stripes stay square to it
-    let i = 0;
-    while (i < middle.length - 2 && middle[i + 1].s < along) i++;
-    const t = Math.min(1, Math.max(0, (along - middle[i].s) / (middle[i + 1].s - middle[i].s || 1)));
-    return [line[i].x + (line[i + 1].x - line[i].x) * t, line[i].y + (line[i + 1].y - line[i].y) * t] as const;
-  };
-  const stops: { at: number; block: number }[] = [];
-  for (let k = 0; k < blocks; k++) {
-    const from = (total * k) / blocks, to = (total * (k + 1)) / blocks;
-    stops.push({ at: from, block: k });
-    for (const p of middle) if (p.s > from + 0.5 && p.s < to - 0.5) stops.push({ at: p.s, block: k });
-    stops.push({ at: to, block: k });
-  }
-  const b = land.at(middle[Math.floor(middle.length / 2)].x, middle[Math.floor(middle.length / 2)].y).place(0, 0);
-  // Which way round the strip runs decides which side faces up
-  const a0 = sample(lines[0], 0), a1 = sample(lines[0], 5), o0 = sample(lines[2], 0);
-  const up = (a1[0] - a0[0]) * (o0[1] - a0[1]) - (a1[1] - a0[1]) * (o0[0] - a0[0]) > 0;
-  for (let i = 0; i + 1 < stops.length; i++) {
-    if (stops[i].block !== stops[i + 1].block) continue;
-    b.ink(stops[i].block % 2 ? second : first);
-    for (let k = 0; k + 1 < profile.length; k++) {
-      const p = sample(lines[k], stops[i].at), q = sample(lines[k], stops[i + 1].at);
-      const r = sample(lines[k + 1], stops[i + 1].at), t = sample(lines[k + 1], stops[i].at);
-      const [z0, z1] = [profile[k][1], profile[k + 1][1]];
-      const quad = [[...p, z0], [...q, z0], [...r, z1], [...t, z1]];
-      b.face(up ? quad : quad.reverse());
-    }
-  }
-}
 
 const TYRE: readonly (readonly [number, number])[] = [[6.1, 0], [7.2, 2.2], [6.1, 4.4], [7.2, 6.6], [6.1, 8.8], [7.2, 11], [5.6, 13.2], [3.3, 12.6], [3.1, 7]];
 const TYRE_OPEN = [0.35, 0.7, 0.45, 0.8, 0.5, 0.95, 1, 0.7, 0.1];
@@ -198,7 +159,7 @@ export function armco(land: Scenery, line: readonly EdgePoint[]) {
   const posts = [...spaced(line, 26)];
   posts.forEach((p, i) => {
     const b = land.at(p.x, p.y, 0, Math.atan2(p.ny, p.nx));
-    b.ink(INK.roadWorn).box(1.6, 0, 0, 2, 2.4, 11);
+    b.ink(INK.joint).box(1.6, 0, 0, 2, 2.4, 11);
     const q = posts[i + 1];
     if (!q) return;
     const length = Math.hypot(q.x - p.x, q.y - p.y);
