@@ -376,7 +376,7 @@ export class GraphicsV3 {
 
 const GHOST_COLOR = '#e2e8f0';
 const restingPose = {
-  z: 0, lie: { pitch: 0, roll: 0 }, roll: 0, pitch: 0, heave: 0, steer: 0, spinFront: 0, spinRear: 0, blur: 0, droop: 0, brake: 0, flame: 0,
+  z: 0, lie: { pitch: 0, roll: 0 }, roll: 0, pitch: 0, heave: 0, steer: 0, spinFront: 0, spinRear: 0, blur: 0, brake: 0, flame: 0,
   ride: [0, 0, 0, 0] as [number, number, number, number],
 };
 

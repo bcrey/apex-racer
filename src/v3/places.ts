@@ -383,7 +383,7 @@ function pits(site: Site): CarPose[] {
   const field: readonly (readonly [number, string, string])[] = [[1, '#eab308', '7'], [3, '#14b8a6', '12'], [6, '#a855f7', '21'], [8, '#84cc16', '36']];
   return field.map(([i, color, initials]) => ({
     x: 345 + 88 * (i + 0.5) + (random() - 0.5) * 12, y: 294, z: 0, angle: NORTH + (random() - 0.5) * 0.25, roll: 0, pitch: 0, heave: 0, steer: (random() - 0.5) * 0.5,
-    spinFront: random() * 6, spinRear: random() * 6, blur: 0, droop: 0, brake: 0, lamps: 0, lie: { pitch: 0, roll: 0 }, ride: [0, 0, 0, 0] as [number, number, number, number], color, initials, flame: 0,
+    spinFront: random() * 6, spinRear: random() * 6, blur: 0, brake: 0, lamps: 0, lie: { pitch: 0, roll: 0 }, ride: [0, 0, 0, 0] as [number, number, number, number], color, initials, flame: 0,
   }));
 }
 

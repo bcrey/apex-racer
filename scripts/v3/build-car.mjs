@@ -207,13 +207,14 @@ for (const part of parts) {
   console.log(part.name.padEnd(8), 'triangles', mesh.tris.length);
 }
 
-for (const { x, y, z } of shape.LINERS) {
+for (const { normal, corners } of shape.LINERS) {
   const id = positions.length / 3;
-  for (const [a, b] of [[x[0], y[0]], [x[1], y[0]], [x[1], y[1]], [x[0], y[1]]]) {
-    positions.push(a, b, z); normals.push(0, 0, 1); meta.push(MATERIAL.well, 255);
+  for (const p of corners) {
+    positions.push(...p); normals.push(...normal); meta.push(MATERIAL.well, 255);
   }
-  const quad = [0, 1, 2, 0, 2, 3];
-  indices.push(...(y[1] > y[0] ? quad : quad.reverse()).map((i) => id + i));
+  const [a, b, c] = corners, u = b.map((v, k) => v - a[k]), w = c.map((v, k) => v - a[k]);
+  const outward = normal[0] * (u[1] * w[2] - u[2] * w[1]) + normal[1] * (u[2] * w[0] - u[0] * w[2]) + normal[2] * (u[0] * w[1] - u[1] * w[0]) > 0;
+  indices.push(...(outward ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]).map((i) => id + i));
 }
 
 // Baked ambient occlusion: how much sky each point sees past the rest of the car

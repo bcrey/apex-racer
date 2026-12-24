@@ -24,7 +24,7 @@ export type CarPose = {
   angle: number;
   /** How the ground under the car is tilted. */
   lie: { pitch: number; roll: number };
-  /** Height of the ground under each wheel, above or below that slope: front left, front right, rear left, rear right. */
+  /** Height of each wheel above where it stands on that slope: front left, front right, rear left, rear right. */
   ride: [number, number, number, number];
   /** Body lean over the wheels: + to the right, + nose up, + away from the ground. */
   roll: number;
@@ -37,8 +37,6 @@ export type CarPose = {
   spinRear: number;
   /** 0 when the spokes can be made out, 1 when they are a blur. */
   blur: number;
-  /** Suspension droop per wheel when the car is off the ground. */
-  droop: number;
   /**
    * How far it is above whatever is right below it, once it is in the air. Its shadow falls from down there: one shadow,
    * the shape of the car, that shows where it will come down and meets the wheels when it does.
@@ -473,6 +471,16 @@ const ROLL_CENTRE = 3.2;
  * the body per radian: on the brakes, on the gas, and into a corner.
  */
 const LIFT_IN_DIVE = 15.5, LIFT_IN_SQUAT = 3.3, LIFT_IN_LEAN = 5.5;
+const risen = ({ heave, pitch, roll }: Pick<CarPose, 'heave' | 'pitch' | 'roll'>) => heave + Math.max(-pitch * LIFT_IN_DIVE, pitch * LIFT_IN_SQUAT) + Math.abs(roll) * LIFT_IN_LEAN;
+/** How far a wheel goes up into its arch. Pressed harder than that, the tyre gives and spreads flat on the ground. */
+const BUMP_STOP = 1.2;
+const WHEELS = [[AXLE_FRONT, -TRACK_FRONT], [AXLE_FRONT, TRACK_FRONT], [AXLE_REAR, -TRACK_REAR], [AXLE_REAR, TRACK_REAR]] as const;
+
+/** How far the arch over each wheel is above where it sits when the car stands still. */
+export function archHeights(pose: Pick<CarPose, 'heave' | 'pitch' | 'roll'>) {
+  const up = risen(pose), nose = Math.sin(pose.pitch), side = Math.sin(pose.roll);
+  return WHEELS.map(([x, y]) => up + x * nose - y * side);
+}
 /** The body also slides on its wheels, as far as the arches allow: units per radian of lean, lengthways and sideways. */
 const SURGE = 8, SWAY = 6.5;
 
@@ -543,13 +551,12 @@ export class CarModel {
 
   private placeBody(program: Program, pose: CarPose, lower = 0) {
     const m = bodyMatrix(pose.angle, pose.lie.pitch + pose.pitch, pose.lie.roll + pose.roll);
-    const lift = Math.max(-pose.pitch * LIFT_IN_DIVE, pose.pitch * LIFT_IN_SQUAT) + Math.abs(pose.roll) * LIFT_IN_LEAN;
     const ahead = -pose.pitch * SURGE, aside = pose.roll * SWAY;
     // Lean about the roll centre, not the ground
     const at = [
       pose.x - m[6] * ROLL_CENTRE + m[0] * ahead + m[3] * aside,
       pose.y - m[7] * ROLL_CENTRE + m[1] * ahead + m[4] * aside,
-      pose.z - lower + pose.heave + lift + ROLL_CENTRE - m[8] * ROLL_CENTRE,
+      pose.z - lower + risen(pose) + ROLL_CENTRE - m[8] * ROLL_CENTRE,
     ];
     const s = CAR_MESH_SCALE;
     this.gl.uniformMatrix3fv(program.location('uBody'), false, m.map((v) => v * s));
@@ -560,17 +567,12 @@ export class CarModel {
     const m = bodyMatrix(pose.angle, pose.lie.pitch, pose.lie.roll);
     this.gl.uniformMatrix3fv(program.location('uCar'), false, m);
     program.f3('uCarAt', [pose.x, pose.y, pose.z - lower]);
-    const z = WHEEL_RADIUS - pose.droop;
+    const arches = archHeights(pose);
     // Inside and outside wheels turn by slightly different amounts
     const inner = pose.steer * 1.12, outer = pose.steer * 0.9;
     const left = pose.steer < 0 ? inner : outer;
     const right = pose.steer < 0 ? outer : inner;
-    this.gl.uniform4fv(program.location('uWheel'), [
-      AXLE_FRONT, -TRACK_FRONT, z + pose.ride[0], left,
-      AXLE_FRONT, TRACK_FRONT, z + pose.ride[1], right,
-      AXLE_REAR, -TRACK_REAR, z + pose.ride[2], 0,
-      AXLE_REAR, TRACK_REAR, z + pose.ride[3], 0,
-    ]);
+    this.gl.uniform4fv(program.location('uWheel'), WHEELS.flatMap(([x, y], i) => [x, y, WHEEL_RADIUS + Math.min(pose.ride[i], arches[i] + BUMP_STOP), [left, right, 0, 0][i]]));
     this.gl.uniform2fv(program.location('uWidth'), [1.95, 0.97, 1.95, 0.97, 2.35, 1.02, 2.35, 1.02]);
   }
 
@@ -594,9 +596,15 @@ export class CarModel {
     }
   }
 
-  /** Every solid car. */
+  /** Every solid car. Leaves back faces culled. */
   draw(poses: CarPose[], setUniforms: (program: Program) => void) {
-    this.drawAll(poses.filter((pose) => !pose.ghost), setUniforms);
+    const { gl } = this;
+    const solid = poses.filter((pose) => !pose.ghost);
+    // The wheels on the left are the right ones mirrored, which turns their faces inside out
+    gl.disable(gl.CULL_FACE);
+    this.drawWheels(solid, setUniforms);
+    gl.enable(gl.CULL_FACE);
+    this.drawBodies(solid, setUniforms);
   }
 
   /** Every see-through car, once the world is drawn. Fills in depth first, so only the outer skin shows. */
@@ -605,19 +613,21 @@ export class CarModel {
     const ghosts = poses.filter((pose) => pose.ghost);
     if (ghosts.length === 0) return;
     gl.colorMask(false, false, false, false);
-    this.drawAll(ghosts, setUniforms);
+    this.drawWheels(ghosts, setUniforms);
+    this.drawBodies(ghosts, setUniforms);
     gl.colorMask(true, true, true, true);
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE);
     gl.depthFunc(gl.LEQUAL);
-    this.drawAll(ghosts, setUniforms);
+    this.drawWheels(ghosts, setUniforms);
+    this.drawBodies(ghosts, setUniforms);
     gl.depthFunc(gl.LESS);
     gl.disable(gl.BLEND);
   }
 
-  private drawAll(poses: CarPose[], setUniforms: (program: Program) => void) {
+  private drawWheels(poses: CarPose[], setUniforms: (program: Program) => void) {
     const { gl } = this;
-    const { body, wheel } = this.programs;
+    const { wheel } = this.programs;
     if (poses.length === 0) return;
     gl.bindVertexArray(this.wheel);
     setUniforms(wheel.use());
@@ -626,7 +636,13 @@ export class CarModel {
       wheel.f2('uSpin', pose.spinFront, pose.spinRear).f('uBlur', pose.blur).f3('uRim', RIM).f('uGhost', pose.ghost ?? 0).f('uAloft', pose.aloft ?? 0);
       gl.drawElementsInstanced(gl.TRIANGLES, this.wheelCount, gl.UNSIGNED_SHORT, 0, 4);
     }
+    gl.bindVertexArray(null);
+  }
 
+  private drawBodies(poses: CarPose[], setUniforms: (program: Program) => void) {
+    const { gl } = this;
+    const { body } = this.programs;
+    if (poses.length === 0) return;
     gl.bindVertexArray(this.body);
     setUniforms(body.use());
     this.sheets.forEach((sheet, i) => {

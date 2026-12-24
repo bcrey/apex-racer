@@ -172,11 +172,24 @@ export function cut(x, yy, z) {
   return d;
 }
 
+/** A sheet bent over a front tyre from one end of its arch to the other, seen from both sides. */
+const guard = (y, inner, outer = 5.35, steps = 12) => Array.from({ length: steps }, (_, i) => {
+  const at = (k, r) => {
+    const a = (-10 + (200 * k) / steps) * (Math.PI / 180);
+    return [AXLE_FRONT + r * Math.cos(a), y, WHEEL_Z + 0.15 + r * Math.sin(a)];
+  };
+  return [1, -1].map((way) => ({ normal: [0, way, 0], corners: [at(i, inner), at(i + 1, inner), at(i + 1, outer), at(i, outer)] }));
+}).flat();
+
 /**
- * Closes the housings off from below, or the road would show past a wheel that
- * hangs. No wider than this: a wheel that steers must not turn into it.
+ * Black sheets inside the housings, or the road would show past a wheel that
+ * hangs: a floor on the inside, no wider than a wheel that steers leaves room
+ * for, and two guards that the tyre hides until it hangs below the slot.
  */
-export const LINERS = [[AXLE_FRONT, 9.1], [AXLE_REAR, 9.1]].flatMap(([x, y]) => [1, -1].map((side) => ({ x: [x - 5, x + 5], y: [6.9 * side, y * side], z: 2.4 })));
+export const LINERS = [1, -1].flatMap((side) => [
+  ...[AXLE_FRONT, AXLE_REAR].map((x) => ({ normal: [0, 0, 1], corners: [[x - 5, 6.9 * side, 2.4], [x + 5, 6.9 * side, 2.4], [x + 5, 9.1 * side, 2.4], [x - 5, 9.1 * side, 2.4]] })),
+  ...guard(11.0 * side, 4.0), ...guard(12.0 * side, 3.9),
+]);
 
 /** Rear wing: a slim swept plane on two pylons, held between end plates. */
 export function wing(x, yy, z) {

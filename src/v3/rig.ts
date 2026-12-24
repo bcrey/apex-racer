@@ -2,7 +2,7 @@
 // body and wheels would be doing on top of it. It only ever watches: nothing
 // here feeds back into how the car drives.
 import { lerp, type DriveInput } from '../physics';
-import { AXLE_FRONT, AXLE_REAR, TRACK_FRONT, TRACK_REAR, WHEEL_RADIUS, type CarPose } from './car';
+import { archHeights, AXLE_FRONT, AXLE_REAR, TRACK_FRONT, TRACK_REAR, WHEEL_RADIUS, type CarPose } from './car';
 
 /** What the rig needs to know about a car after each physics step. */
 export type Motion = {
@@ -39,11 +39,11 @@ class Spring {
 
 const clamp = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v));
 
-type Snapshot = Pick<CarPose, 'z' | 'lie' | 'roll' | 'pitch' | 'heave' | 'steer' | 'spinFront' | 'spinRear' | 'blur' | 'droop' | 'brake' | 'flame' | 'ride'>;
+type Snapshot = Pick<CarPose, 'z' | 'lie' | 'roll' | 'pitch' | 'heave' | 'steer' | 'spinFront' | 'spinRear' | 'blur' | 'brake' | 'flame' | 'ride'>;
 type Ride = [number, number, number, number];
 
 const still = (): Snapshot => ({
-  z: 0, lie: { pitch: 0, roll: 0 }, roll: 0, pitch: 0, heave: 0, steer: 0, spinFront: 0.3, spinRear: 0.9, blur: 0, droop: 0, brake: 0, flame: 0, ride: [0, 0, 0, 0],
+  z: 0, lie: { pitch: 0, roll: 0 }, roll: 0, pitch: 0, heave: 0, steer: 0, spinFront: 0.3, spinRear: 0.9, blur: 0, brake: 0, flame: 0, ride: [0, 0, 0, 0],
 });
 
 const WHEEL_AT = [[AXLE_FRONT, -TRACK_FRONT], [AXLE_FRONT, TRACK_FRONT], [AXLE_REAR, -TRACK_REAR], [AXLE_REAR, TRACK_REAR]] as const;
@@ -66,6 +66,8 @@ const REBOUND = 0.55;
 const SQUASH = 6;
 /** Anything lower is a kerb or a ripple, not a jump. */
 const ALOFT = 1.2;
+/** How far a wheel hangs out of its arch with nothing under it. */
+const HANGING = 1.7;
 /** How far a ridge can come up between the wheels before the car rests on it. */
 const CLEARANCE = 2.5;
 /** What of a car can touch the ground: how far ahead, how far aside, and how deep before it counts. Tyres give with their springs. */
@@ -98,14 +100,13 @@ export class CarRig {
   private readonly pitch = new Spring();
   private readonly heave = new Spring();
   private readonly steer = new Spring();
-  private readonly droop = new Spring();
   /** How the car lies in the air: the slope of its floor along world x and y. */
   private readonly tiltX = new Spring();
   private readonly tiltY = new Spring();
   /** Extra lean into a spin. */
   private readonly bank = new Spring();
   private readonly axles: [Axle, Axle] = [parked(), parked()];
-  private last: { speed: number; angle: number; ground: number; pitch: number; roll: number } | null = null;
+  private last: { speed: number; angle: number; z: number; ground: number; pitch: number; roll: number } | null = null;
   private now = still();
   private before = still();
   private flame = 0;
@@ -126,8 +127,11 @@ export class CarRig {
   private gap = 0;
   private gapSpeed = 0;
   private arc = 0;
-  /** How much the ground rose in the last step. */
+  /** How much the ground rose in the last step, and how much the wheels did. */
   private rise = 0;
+  private lift = 0;
+  /** How far each wheel is out of its arch. */
+  private readonly hang = [0, 0, 0, 0];
   /** How sideways the car is going, in radians, signed like steering. */
   slip = 0;
   /** How rough the ride is right now, 0 to 1. */
@@ -141,12 +145,13 @@ export class CarRig {
 
   /** Forget everything: the car was picked up and put somewhere else. */
   reset() {
-    for (const spring of [this.roll, this.pitch, this.heave, this.steer, this.droop, this.tiltX, this.tiltY, this.bank]) spring.rest();
+    for (const spring of [this.roll, this.pitch, this.heave, this.steer, this.tiltX, this.tiltY, this.bank]) spring.rest();
     for (const axle of this.axles) Object.assign(axle, parked());
     this.last = null;
     this.now = still();
     this.before = still();
-    this.z = this.climb = this.shake = this.slip = this.kerb = this.push = this.gap = this.gapSpeed = this.arc = this.rise = 0;
+    this.z = this.climb = this.shake = this.slip = this.kerb = this.push = this.gap = this.gapSpeed = this.arc = this.rise = this.lift = 0;
+    this.hang.fill(0);
     this.flying = this.resting = this.sideways = false;
     this.highest = 0;
     this.settled = Infinity;
@@ -170,7 +175,7 @@ export class CarRig {
     const pace = Math.min(1, Math.abs(speed) / 19);
 
     const under = WHEEL_AT.map(([x, y]) => m.ground?.(m.x + x * cos - y * sin, m.y + x * sin + y * cos) ?? 0) as Ride;
-    const last = this.last ?? { speed, angle: m.angle, ground: 0, pitch: 0, roll: 0 };
+    const last = this.last ?? { speed, angle: m.angle, z: this.z, ground: 0, pitch: 0, roll: 0 };
     const push = this.push = clamp(speed - last.speed, -1.2, 1.2);
     let yaw = m.angle - last.angle;
     yaw -= Math.round(yaw / (Math.PI * 2)) * Math.PI * 2;
@@ -185,6 +190,8 @@ export class CarRig {
     const rise = this.flying ? 0 : ground - last.ground;
     const jolt = this.flying || landed ? 0 : clamp((rise - this.rise - 0.9) / 2.6, 0, 1);
     this.rise = rise;
+    const lift = this.flying || landed ? 0 : this.z - last.z, kick = landed ? 0 : lift - this.lift;
+    this.lift = lift;
 
     const steering = m.input ? m.input.steer : clamp(yaw / 0.045, -1, 1);
     const braking = m.input ? m.input.brake : push < -0.35;
@@ -192,19 +199,18 @@ export class CarRig {
     this.slip = Math.abs(speed) + Math.abs(lateral) > 1.5 ? Math.atan2(lateral, Math.abs(speed) + 1.5) : 0;
     const pulled = braking && steering !== 0 && Math.abs(speed) > 2.5 && !airborne && m.onRoad;
 
-    // The body keeps going where it was when the wheels hit something
+    // The body keeps going the way it went when the wheels hit something, and on a steady climb it catches up
     if (!this.flying) {
-      this.heave.value -= clamp(ground - last.ground, -2.4, 2.4);
-      this.pitch.value -= clamp(lie.pitch - last.pitch, -0.1, 0.1);
-      this.roll.value -= clamp(lie.roll - last.roll, -0.12, 0.12);
+      this.heave.speed -= clamp(kick, -2.4, 2.4);
+      this.pitch.value -= clamp((lie.pitch - last.pitch) * 0.5, -0.05, 0.05);
+      this.roll.value -= clamp((lie.roll - last.roll) * 0.5, -0.06, 0.06);
     }
 
     if (airborne) {
       this.roll.pull(0, 0.10, 0.8, 0.2);
       this.pitch.pull(0, 0.12, 0.9, 0.15);
-      // Weight comes off the springs: the body floats up and the wheels hang
-      this.heave.pull(1.7, 0.16, 0.7, 2.6);
-      this.droop.pull(2.6, 0.24, 0.8);
+      // Weight comes off the springs: the body floats up
+      this.heave.pull(0.5, 0.16, 0.7, 1.4);
       this.shake = 0;
       this.kerb = 0;
     } else {
@@ -215,7 +221,6 @@ export class CarRig {
       const twist = gas && Math.abs(speed) < 0.6 ? 0.045 : 0;
       this.roll.pull(clamp(lateral * 0.027, -0.205, 0.205) + twist, 0.23, 0.38, 0.25);
       this.pitch.pull(clamp(push * 0.215, -0.15, 0.125), 0.30, 0.34, 0.20);
-      this.droop.rest();
       // The surface comes up through the springs
       this.phase += pace * (m.onRoad ? 0.9 : 1.7);
       const onKerb = m.onRoad && Math.max(...under) - Math.min(...under) > 0.3;
@@ -238,9 +243,18 @@ export class CarRig {
     const spinning = gas && !airborne ? Math.max(0, Math.abs(lateral) * 0.10 + (1 - pace) * 0.35 - 0.1) : 0;
     this.flame *= 0.72;
 
-    const ride = under.map((h, i) => (this.axles[i >> 1].down
-      ? clamp(h - (this.z + WHEEL_AT[i][0] * Math.sin(lie.pitch) - WHEEL_AT[i][1] * Math.sin(lie.roll) * Math.cos(lie.pitch)), -4, 4) : 0));
-    this.last = { speed, angle: m.angle, ground, pitch: lie.pitch, roll: lie.roll };
+    const cp = Math.cos(lie.pitch), sp = Math.sin(lie.pitch), cr = Math.cos(lie.roll), sr = Math.sin(lie.roll);
+    const arches = archHeights({ heave: this.heave.value, pitch: this.pitch.value, roll: this.roll.value });
+    const ride = WHEEL_AT.map(([x, y], i) => {
+      if (!this.axles[i >> 1].down) return arches[i] - (this.hang[i] += (HANGING - this.hang[i]) * 0.25);
+      // On a slope the wheels stand closer to the middle of the car than on the flat, seen from above
+      const ahead = x * cp + y * sp * sr, aside = y * cr;
+      const floor = m.ground?.(m.x + ahead * cos - aside * sin, m.y + ahead * sin + aside * cos) ?? 0;
+      const height = clamp((floor - (this.z + x * sp - y * sr * cp)) * cp * cr, -4, 4);
+      this.hang[i] = arches[i] - height;
+      return height;
+    });
+    this.last = { speed, angle: m.angle, z: this.z, ground, pitch: lie.pitch, roll: lie.roll };
     this.before = this.now;
     this.now = {
       z: this.z,
@@ -253,7 +267,6 @@ export class CarRig {
       spinFront: this.before.spinFront + roll,
       spinRear: this.before.spinRear + (locked ? 0 : roll + spinning),
       blur: clamp((Math.abs(roll) - 0.35) / 1.1, 0, 1),
-      droop: this.droop.value,
       brake: braking ? 1 : 0,
       flame: this.flame,
     };
@@ -458,10 +471,10 @@ export class CarRig {
   /** The pose `alpha` of the way from the last step to the next. */
   pose(alpha: number): Snapshot {
     const { before, now } = this;
-    const mix = (key: 'z' | 'roll' | 'pitch' | 'heave' | 'steer' | 'spinFront' | 'spinRear' | 'droop' | 'flame') => lerp(before[key], now[key], alpha);
+    const mix = (key: 'z' | 'roll' | 'pitch' | 'heave' | 'steer' | 'spinFront' | 'spinRear' | 'flame') => lerp(before[key], now[key], alpha);
     return {
       z: mix('z'), roll: mix('roll'), pitch: mix('pitch'), heave: mix('heave'), steer: mix('steer'),
-      spinFront: mix('spinFront'), spinRear: mix('spinRear'), blur: now.blur, droop: mix('droop'),
+      spinFront: mix('spinFront'), spinRear: mix('spinRear'), blur: now.blur,
       brake: now.brake, flame: mix('flame'),
       lie: { pitch: lerp(before.lie.pitch, now.lie.pitch, alpha), roll: lerp(before.lie.roll, now.lie.roll, alpha) },
       ride: now.ride.map((h, i) => lerp(before.ride[i], h, alpha)) as Ride,

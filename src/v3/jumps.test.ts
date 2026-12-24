@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { CarState } from '../physics';
 import { createAirState, rampsInRect, stepStuntCar, type Ramp } from '../stuntPark';
-import { bodyMatrix } from './car';
+import { archHeights, bodyMatrix } from './car';
 import { JumpField, jumpHeight, KICKER } from './jumps';
 import { CarRig } from './rig';
 import { createRandom } from './textures';
@@ -11,7 +11,7 @@ const field = new JumpField();
 const ground = (x: number, y: number) => field.height(x, y);
 const jumps = rampsInRect(-9000, -9000, 9000, 9000);
 
-type Step = { z: number; pitch: number; arc: number; ground: number; sink: number; body: number; landed: boolean; fall: number; impact: number | null };
+type Step = { z: number; pitch: number; arc: number; ground: number; sink: number; body: number; hang: number; landed: boolean; fall: number; impact: number | null };
 
 /** How deep the bodywork is in the ground, wherever that is deepest: its underside, from bumper to bumper. */
 function depth({ x, y, angle }: { x: number; y: number; angle: number }, { z, lie }: ReturnType<CarRig['pose']>) {
@@ -31,10 +31,11 @@ function drive(from: { x: number; y: number }, angle: number, speed: number, ste
     const input = { gas: true, brake: false, steer: air.z > 0 ? steer : 0 };
     const { event } = stepStuntCar(car, air, input);
     const { landed, fall } = rig.step({ ...car, z: air.z, input, onRoad: true, ground });
-    const pose = rig.pose(1), { z, lie, droop } = pose;
+    const pose = rig.pose(1), { z, lie } = pose;
     const flat = Math.cos(lie.pitch);
-    const sink = [15, -15].map((a) => ground(car.x + a * Math.cos(car.angle) * flat, car.y + a * Math.sin(car.angle) * flat) - (z + a * Math.sin(lie.pitch) - droop));
-    return { z, pitch: lie.pitch, arc: air.z, ground: ground(car.x, car.y), sink: Math.max(...sink), body: depth(car, pose), landed, fall, impact: event?.type === 'land' ? event.impact : null };
+    const sink = [15, -15].map((a) => ground(car.x + a * Math.cos(car.angle) * flat, car.y + a * Math.sin(car.angle) * flat) - (z + a * Math.sin(lie.pitch)));
+    const hang = Math.max(...archHeights(pose).map((arch, i) => arch - pose.ride[i]));
+    return { z, pitch: lie.pitch, arc: air.z, ground: ground(car.x, car.y), sink: Math.max(...sink), body: depth(car, pose), hang, landed, fall, impact: event?.type === 'land' ? event.impact : null };
   });
 }
 
@@ -103,6 +104,20 @@ test('whatever a car hits, from wherever, it is never drawn snapping, stuck in t
     count += steps.length;
   }
   assert.ok(sunk / count < 0.002, `${sunk} of ${count} steps inside a surface`);
+});
+
+test('up a ramp, over it and down again, the wheels stay in their arches', () => {
+  const kicker = jumps.find((jump) => jump.kind === 'kicker')!;
+  for (const speed of [6, 11, 16, 19]) {
+    for (const askew of [0, 0.5, 1.1, Math.PI / 2, 2.4, Math.PI]) {
+      const angle = kicker.angle + askew;
+      const steps = drive({ x: kicker.x - Math.cos(angle) * 260, y: kicker.y - Math.sin(angle) * 260 }, angle, speed, 0, 120);
+      const name = `at ${speed}, ${askew} off its line`;
+      const out = steps.filter((s) => s.hang > 4.2).length, mean = steps.reduce((sum, s) => sum + s.hang, 0) / steps.length;
+      assert.ok(out <= 8, `${name} a wheel is out of its arch for ${out} steps`);
+      assert.ok(mean < 2, `${name} wheels hang ${mean} below their arches`);
+    }
+  }
 });
 
 test('a car left standing on a jump, however askew, settles on it and lies still', () => {

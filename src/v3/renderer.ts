@@ -179,7 +179,7 @@ export class V3Renderer {
     while (!programs.every((program) => program.ready)) await pause(8);
     const pose: CarPose = {
       x: 0, y: 0, z: 0, angle: 0, roll: 0, pitch: 0, heave: 0, lie: { pitch: 0, roll: 0 }, ride: [0, 0, 0, 0], steer: 0, spinFront: 0, spinRear: 0,
-      blur: 0, droop: 0, brake: 0, flame: 0, lamps: 1, color: '#ef4444', initials: 'V3',
+      blur: 0, brake: 0, flame: 0, lamps: 1, color: '#ef4444', initials: 'V3',
     };
     this.resize(64, 64, 1);
     for (const night of [0, 1]) {
@@ -268,7 +268,6 @@ export class V3Renderer {
 
     // Solid things first, so the ground is only shaded where it shows.
     // World y runs down the screen, so front faces come out clockwise
-    gl.enable(gl.CULL_FACE);
     gl.frontFace(gl.CW);
     this.car.draw(cars, uniforms);
     // Seen from below, a gull's wings need their undersides

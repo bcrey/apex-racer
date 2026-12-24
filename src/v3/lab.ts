@@ -20,7 +20,7 @@ renderer.enter('circuit');
 export function restingCar(over: Partial<CarPose> = {}): CarPose {
   return {
     x: 0, y: 0, z: 0, angle: 0, roll: 0, pitch: 0, heave: 0, steer: 0, spinFront: 0.3, spinRear: 0.9, blur: 0,
-    droop: 0, brake: 0, lamps: 0, lie: { pitch: 0, roll: 0 }, ride: [0, 0, 0, 0], color: '#ef4444', flame: 0, ...over,
+    brake: 0, lamps: 0, lie: { pitch: 0, roll: 0 }, ride: [0, 0, 0, 0], color: '#ef4444', flame: 0, ...over,
   };
 }
 
