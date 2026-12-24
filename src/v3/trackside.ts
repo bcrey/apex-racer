@@ -4,6 +4,7 @@ import { house, stripedAwning, strut } from './buildings';
 import { INK, mixRgb, rgb, type Rgb } from './look';
 import { SURFACE, type MeshBuilder, type Scenery } from './mesh';
 import { person, SKIN } from './people';
+import { basket } from './plants';
 import type { SignRect } from './props';
 
 type Random = () => number;
@@ -149,13 +150,41 @@ export function marshalPost(land: Scenery, x: number, y: number, number: SignRec
     person(land, x + 19, y + 5, 0, Math.PI / 2, random, 'waves', { dress: false, shirt: INK.cream, trousers: INK.cream, hat: 'cap', hatInk: INK.vermilion, size: m });
     const f = land.at(x + 19 + 7.4 * m, y + 5.6);
     f.ink(INK.cream).box(0, 0, 20, 0.9, 0.9, 19);
-    const ink = pick(random, [INK.mustard, INK.mustard, INK.teal, INK.vermilion]);
+    // Never red: that one stops the race
+    const ink = pick(random, [INK.mustard, INK.mustard, INK.teal, INK.mustard]);
     for (let i = 0; i < 4; i++) {
       const [p, q] = [(i / 4) * 15, ((i + 1) / 4) * 15];
       const quad = [[p, 0, 28], [q, 0, 28], [q, 0, 38], [p, 0, 38]], uv = [[i / 4, 0], [(i + 1) / 4, 0], [(i + 1) / 4, 1], [i / 4, 1]];
       f.ink(ink, SURFACE.cloth).face(quad, 1, uv);
       f.face([...quad].reverse(), 1, [...uv].reverse());
     }
+  });
+}
+
+/** A sandwich board on the grass, with the same number on both sides: drivers read the one, the camera the other. Its width runs along `angle`. */
+export function countdownBoard(land: Scenery, x: number, y: number, angle: number, { u0, u1, v0, v1 }: SignRect) {
+  const [w, deep, low, high] = [15, 9, 4, 33];
+  land.loose('panel', { x, y, angle, half: [w, deep], height: high }, () => {
+    for (const turn of [0, Math.PI]) {
+      const b = land.at(x, y, 0, angle + turn);
+      const at = (px: number, z: number, out = 0): Point => [px, deep * (1 - z / high) + out, z];
+      b.ink(INK.navy);
+      for (const s of [-1, 1]) strut(b, at(s * (w - 1.5), 0), at(s * (w - 1.5), high), 1);
+      b.ink('#ffffff', SURFACE.sign).face([at(w, low, 1), at(-w, low, 1), at(-w, high, 1), at(w, high, 1)], 1, [[u1, v1], [u0, v1], [u0, v0], [u1, v0]]);
+    }
+    land.at(x, y, 0, angle).ink(INK.navy).box(0, 0, high, w * 2, 3, 1.2);
+  });
+}
+
+/** A striped pole across a farm track, for the one lorry that is allowed through. */
+export function barrier(land: Scenery, x: number, y: number, angle: number, wide = 40) {
+  land.loose('panel', { x, y, angle, half: [wide / 2 + 6, 2], height: 13 }, () => {
+    const b = land.at(x, y, 0, angle), parts = 6, long = wide / parts;
+    b.ink(INK.navy);
+    for (const s of [-1, 1]) b.box(s * (wide / 2), 0, 0, 3, 3, 13);
+    for (let i = 0; i < parts; i++) b.ink(i % 2 ? INK.cream : INK.vermilion).box(-wide / 2 + (i + 0.5) * long, 0, 10, long, 2.2, 2.6);
+    // What makes it easy to lift
+    b.ink(INK.navy).box(-wide / 2 - 6, 0, 8.6, 8, 5, 5.4);
   });
 }
 
@@ -220,16 +249,6 @@ export function railFence(land: Scenery, line: readonly (readonly [number, numbe
         for (const z of [height * 0.45, height * 0.85]) strut(b, [0, 0, z], [bx - ax, by - ay, z], 0.8);
       });
     }
-  }
-}
-
-/** Rolled-up barrels, crates and fish boxes: harbour clutter. */
-export function cargo(land: Scenery, x: number, y: number, random: Random, count = 5) {
-  for (let i = 0; i < count; i++) {
-    const [px, py] = [x + between(random, -18, 18), y + between(random, -8, 8)];
-    const b = land.at(px, py, 0, random() * 3);
-    if (random() < 0.4) b.ink(pick(random, [INK.teal, INK.vermilion, INK.navy, INK.mustard])).lathe([[4.4, 0], [4.8, 5], [4.4, 11], [3.8, 11.4], [0, 11.2]], 8, [0.5, 0.9, 1, 0.8, 0.8]);
-    else b.ink(mixRgb(rgb(INK.sand), rgb(INK.bark), random() * 0.5)).box(0, 0, 0, between(random, 8, 13), between(random, 7, 10), between(random, 5, 9), mixRgb(rgb(INK.sand), rgb(INK.bark), random() * 0.3));
   }
 }
 
@@ -322,6 +341,6 @@ export function gulls(land: Scenery, x: number, y: number, count: number, random
 export function farm(land: Scenery, x: number, y: number, random: Random) {
   house(land, x, y, 0.06, random, { length: 96, width: 58, floors: 2, wall: INK.paper, shutter: INK.scrub, roof: 'gable' });
   house(land, x + 92, y + 22, Math.PI / 2 + 0.04, random, { length: 84, width: 48, floors: 1, wall: mixRgb(rgb(INK.earth), rgb(INK.cream), 0.4), shutter: INK.bark, roof: 'gable' });
-  tyreStack(land, x + 40, y + 48, random, 2);
-  cargo(land, x + 10, y + 46, random, 4);
+  tyreStack(land, x + 58, y + 30, random, 2);
+  for (const [px, py] of [[-34, 38], [-25, 40], [22, 37]]) basket(land, x + px, y + py);
 }
