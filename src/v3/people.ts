@@ -275,8 +275,8 @@ export function onlookers(land: Scenery, x0: number, y0: number, x1: number, y1:
           if (pose === 'carries') person(land, x, y, 15.4, way, random, 'cheers', { size: 0.6 }, 3.4);
         });
       }, random);
-      if (random() < 0.05) dog(land, x0 + ux * (at + 14) + bx * behind, y0 + uy * (at + 14) + by * behind, random() * 6.28, random);
       at += party.wide / 2;
+      if (random() < 0.05) dog(land, x0 + ux * at + bx * (behind + 8), y0 + uy * at + by * (behind + 8), random() * 6.28, random);
     });
   }
 }
@@ -303,7 +303,8 @@ export function picnic(land: Scenery, x: number, y: number, random: Random) {
     const [px, py] = [(i - 2) * 6.5, (k - 1.5) * 6.5];
     b.ink(inks[(i + k) % 2]).face([[px, py, 0.4], [px + 6.5, py, 0.4], [px + 6.5, py + 6.5, 0.4], [px, py + 6.5, 0.4]]);
   }
-  b.ink(INK.earth).box(3, 0, 0.4, 6, 4, 3.4, INK.straw);
+  const [bx, by] = [x + Math.cos(angle) * 3, y + Math.sin(angle) * 3];
+  land.loose('box', { x: bx, y: by, angle, half: [3, 2], height: 3.8 }, () => land.at(bx, by, 0, angle).ink(INK.earth).box(0, 0, 0.4, 6, 4, 3.4, INK.straw));
   const guests = 2 + Math.floor(random() * 3);
   for (let i = 0; i < guests; i++) {
     const a = angle + (i / guests) * 6.28 + between(random, -0.4, 0.4);

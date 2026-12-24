@@ -532,6 +532,13 @@ function marshalPost(c: Ctx, n: number) {
   letter(c, String(n), 50, 80, { cap: 60, ink: navy, align: 'center', track: n > 9 ? -6 : 0 });
 }
 
+/** How far it still is to a slow corner. The last one shouts. */
+function countdown(c: Ctx, n: number) {
+  const [ground, ink] = [[vermilion, cream], [mustard, navy], [cream, navy]][n - 1];
+  shape(c, ground, (p) => p.rect(0, 0, 100, 100));
+  letter(c, String(n), 50, 87, { cap: 74, ink, align: 'center' });
+}
+
 /** A bed sheet somebody painted at home and brought along. The letters wander. */
 const bedSheet = (words: string, width: number, ground: Ink, ink: Ink): Layout => (c) => {
   shape(c, ground, (p) => p.rect(0, 0, width, 100));
@@ -609,7 +616,7 @@ type BoxId = `box${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10}`;
 type PostId = `post${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14}`;
 export type SignId =
   | SponsorId | `${SponsorId}Hoarding`
-  | 'gantry' | 'arrivo' | 'tribuna' | 'roundel' | 'ciaoMamma' | 'daiGas' | BoxId | PostId
+  | 'gantry' | 'arrivo' | 'tribuna' | 'roundel' | 'ciaoMamma' | 'daiGas' | BoxId | PostId | `count${1 | 2 | 3}`
   | keyof typeof flags | keyof typeof arrows | keyof typeof WORDS;
 
 /** Where a sign is on the sheet (v0 is its top edge), and its width over its height. */
@@ -623,7 +630,7 @@ const GUTTER = 8;
 type Entry = { id: SignId; aspect: number; pixels: number; open?: boolean; draw: Layout };
 
 function listSigns(measure: Ctx): Entry[] {
-  const numbered = (prefix: 'box' | 'post', count: number, pixels: number, draw: (c: Ctx, n: number) => void) =>
+  const numbered = (prefix: 'box' | 'post' | 'count', count: number, pixels: number, draw: (c: Ctx, n: number) => void) =>
     Array.from({ length: count }, (_, i) => ({ id: `${prefix}${i + 1}` as SignId, aspect: 1, pixels, draw: (c: Ctx) => draw(c, i + 1) }));
   const onGround = (company: Sponsor, width: number, layout: Layout): Layout => (c) => {
     shape(c, company.ground, (p) => p.rect(0, 0, width, 100));
@@ -647,6 +654,7 @@ function listSigns(measure: Ctx): Entry[] {
     ...(Object.keys(flags) as (keyof typeof flags)[]).map((id): Entry => ({ id, aspect: 1.5, pixels: 96, draw: flags[id] })),
     ...numbered('box', 10, 96, garageNumber),
     ...numbered('post', 14, 64, marshalPost),
+    ...numbered('count', 3, 112, countdown),
   ];
 }
 
