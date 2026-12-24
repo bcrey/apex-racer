@@ -13,12 +13,13 @@ export type Surface = 'road' | 'grass' | 'sand' | 'water';
 
 export type Stage = { rubber: Rubber; smoke: Smoke; chips: Chips };
 
-/** Where the rig put the car: off the ground or on it, how hard it came down, how high it is drawn. */
-export type Contact = { airborne: boolean; landed: boolean; fall: number; height: number };
+/** Where the rig put the car: off the ground or on it, how hard it came down, how high it is drawn, and how hard it ran into the foot of a jump. */
+export type Contact = { airborne: boolean; landed: boolean; fall: number; height: number; jolt: number };
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const jitter = (by: number) => (Math.random() - 0.5) * by;
 const FOAM: Rgb = [0.98, 0.95, 0.86];
+const STREAK: Rgb = [0.93, 0.87, 0.82];
 
 /** Bits that come off, for a hard hit. */
 const SPLINTERS = { tyre: 3, box: 9, pole: 5, panel: 9, heavy: 9 } as const;
@@ -46,7 +47,7 @@ export class CarEffects {
   }
 
   /** After each physics step. `drive` is how sure we are of the pedals: 1 for the local car. */
-  step(m: Motion, surface: Surface, { airborne, landed, fall, height }: Contact) {
+  step(m: Motion, surface: Surface, { airborne, landed, fall, height, jolt }: Contact) {
     const { rubber, smoke, chips } = this.stage;
     const cos = Math.cos(m.angle), sin = Math.sin(m.angle);
     const speed = m.vx * cos + m.vy * sin;
@@ -59,6 +60,7 @@ export class CarEffects {
     }
     if (landed) this.touchDown(m, fall, height);
     this.wasAirborne = false;
+    if (jolt > 0) this.runUp(m, jolt, height);
     // Marks are left on the ground, not on the timber above it
     if (height > 3) this.lift();
 
@@ -84,6 +86,7 @@ export class CarEffects {
       // Tyres take a moment to heat up, and longer to stop smoking
       this.heat += (clamp01(burn) - this.heat) * (burn > this.heat ? 0.36 : 0.09);
       if (this.heat > 0.10) this.smoke(m, cos, sin, this.heat, pace, height);
+      else if (pace > 16.8) this.rush(m, cos, sin, clamp01((pace - 16.8) / 2.2), height);
       return;
     }
 
@@ -138,6 +141,24 @@ export class CarEffects {
     }
   }
 
+  /** Flat out: the air tears into thin strokes off the tips of the wing, and grit lifts off the road behind. */
+  private rush(m: Motion, cos: number, sin: number, share: number, z: number) {
+    const { chips } = this.stage;
+    for (const side of [-1, 1]) {
+      if (Math.random() > 0.34 * share) continue;
+      const size = 0.34 + Math.random() * 0.22, stretch = 32 + Math.random() * 34;
+      const out = side * (11.5 + Math.random() * 3), back = -26 - size * stretch - Math.random() * 8;
+      chips.add({
+        x: m.x + back * cos - out * sin, y: m.y + back * sin + out * cos, z: z + 9 + Math.random() * 6, vx: m.vx * 0.22, vy: m.vy * 0.22, vz: 0, heavy: 0, drag: 0.97, spin: 0, roll: 0,
+        size, stretch, ink: STREAK, life: 9 + Math.random() * 7, glow: 0.01,
+      });
+    }
+    if (Math.random() < 0.5 * share) {
+      const out = jitter(26);
+      chips.add({ x: m.x - 26 * cos - out * sin, y: m.y - 26 * sin + out * cos, z: z + 1, vx: m.vx * 0.45 + jitter(1.5), vy: m.vy * 0.45 + jitter(1.5), vz: 0.5 + Math.random() * 1.1, size: 0.35 + Math.random() * 0.4, ink: chipInk.stone(), life: 16 + Math.random() * 18 });
+    }
+  }
+
   private smoke(m: Motion, cos: number, sin: number, burn: number, pace: number, z: number) {
     const trail = { x: m.vx * 0.5, y: m.vy * 0.5 };
     const { smoke } = this.stage;
@@ -173,6 +194,22 @@ export class CarEffects {
           size: 0.9 + Math.random() * 0.4, dense: 0.8, life: 0.8 + Math.random() * 0.3, rise: 0.2,
         });
       }
+    }
+  }
+
+  /** The front tyres hit the foot of a jump, and the dust that lay along its edge jumps. */
+  private runUp(m: Motion, hard: number, height: number) {
+    const { smoke, chips } = this.stage;
+    const cos = Math.cos(m.angle), sin = Math.sin(m.angle);
+    const at = (across: number) => ({ x: m.x + AXLE_FRONT * cos - across * sin, y: m.y + AXLE_FRONT * sin + across * cos });
+    const count = 8 + Math.round(hard * 26);
+    for (let i = 0; i < count; i++) {
+      const across = ((i + Math.random()) / count - 0.5) * 34, out = across * (0.05 + hard * 0.13) + jitter(0.8), along = 0.06 + Math.random() * 0.2;
+      smoke.puff({ ...at(across), z: height + 0.5, vx: m.vx * along - sin * out, vy: m.vy * along + cos * out, size: 0.30 + hard * 0.22, dense: 0.13 + hard * 0.20, dust: 0.9, life: 0.28 + hard * 0.2, rise: 0.05 });
+    }
+    for (let i = 0; i < hard * 14; i++) {
+      const across = jitter(26), out = across * 0.16 + jitter(1.6), along = 0.4 + Math.random() * 0.4;
+      chips.add({ ...at(across), z: height + 1, vx: m.vx * along - sin * out, vy: m.vy * along + cos * out, vz: 1 + Math.random() * 2.4, size: 0.4 + Math.random() * 0.5, stretch: 1.6, ink: chipInk.stone(), life: 26 + Math.random() * 20 });
     }
   }
 

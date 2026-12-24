@@ -165,9 +165,10 @@ export class GraphicsV3 {
     const pace = Math.hypot(car.vx, car.vy);
     const motion: Motion = { x: car.x, y: car.y, angle: car.angle, vx: car.vx, vy: car.vy, z, input, onRoad: surface === 'road', ground };
     const contact = this.rig.step(motion);
-    const { landed, fall, airborne } = contact;
+    const { landed, fall, airborne, jolt } = contact;
     this.effects.step(motion, surface, contact);
     if (landed) this.director.thump(clamp01(fall / 12));
+    if (jolt > 0) this.director.thump(jolt * 0.3);
 
     const slide = surface === 'road' && !airborne ? clamp01(Math.abs(info.lateralSpeed) / 8) : 0;
     stepDrivetrain(this.drivetrain, { speedRatio: pace / V2_TOP_SPEED, throttle: input.gas, brake: racing && input.brake, held: !racing, airborne, slide });
@@ -354,16 +355,21 @@ function carLights(pose: CarPose, ground: number, night: number, into: Light[], 
   const at = (x: number, y: number) => ({ x: pose.x + x * cos - y * sin, y: pose.y + x * sin + y * cos });
   // Off the ground, the beams reach further and thinner
   const up = 1 / (1 + Math.max(0, pose.z - ground) / 60);
+  // They follow the nose: down on the brakes, out over the road on the gas
+  const throwOf = 1 + Math.min(0.10, Math.max(-0.20, pose.pitch * 1.35));
   if (pose.lamps > 0.01) {
     const k = pose.lamps * (0.22 + 1.08 * night) * up;
     for (const side of [-1, 1]) {
-      into.push({ ...at(20, side * 8), reach: 640, height: 7, color: [1.0 * k, 0.86 * k, 0.55 * k], angle: pose.angle + side * 0.035, spread: 0.46, blocked: pose.z < 12 });
+      into.push({ ...at(20, side * 8), reach: 640 * throwOf, height: 7, color: [1.0 * k, 0.86 * k, 0.55 * k], angle: pose.angle + side * 0.035, spread: 0.46, blocked: pose.z < 12 });
     }
     into.push({ ...at(-27, 0), reach: 70, height: 6, color: [0.30 * k, 0.03 * k, 0.03 * k] });
   }
   // Enough light to see your own car by
   if (own && night > 0.02) into.push({ ...at(0, 0), reach: 230, height: 70, color: [0.19 * night, 0.22 * night, 0.31 * night] });
-  if (pose.brake > 0.5) into.push({ ...at(-29, 0), reach: 120, height: 9, color: [0.55 * (0.25 + night) * up, 0.06 * up, 0.04 * up] });
+  if (pose.brake > 0.05) {
+    const k = pose.brake * up;
+    for (const side of [-1, 1]) into.push({ ...at(-31, side * 9), reach: 120 + 30 * night, height: 12, color: [(0.62 - 0.14 * night) * k, 0.055 * k, 0.03 * k] });
+  }
   if (pose.flame > 0.05) into.push({ ...at(-32, 0), reach: 130, height: 10, color: [pose.flame * (0.3 + night), pose.flame * 0.5 * (0.3 + night), 0.1 * pose.flame] });
 }
 

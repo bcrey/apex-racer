@@ -227,7 +227,13 @@ void main() {
   color = mix(color, lens, m2.r);
   float tailLamp = m2.g;
   if (vMaterial == ${MATERIAL.plate}) tailLamp = smoothstep(-1.55, -1.75, vLocal.x + 22.0 + (vLocal.z - 14.4) * 0.35);
-  vec3 red = mix(vec3(0.66, 0.09, 0.10) * (0.55 + 0.45 * sun), vec3(1.0, 0.22, 0.12) * 1.25, clamp(uBrake + uLamps * 0.4, 0.0, 1.0));
+  // A bar of light along the back of the wing, where it can be seen from above
+  float bar = vMaterial == ${MATERIAL.wing} && vLocal.z > 13.2 ? -21.95 - 0.011 * vLocal.y * vLocal.y - vLocal.x : -9.0;
+  tailLamp = max(tailLamp, smoothstep(-0.08, 0.08, bar));
+  float burning = clamp(uBrake + uLamps * 0.4, 0.0, 1.0);
+  vec3 red = mix(vec3(0.66, 0.09, 0.10) * (0.55 + 0.45 * sun), vec3(1.0, 0.22, 0.12) * 1.25, burning);
+  // Hard on the brakes it burns nearly white, with red round the rim
+  red = mix(red, vec3(1.0, 0.90, 0.70), smoothstep(0.7, 1.0, uBrake) * smoothstep(0.22, 0.42, bar) * smoothstep(11.0, 10.2, abs(vLocal.y)));
   color = mix(color, red, tailLamp);
 
   ${LIFT}
