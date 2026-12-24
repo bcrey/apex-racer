@@ -1,4 +1,5 @@
 // The circuit as a World.
+import { Beacon } from './beacon';
 import type { Rect } from './camera';
 import type { CarPose } from './car';
 import { CAPO_MAP, capoGround, CROWDS } from './capo';
@@ -16,8 +17,8 @@ import type { SignSheet } from './signs';
 import { GroundPlan, Site } from './site';
 import type { World } from './world';
 
-/** Seconds for one turn of the lighthouse lamp. */
-const BEACON_TURN = 9;
+/** The sea never comes closer than this to the middle of the road. */
+const NEAREST_SHORE = 250;
 
 export class CapoWorld implements World {
   readonly patches: StaticMesh[] = [];
@@ -28,7 +29,7 @@ export class CapoWorld implements World {
   private readonly paint: Paint;
   private readonly shapes: GroundShape[];
   private readonly plan: GroundPlan;
-  private beacon = { x: 0, y: 0, height: 0 };
+  private readonly beacon: Beacon;
   private surveyed = false;
 
   constructor(private readonly gl: GL, private readonly signs: SignSheet['signs']) {
@@ -36,15 +37,16 @@ export class CapoWorld implements World {
     this.plan = new GroundPlan(this.shapes);
     this.ground = new Ground(gl, this.shapes, CAPO_MAP);
     this.paint = new Paint(gl);
+    this.beacon = new Beacon(gl);
   }
 
-  get programs() { return [...this.ground.allPrograms, ...this.paint.allPrograms]; }
+  get programs() { return [...this.ground.allPrograms, ...this.paint.allPrograms, ...this.beacon.allPrograms]; }
 
   *build() {
     const land = new Scenery();
     const site = new Site(land, this.plan, this.signs, this.paint);
     const { beacon, parked } = yield* dressCapo(site);
-    this.beacon = beacon;
+    this.beacon.lamp = beacon;
     this.parked.push(...parked);
     this.lamps.push(...site.lamps.map(({ x, y, reach, height, warm, strength = 1 }) => ({
       x, y, reach, height, color: [1.15 * strength, (0.80 + 0.18 * (1 - warm)) * strength, (0.42 + 0.45 * (1 - warm)) * strength] as const,
@@ -64,17 +66,24 @@ export class CapoWorld implements World {
     this.paint.draw(grainScale, setUniforms);
   }
 
-  /** The lighthouse, sweeping two beams over the headland. */
-  movingLights(time: number, night: number): Light[] {
-    if (night < 0.05) return [];
-    const { x, y } = this.beacon;
-    const turn = ((time / BEACON_TURN) % 1) * Math.PI * 2;
-    const color = [0.62 * night, 0.60 * night, 0.46 * night] as const;
-    return [0, Math.PI].map((half) => ({ x, y, reach: 1300, height: 60, color, angle: turn + half, spread: 0.13 }));
+  movingLights(time: number, night: number) {
+    return night < 0.05 ? [] : this.beacon.lights(time, night);
+  }
+
+  drawAir(time: number, night: number, setUniforms: (program: Program) => void) {
+    if (night >= 0.05) this.beacon.draw(time, setUniforms);
   }
 
   height(x: number, y: number) {
-    return kerbHeight(x, y, lapPosition(x, y).off);
+    const { off } = lapPosition(x, y);
+    return off < NEAREST_SHORE ? kerbHeight(x, y, off) : -this.depth(x, y);
+  }
+
+  /** How far a car sinks in off the shore: until the water is at its sills. */
+  private depth(x: number, y: number) {
+    if (this.plan.inside('land', x, y)) return 0;
+    const out = Math.min(1, this.plan.edge('land', x, y) / 48);
+    return 4.7 * out * (2 - out);
   }
 
   surfaceAt(x: number, y: number, onRoad: boolean): Surface {

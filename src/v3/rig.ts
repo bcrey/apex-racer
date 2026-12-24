@@ -111,6 +111,10 @@ export class CarRig {
   shake = 0;
   /** 1 with wheels on a kerb, easing off after. */
   kerb = 0;
+  /** Speed gained in the last step, along the way the car points. */
+  push = 0;
+  /** True while the handbrake holds the tail out. */
+  private sideways = false;
 
   /** Forget everything: the car was picked up and put somewhere else. */
   reset() {
@@ -119,8 +123,8 @@ export class CarRig {
     this.last = null;
     this.now = still();
     this.before = still();
-    this.z = this.climb = this.shake = this.slip = this.kerb = this.gap = this.gapSpeed = this.arc = 0;
-    this.flying = false;
+    this.z = this.climb = this.shake = this.slip = this.kerb = this.push = this.gap = this.gapSpeed = this.arc = 0;
+    this.flying = this.sideways = false;
     this.highest = 0;
     this.settled = Infinity;
     this.bounce = false;
@@ -131,6 +135,11 @@ export class CarRig {
     this.flame = Math.max(this.flame, strength);
   }
 
+  /** The tail snaps back in line: the body swings through and past the middle. */
+  catch() {
+    this.roll.speed -= Math.sign(this.roll.value || this.slip) * 0.045;
+  }
+
   step(m: Motion) {
     const cos = Math.cos(m.angle), sin = Math.sin(m.angle);
     const speed = m.vx * cos + m.vy * sin;
@@ -139,7 +148,7 @@ export class CarRig {
 
     const under = WHEEL_AT.map(([x, y]) => m.ground?.(m.x + x * cos - y * sin, m.y + x * sin + y * cos) ?? 0) as Ride;
     const last = this.last ?? { speed, angle: m.angle, ground: 0, pitch: 0, roll: 0 };
-    const push = clamp(speed - last.speed, -1.2, 1.2);
+    const push = this.push = clamp(speed - last.speed, -1.2, 1.2);
     let yaw = m.angle - last.angle;
     yaw -= Math.round(yaw / (Math.PI * 2)) * Math.PI * 2;
 
@@ -154,6 +163,7 @@ export class CarRig {
     const braking = m.input ? m.input.brake : push < -0.35;
     const gas = m.input ? m.input.gas : push > -0.05 && speed > 1;
     this.slip = Math.abs(speed) + Math.abs(lateral) > 1.5 ? Math.atan2(lateral, Math.abs(speed) + 1.5) : 0;
+    const pulled = braking && steering !== 0 && Math.abs(speed) > 2.5 && !airborne && m.onRoad;
 
     // The body keeps going where it was when the wheels hit something
     if (!this.flying) {
@@ -172,25 +182,29 @@ export class CarRig {
       this.kerb = 0;
     } else {
       if (landed) this.heave.speed -= clamp(fall * 0.24 + 0.6, 0.6, 3.2);
-      // Leans away from the corner, squats on the gas, dives on the brakes
-      this.roll.pull(clamp(lateral * 0.0195, -0.155, 0.155), 0.21, 0.42, 0.19);
-      this.pitch.pull(clamp(push * 0.108, -0.08, 0.066), 0.23, 0.40, 0.11);
+      // Lets go all at once: the body is thrown to the outside before the slide has built up
+      if (pulled && !this.sideways) this.roll.speed -= steering * 0.052 * pace;
+      // Leans away from the corner, squats on the gas, dives on the brakes, and rocks with the engine when it is held
+      const twist = gas && Math.abs(speed) < 0.6 ? 0.045 : 0;
+      this.roll.pull(clamp(lateral * 0.027, -0.205, 0.205) + twist, 0.23, 0.38, 0.25);
+      this.pitch.pull(clamp(push * 0.215, -0.15, 0.125), 0.30, 0.34, 0.20);
       this.droop.rest();
       // The surface comes up through the springs
       this.phase += pace * (m.onRoad ? 0.9 : 1.7);
       const onKerb = m.onRoad && Math.max(...under) - Math.min(...under) > 0.3;
       this.kerb += ((onKerb ? 1 : 0) - this.kerb) * 0.4;
-      const rough = m.onRoad ? (onKerb ? 0.4 : 0.05) : 0.55;
+      const rough = m.onRoad ? (onKerb ? 0.9 : 0.05 + 0.13 * clamp((pace - 0.85) / 0.12, 0, 1)) : 0.55;
       const bump = Math.sin(this.phase * 1.7) * 0.6 + Math.sin(this.phase * 3.1 + 1) * 0.4;
       this.heave.pull(bump * rough * pace - Math.abs(this.roll.value) * 1.5, 0.42, 0.32, 2.2);
-      if (rough > 0.1) this.roll.speed += Math.sin(this.phase * 2.3) * 0.0035 * pace * rough * 2;
-      this.shake = rough > 0.1 ? pace * rough * 2 : 0;
+      if (rough > 0.1) this.roll.speed += Math.sin(this.phase * 2.3) * 0.0045 * pace * rough * 2;
+      this.shake = rough > 0.3 ? pace * rough : 0;
     }
+    this.sideways = pulled;
 
-    // The fronts go where the driver points them, then follow the slide:
-    // opposite lock appears by itself once the tail is out
-    const lock = 0.50 - 0.24 * pace;
-    this.steer.pull(clamp(steering * lock + this.slip * 0.95, -0.62, 0.62), 0.34, 0.85);
+    // The fronts go where the driver points them until the tail lets go; then
+    // they are wound against the slide to hold it
+    const lock = (0.50 - 0.24 * pace) * (pulled ? clamp(1 - Math.abs(this.slip) / 0.22, 0, 1) : 1);
+    this.steer.pull(clamp(steering * lock + this.slip * (pulled ? 1.25 : 0.95), -0.62, 0.62), 0.34, 0.85);
 
     const roll = speed / WHEEL_RADIUS;
     const locked = braking && steering !== 0 && !gas && Math.abs(speed) > 2.5 && !airborne;

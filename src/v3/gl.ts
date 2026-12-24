@@ -58,6 +58,7 @@ export class Program {
   f3(name: string, v: ArrayLike<number>) { this.gl.uniform3f(this.location(name), v[0], v[1], v[2]); return this; }
   f4(name: string, v: ArrayLike<number>) { this.gl.uniform4f(this.location(name), v[0], v[1], v[2], v[3]); return this; }
   i(name: string, x: number) { this.gl.uniform1i(this.location(name), x); return this; }
+  m3(name: string, m: Float32Array) { this.gl.uniformMatrix3fv(this.location(name), false, m); return this; }
   m4(name: string, m: Float32Array) { this.gl.uniformMatrix4fv(this.location(name), false, m); return this; }
 
   dispose() { this.gl.deleteProgram(this.handle); }

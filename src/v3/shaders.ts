@@ -28,15 +28,15 @@ uniform float uNight;
 uniform float uTime;
 uniform vec3 uEye;
 
-/** 1 in the sun, 0 in shadow. The shadow map is laid flat on the ground. */
+/** 1 in the sun, 0 in shadow. The shadow map is laid flat on the ground. Moonlight casts a softer, thinner shadow. */
 float sunlight(vec3 p, float rough) {
   vec2 q = p.xy - uShear * p.z;
-  q += (texture(uGrain, q * 0.0085).rg - 0.5) * rough;
+  q += (texture(uGrain, q * 0.0085).rg - 0.5) * rough * (1.0 + 1.6 * uNight);
   vec3 at = vec3((q - uShadowRect.xy) * uShadowRect.zw, 1.0 - (p.z + 1.1 + ${SHADOW_FLOOR.toFixed(1)}) / ${SHADOW_RANGE.toFixed(1)});
-  vec2 e = uShadowRect.zw * 0.55;
+  vec2 e = uShadowRect.zw * (0.55 + 1.05 * uNight);
   float s = texture(uShadowMap, at + vec3(e.x, e.y, 0.0)) + texture(uShadowMap, at + vec3(-e.x, e.y, 0.0))
     + texture(uShadowMap, at + vec3(e.x, -e.y, 0.0)) + texture(uShadowMap, at + vec3(-e.x, -e.y, 0.0));
-  return s * 0.25;
+  return mix(s * 0.25, 1.0, 0.38 * uNight);
 }
 
 /** Lamps, beams and glows falling on a point, printed in steps like everything else. */
@@ -47,16 +47,16 @@ vec3 lamps(vec3 p, vec3 n) {
   if (top < 0.003) return vec3(0.0);
   // Ink can only get so bright: strong light fills the tone, it does not bleach it
   float tone = 1.0 - exp(-top * 1.25);
-  float steps = tone * 5.0 + (texture(uGrain, p.xy * 0.0117 + p.z * 0.007).r - 0.5) * 1.05;
-  float stepped = (floor(steps) + smoothstep(0.30, 0.70, fract(steps))) / 5.0;
+  float steps = tone * 5.0 + (texture(uGrain, p.xy * 0.0117 + p.z * 0.007).r - 0.5) * 0.34;
+  float stepped = (floor(steps) + smoothstep(0.36, 0.64, fract(steps))) / 5.0;
   // Alpha is the share that comes from low lamps, which cannot reach high up
   float low = clamp(l.a / top, 0.0, 1.0);
   return l.rgb / top * mix(tone, stepped, 0.85) * mix(1.0, exp(-max(0.0, p.z - 8.0) * 0.022), low);
 }
 
-/** Lamplight on flat ground. Shade is printed last, so it is violet there too, not the brown of a beam without moonlight. */
+/** Lamplight on flat ground. By day shade is printed last, so it stays violet there too; at night a lamp puts the moon's shadows out. */
 vec3 lampsOnGround(vec3 p, float sun) {
-  return lamps(p, vec3(0.0)) * mix(vec3(0.60, 0.53, 0.82), vec3(1.0), sun);
+  return lamps(p, vec3(0.0)) * mix(vec3(0.60, 0.53, 0.82), vec3(1.0), max(sun, uNight));
 }
 
 /**
@@ -73,9 +73,13 @@ vec3 printInk(vec3 base, vec3 n, float sun, float grain, float open) {
   return base * ink;
 }
 
-/** The same for flat ground. A shadow is an ink of its own there, so it stays one colour from the grass to the road. */
-vec3 printGround(vec3 base, float sun, float grain) {
-  return mix(printInk(base, vec3(0.0, 0.0, 1.0), sun, grain, 1.0), uInkShadow, 0.42 * (1.0 - sun));
+/**
+ * The same for flat ground. A shadow is an ink of its own there, so it stays one colour from the grass
+ * to the road, and level ground turns with the light all at once instead of breaking into patches.
+ */
+vec3 printGround(vec3 base, float sun) {
+  vec3 lit = mix(uInkHalf, uInkLit, smoothstep(0.10, 0.50, uSun.z));
+  return mix(base * mix(uInkShade * 1.04, lit, sun), uInkShadow, 0.42 * (1.0 - sun));
 }
 `;
 

@@ -223,7 +223,7 @@ void main() {
   }
 
   float sun = daylight(vWorld, grain, patchy);
-  vec3 color = printGround(ink * (1.0 + grain * 0.045), sun, grain);
+  vec3 color = printGround(ink * (1.0 + grain * 0.045), sun);
   color += ink * lampsOnGround(vWorld, sun);
   outColor = vec4(color, 1.0);
 }
@@ -336,7 +336,7 @@ void main() {
   else cover *= smoothstep(-0.09, 0.09, 1.02 - vInk.w - mix(fine.r, texture(uGrain, p * 0.0075 + 0.61).g, 0.55) * 0.9) * (1.0 - joint * 0.9);
   vec3 ink = vInk.rgb * (1.0 + grain * 0.05);
   float sun = daylight(vWorld, grain, patchy);
-  vec3 color = printGround(ink, sun, grain) + ink * lampsOnGround(vWorld, sun);
+  vec3 color = printGround(ink, sun) + ink * lampsOnGround(vWorld, sun);
   outColor = vec4(color * cover, cover);
 }
 `;

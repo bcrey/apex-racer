@@ -107,18 +107,28 @@ const sheetUv = (sheet: { x: number; y: number; left: number; top: number }, u: 
   `vec2(${sheet.x.toFixed(1)} + (${u} - ${sheet.left.toFixed(1)}) * ${SHEET_SCALE.toFixed(1)}, ${sheet.y.toFixed(1)} + ${
     flip ? `(${sheet.top.toFixed(1)} - ${v})` : `(${v} - ${sheet.top.toFixed(1)})`} * ${SHEET_SCALE.toFixed(1)}) / ${SHEET_SIZE.toFixed(1)}`;
 
-/** Last lines of both car shaders. A ghost is a pale proof of the car, printed in one ink: cream by day, moonlight by night. */
-const GHOST_INK = `
+/**
+ * Last lines of both car shaders. A ghost is a proof from an engraver's plate:
+ * lines running the length of the car, broad in the light and thin in the
+ * shade, with the road showing between them. `across` counts car units from one
+ * side of the lines to the other.
+ */
+const ghostInk = (across: string) => `
   if (uGhost > 0.0) {
     float tone = dot(color, vec3(0.35, 0.5, 0.15)) / mix(1.0, 0.42, uNight);
-    vec3 ink = mix(vec3(0.27, 0.33, 0.55), vec3(0.13, 0.20, 0.47), uNight);
-    vec3 paper = mix(vec3(0.985, 0.945, 0.845), vec3(0.86, 0.97, 1.0), uNight);
-    color = mix(ink, paper, smoothstep(0.16, 0.66, tone + grain * 0.3));
-    outColor = vec4(color, uGhost);
+    float q = (${across}) / 2.3;
+    float soft = clamp(fwidth(q) * 1.4, 0.02, 1.0);
+    float broad = mix(0.10, 0.64, smoothstep(0.12, 0.85, tone + grain * 0.2));
+    float line = smoothstep(broad + soft, broad - soft, abs(fract(q) - 0.5) * 2.0);
+    // The outline is drawn in full
+    line = max(line, 1.0 - smoothstep(0.22, 0.40, abs(dot(n, normalize(uEye - vWorld)))));
+    outColor = vec4(mix(CREAM, vec3(0.80, 0.95, 1.0), uNight), uGhost * mix(0.10, 1.45, line));
   } else {
     outColor = vec4(color, 1.0);
   }
 `;
+
+const CREAM = 'const vec3 CREAM = vec3(0.985, 0.945, 0.845);';
 
 /** Where the driver's initials go on the roof: corner and size, in car units. */
 const NAME_BOX = { x: -6.3, y: -2.6, length: 9.4, height: 5.2 };
@@ -147,7 +157,7 @@ uniform float uGhost;
 out vec4 outColor;
 
 const vec3 BLACK = vec3(0.125, 0.105, 0.165);
-const vec3 CREAM = vec3(0.985, 0.945, 0.845);
+${CREAM}
 
 void main() {
   vec3 n = normalize(vNormal);
@@ -225,7 +235,7 @@ void main() {
   color += base * vec3(0.26, 0.17, 0.05) * uNight * (1.0 - m1.b) * (0.4 + 0.6 * vOpen) * (0.75 + 0.25 * n.z);
   color += base * lamps(vWorld, n) * (1.0 - m2.r) * (0.55 + 0.45 * vOpen);
   if (vMaterial == ${MATERIAL.well}) color = BLACK * mix(uInkShade + 0.18, vec3(0.75), sun * 0.5) * 0.62;
-  ${GHOST_INK}
+  ${ghostInk('abs(local.z) > 0.5 ? vLocal.y : vLocal.z')}
 }
 `;
 
@@ -294,6 +304,7 @@ uniform float uBlur;
 uniform vec3 uRim;
 uniform float uGhost;
 out vec4 outColor;
+${CREAM}
 void main() {
   vec3 n = normalize(vNormal);
   float grain = texture(uGrain, vLocal.xz * 0.05 + vLocal.y * 0.03).r - 0.5;
@@ -321,7 +332,7 @@ void main() {
   vec3 color = printInk(base, n, sun, grain, open);
   ${LIFT}
   color += base * lamps(vWorld, n) * 0.8;
-  ${GHOST_INK}
+  ${ghostInk('vPart == 0 ? vLocal.y * 1.6 : r')}
 }
 `;
 
@@ -401,6 +412,14 @@ export function bodyMatrix(angle: number, pitch: number, roll: number) {
 
 /** Height the body leans about: low down, near the axles. */
 const ROLL_CENTRE = 3.2;
+/**
+ * The springs only give so far before the floor meets the road, so a lean lifts
+ * the light end more than it presses down the heavy one. Rise of the middle of
+ * the body per radian: on the brakes, on the gas, and into a corner.
+ */
+const LIFT_IN_DIVE = 15.5, LIFT_IN_SQUAT = 3.3, LIFT_IN_LEAN = 5.5;
+/** The body also slides on its wheels, as far as the arches allow: units per radian of lean, lengthways and sideways. */
+const SURGE = 8, SWAY = 6.5;
 
 export class CarModel {
   private readonly body: WebGLVertexArrayObject;
@@ -469,11 +488,13 @@ export class CarModel {
 
   private placeBody(program: Program, pose: CarPose) {
     const m = bodyMatrix(pose.angle, pose.lie.pitch + pose.pitch, pose.lie.roll + pose.roll);
+    const lift = Math.max(-pose.pitch * LIFT_IN_DIVE, pose.pitch * LIFT_IN_SQUAT) + Math.abs(pose.roll) * LIFT_IN_LEAN;
+    const ahead = -pose.pitch * SURGE, aside = pose.roll * SWAY;
     // Lean about the roll centre, not the ground
     const at = [
-      pose.x - m[6] * ROLL_CENTRE,
-      pose.y - m[7] * ROLL_CENTRE,
-      pose.z + pose.heave + ROLL_CENTRE - m[8] * ROLL_CENTRE,
+      pose.x - m[6] * ROLL_CENTRE + m[0] * ahead + m[3] * aside,
+      pose.y - m[7] * ROLL_CENTRE + m[1] * ahead + m[4] * aside,
+      pose.z + pose.heave + lift + ROLL_CENTRE - m[8] * ROLL_CENTRE,
     ];
     const s = CAR_MESH_SCALE;
     this.gl.uniformMatrix3fv(program.location('uBody'), false, m.map((v) => v * s));

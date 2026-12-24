@@ -1,8 +1,9 @@
 // Draws the solid things around the circuit.
-import { Program, type GL } from './gl';
+import { createBuffer, Program, type GL } from './gl';
 import type { Rect } from './camera';
+import type { LooseProp, Piece } from './loose';
 import type { StaticMesh } from './mesh';
-import { SURFACE, TILE_SPAN } from './mesh';
+import { meshArray, SURFACE, TILE_SPAN } from './mesh';
 import { KERB_SPAN } from './kerbs';
 import { INK, rgb } from './look';
 import { LIGHTING, PRECISION, SHADOW_POSITION } from './shaders';
@@ -16,6 +17,11 @@ layout(location = 2) in vec4 aInk;        // w: surface
 layout(location = 3) in vec2 aUv;
 uniform float uTime;
 uniform float uCheer;
+uniform mat3 uTurn;     // for a thing that was knocked over: how it is turned, and where its pivot was and is
+uniform vec3 uFrom;
+uniform vec3 uTo;
+
+vec3 knocked(vec3 p) { return uTo + uTurn * (p - uFrom); }
 
 /** Breeze in the leaves, wind in the flags, people on their feet. */
 vec3 stir(vec3 p, int surface) {
@@ -59,10 +65,10 @@ flat out int vSurface;
 void main() {
   vSurface = int(aInk.w + 0.5);
   vInk = aInk.rgb / 255.0;
-  vNormal = aNormal.xyz;
+  vNormal = uTurn * aNormal.xyz;
   vOpen = aNormal.w;
   vUv = aUv;
-  vWorld = stir(aPosition, vSurface);
+  vWorld = knocked(stir(aPosition, vSurface));
   gl_Position = uCamera * vec4(vWorld, 1.0);
 }
 `;
@@ -87,11 +93,13 @@ void main() {
   vec4 fine = texture(uGrain, g);
   float grain = fine.r - 0.5;
 
-  // Anything standing between the camera and the car thins out to a screen of dots
+  // Anything standing between the camera and the car opens up round it, and the opening has a printed rim of dots
   vec3 ray = uEye - vWorld;
   vec2 under = vWorld.xy - ray.xy * (vWorld.z / ray.z);
-  float cover = uFade.z > 0.0 ? smoothstep(uFade.z, uFade.z * 0.45, length(under - uFade.xy)) * step(14.0, vWorld.z) : 0.0;
-  if (cover > 0.0 && length(fract(mat2(0.7071, 0.7071, -0.7071, 0.7071) * gl_FragCoord.xy / uScreen) - 0.5) > mix(0.74, 0.21, cover)) discard;
+  // High branches make room for the car, low things only for what they would hide of it
+  float room = uFade.z * mix(0.52, 1.0, smoothstep(20.0, 60.0, vWorld.z));
+  float cover = uFade.z > 0.0 ? smoothstep(room, room * 0.5, length(under - uFade.xy)) * step(14.0, vWorld.z) : 0.0;
+  if (cover > 0.0 && length(fract(mat2(0.7071, 0.7071, -0.7071, 0.7071) * gl_FragCoord.xy / uScreen) - 0.5) > mix(0.74, -0.06, cover)) discard;
 
   vec3 view = normalize(ray);
   float sun = sunlight(vWorld + n * 1.2, 1.4);
@@ -153,7 +161,7 @@ out vec2 vFoot;
 flat out float vGaps;
 void main() {
   int surface = int(aInk.w + 0.5);
-  vec3 p = stir(aPosition, surface);
+  vec3 p = knocked(stir(aPosition, surface));
   vFoot = p.xy - uShear * p.z;
   vGaps = surface == ${SURFACE.leaves} ? 1.0 - aUv.y : 0.0;
   gl_Position = shadowPosition(p);
@@ -175,9 +183,22 @@ void main() {
 }
 `;
 
+const UPRIGHT = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+const NOWHERE = [0, 0, 0] as const;
+/** Things reach about this far from where they stand. */
+const REACH = 120;
+
+/** What was knocked over, and how far between physics steps this frame falls. */
+export type Knocked = { pieces: readonly Piece[]; alpha: number };
+
 export class SceneryRenderer {
   private readonly program: Program;
   private readonly shadow: Program;
+  /** Whatever has been lifted out of its patch has its own list of triangles. */
+  private readonly lifted = new Map<LooseProp, { vao: WebGLVertexArrayObject; indices: WebGLBuffer }>();
+  private readonly turn = new Float32Array(9);
+  private readonly from = new Float32Array(3);
+  private readonly to = new Float32Array(3);
 
   constructor(private readonly gl: GL) {
     this.program = new Program(gl, 'scenery', VERTEX, FRAGMENT);
@@ -186,25 +207,62 @@ export class SceneryRenderer {
 
   get allPrograms() { return [this.program, this.shadow]; }
 
-  private drawPatches(patches: StaticMesh[], view: Rect, part: 'count' | 'casting') {
+  /** Takes one thing out of its patch, to be drawn wherever it goes. */
+  lift(patch: StaticMesh, prop: LooseProp) {
     const { gl } = this;
+    this.write(patch, prop, new Uint32Array(prop.order.length));
+    const indices = createBuffer(gl, gl.ELEMENT_ARRAY_BUFFER, prop.order, gl.STATIC_DRAW);
+    this.lifted.set(prop, { vao: meshArray(gl, patch.buffers[0], indices), indices });
+    gl.bindVertexArray(null);
+  }
+
+  /** Puts it back, unless its patch is `gone`. */
+  replace(patch: StaticMesh, prop: LooseProp, gone: boolean) {
+    const own = this.lifted.get(prop);
+    if (!own) return;
+    this.lifted.delete(prop);
+    this.gl.deleteVertexArray(own.vao);
+    this.gl.deleteBuffer(own.indices);
+    if (!gone) this.write(patch, prop, prop.order);
+  }
+
+  private write(patch: StaticMesh, { casting, castingAt, quietAt }: LooseProp, order: Uint32Array) {
+    const { gl } = this;
+    gl.bindVertexArray(null);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, patch.buffers[1]);
+    if (casting > 0) gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, castingAt * 4, order.subarray(0, casting));
+    if (order.length > casting) gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, quietAt * 4, order.subarray(casting));
+  }
+
+  private drawPatches(program: Program, patches: StaticMesh[], { pieces, alpha }: Knocked, view: Rect, part: 'count' | 'casting') {
+    const { gl } = this;
+    program.m3('uTurn', UPRIGHT).f3('uFrom', NOWHERE).f3('uTo', NOWHERE);
     for (const patch of patches) {
       const { vao, box } = patch;
       if (box.right < view.left || box.left > view.right || box.bottom < view.top || box.top > view.bottom) continue;
       gl.bindVertexArray(vao);
       gl.drawElements(gl.TRIANGLES, patch[part], gl.UNSIGNED_INT, 0);
     }
+    for (const piece of pieces) {
+      const { x, y, prop } = piece, own = this.lifted.get(prop);
+      const count = part === 'count' ? prop.order.length : prop.casting;
+      if (!own || !count || x < view.left - REACH || x > view.right + REACH || y < view.top - REACH || y > view.bottom + REACH) continue;
+      piece.pose(alpha, this.turn, this.from, this.to);
+      program.m3('uTurn', this.turn).f3('uFrom', this.from).f3('uTo', this.to);
+      gl.bindVertexArray(own.vao);
+      gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, 0);
+    }
   }
 
-  draw(patches: StaticMesh[], view: Rect, frame: { time: number; cheer: number; fade: ArrayLike<number>; grainScale: number; screen: number }, setUniforms: (program: Program) => void) {
+  draw(patches: StaticMesh[], knocked: Knocked, view: Rect, frame: { time: number; cheer: number; fade: ArrayLike<number>; grainScale: number; screen: number }, setUniforms: (program: Program) => void) {
     setUniforms(this.program.use());
     this.program.f('uCheer', frame.cheer).f3('uFade', frame.fade).f('uGrainScale', frame.grainScale).f('uScreen', frame.screen).i('uSigns', 3);
-    this.drawPatches(patches, view, 'count');
+    this.drawPatches(this.program, patches, knocked, view, 'count');
   }
 
-  drawShadow(patches: StaticMesh[], view: Rect, frame: { time: number; cheer: number }, setUniforms: (program: Program) => void) {
+  drawShadow(patches: StaticMesh[], knocked: Knocked, view: Rect, frame: { time: number; cheer: number }, setUniforms: (program: Program) => void) {
     setUniforms(this.shadow.use());
     this.shadow.f('uTime', frame.time).f('uCheer', frame.cheer).i('uGrain', 0);
-    this.drawPatches(patches, view, 'casting');
+    this.drawPatches(this.shadow, patches, knocked, view, 'casting');
   }
 }

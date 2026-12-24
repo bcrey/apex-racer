@@ -35,6 +35,8 @@ export interface World {
   drawGround(seen: Rect, grainScale: number, smoke: WebGLTexture | null, setUniforms: (program: Program) => void): void;
   /** Lights that move by themselves, by the second. `night` is 0 to 1. */
   movingLights?(time: number, night: number): Light[];
+  /** Draws what hangs in the air over the scene, such as beams of light, with an empty vertex array bound. */
+  drawAir?(time: number, night: number, setUniforms: (program: Program) => void): void;
   /** Height of whatever the wheels stand on. */
   height(x: number, y: number): number;
   surfaceAt(x: number, y: number, onRoad: boolean): Surface;

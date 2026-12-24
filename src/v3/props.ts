@@ -66,6 +66,10 @@ function trunk(b: MeshBuilder, x0: number, y0: number, z0: number, x1: number, y
 
 /** Cypress: a dark flame with a long shadow. */
 export function cypress(land: Scenery, x: number, y: number, random: Random, size = 1) {
+  land.loose('tree', { x, y, half: 3 * size, height: 92 * size }, () => growCypress(land, x, y, random, size));
+}
+
+function growCypress(land: Scenery, x: number, y: number, random: Random, size: number) {
   const height = between(random, 88, 126) * size;
   const width = between(random, 9.5, 13) * size;
   const b = land.at(x, y);
@@ -89,6 +93,10 @@ export function cypress(land: Scenery, x: number, y: number, random: Random, siz
 
 /** Olive: silver-green, twisted, never the same twice. */
 export function olive(land: Scenery, x: number, y: number, random: Random, size = 1) {
+  land.loose('tree', { x, y, half: 4 * size, height: 34 * size }, () => growOlive(land, x, y, random, size));
+}
+
+function growOlive(land: Scenery, x: number, y: number, random: Random, size: number) {
   const height = between(random, 38, 50) * size;
   const reach = between(random, 20, 27) * size;
   const b = land.at(x, y);
@@ -133,8 +141,11 @@ export function rock(land: Scenery, x: number, y: number, random: Random, size =
 
 // --- Trackside -------------------------------------------------------------
 
-const TYRE: readonly (readonly [number, number])[] = [[6.1, 0], [7.2, 2.2], [6.1, 4.4], [7.2, 6.6], [6.1, 8.8], [7.2, 11], [5.6, 13.2], [3.3, 12.6], [3.1, 7]];
-const TYRE_OPEN = [0.35, 0.7, 0.45, 0.8, 0.5, 0.95, 1, 0.7, 0.1];
+const STACK: readonly (readonly [number, number])[] = [[6.1, 0], [7.2, 2.2], [6.1, 4.4], [7.2, 6.6], [6.1, 8.8], [7.2, 11], [5.6, 13.2], [3.3, 12.6], [0, 8]];
+const STACK_OPEN = [0.35, 0.7, 0.45, 0.8, 0.5, 0.95, 1, 0.7, 0.05];
+/** A single tyre, closed below so that it can land any way up, and how open to the sky it is on each floor of a stack. */
+const TYRE: readonly (readonly [number, number])[] = [[0, 1], [6.1, 0], [7.2, 2.2], [5.8, 4.4], [3.3, 3.9], [0, 2.4]];
+const TYRE_OPEN = [[0.1, 0.35, 0.7, 0.45, 0.2, 0.05], [0.1, 0.45, 0.8, 0.5, 0.2, 0.05], [0.1, 0.5, 0.95, 1, 0.7, 0.05]];
 
 /** Stacked tyres in painted runs, two deep. */
 export function tyreWall(land: Scenery, line: readonly EdgePoint[], random: Random, inks: readonly string[] = [INK.vermilion, INK.cream]) {
@@ -146,9 +157,10 @@ export function tyreWall(land: Scenery, line: readonly EdgePoint[], random: Rand
       const worn = 0.9 + random() * 0.14;
       const painted = row === 0;
       const x = p.x + p.nx * row * 12.6 - p.ny * (row * gap) / 2, y = p.y + p.ny * row * 12.6 + p.nx * (row * gap) / 2;
-      const b = land.at(x, y, 0, random() * 6);
-      b.ink(painted ? shade(inks[run % inks.length], worn) : shade(INK.rubber, 1.25 * worn));
-      b.lathe(TYRE, 9, TYRE_OPEN);
+      const turn = random() * 6, ink = painted ? shade(inks[run % inks.length], worn) : shade(INK.rubber, 1.25 * worn);
+      // The row that gets hit is made of single tyres; behind it they are strapped together
+      const pile = painted ? TYRE_OPEN.map((open, k) => ({ profile: TYRE, open, z: k * 4.4, height: 4.4 })) : [{ profile: STACK, open: STACK_OPEN, z: 0, height: 13.2 }];
+      for (const { profile, open, z, height } of pile) land.loose('tyre', { x, y, z, half: 7.2, height }, () => land.at(x, y, z, turn).ink(ink).lathe(profile, 8, open));
     }
     i++;
   }
@@ -297,6 +309,11 @@ export function grandstand(land: Scenery, x: number, y: number, angle: number, r
 
 /** Beach umbrella or marshal's shade. */
 export function parasol(land: Scenery, x: number, y: number, random: Random, inks: readonly [string, string], size = 1) {
+  // Comes to rest on its foot and its rim
+  land.loose('pole', { x, y, half: 7 * size, height: 28 * size, rest: 0.89 }, () => openParasol(land, x, y, random, inks, size));
+}
+
+function openParasol(land: Scenery, x: number, y: number, random: Random, inks: readonly [string, string], size: number) {
   const b = land.at(x, y, 0, random() * 6, size);
   b.ink(INK.cream).box(0, 0, 0, 1.4, 1.4, 27);
   const r = 17, parts = 10;

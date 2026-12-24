@@ -6,6 +6,7 @@ import { HALF_TRACK_WIDTH, trackPoints, type Point } from '../track';
 import { createColorTarget, canRenderHalfFloat, Program, type GL, type Target } from './gl';
 import { INK, rgb } from './look';
 import { LIGHTING, PRECISION } from './shaders';
+import { SMOKE_TALL } from './smoke';
 import type { Rect } from './camera';
 
 /** What a patch of ground can be, one channel of the distance map each. */
@@ -180,7 +181,7 @@ void main() {
     // Smoke hanging between here and the sun
     vec4 c = uCamera * vec4(p + uShear * 17.0, 17.0, 1.0);
     vec4 s = texture(uSmoke, c.xy / c.w * 0.5 + 0.5);
-    sun *= 1.0 - 0.8 * smoothstep(0.30, 0.62, s.r + s.g + grain * 0.36 + (patchy - 0.5) * 0.3);
+    sun *= 1.0 - 0.85 * smoothstep(3.0, 5.0, s.a * ${SMOKE_TALL.toFixed(1)} + grain * 2.0 + (patchy - 0.5) * 5.0);
   }
   vec3 glow = vec3(0.0);
 
@@ -227,7 +228,7 @@ void main() {
     ink *= mix(vec3(1.0), vec3(0.70, 0.64, 0.74), smoothstep(3.4, 1.4, edge + grain * 2.0));
   }
 
-  vec3 color = printGround(ink * (1.0 + grain * 0.045), sun, grain);
+  vec3 color = printGround(ink * (1.0 + grain * 0.045), sun);
   color += ink * lampsOnGround(vWorld, sun) + glow;
   outColor = vec4(color, 1.0);
 }

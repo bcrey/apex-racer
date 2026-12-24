@@ -3,6 +3,7 @@
 // frame only has to draw the few patches in view.
 import { createBuffer, createVertexArray, type GL } from './gl';
 import { rgb, type Rgb } from './look';
+import { looseProp, type LooseKind, type LooseProp, type LooseShape } from './loose';
 import { createRandom } from './textures';
 
 /** What the scenery shader does with a surface beyond printing its ink. */
@@ -113,6 +114,14 @@ export class MeshBuilder {
   private surface: Surface = SURFACE.plain;
   private at = { x: 0, y: 0, z: 0, cos: 1, sin: 0, scale: 1 };
   private motion = [0, 0];
+  private readonly things: { thing: ReturnType<typeof looseProp>; casting: [number, number]; quiet: [number, number] }[] = [];
+
+  /** Everything `build` draws is one thing, standing where `shape` says, that a car can knock over. */
+  loose(kind: LooseKind, shape: LooseShape, build: () => void) {
+    const [from, quietFrom] = [this.indexCount, this.quiet.length];
+    build();
+    this.things.push({ thing: looseProp(kind, shape), casting: [from, this.indexCount], quiet: [quietFrom, this.quiet.length] });
+  }
 
   /** Moves the origin for whatever is built next. `angle` turns it round z. */
   place(x: number, y: number, z = 0, angle = 0, scale = 1) {
@@ -286,7 +295,14 @@ export class MeshBuilder {
       box.bottom = Math.max(box.bottom, this.f32[o + 1]);
       box.height = Math.max(box.height, this.f32[o + 2]);
     }
-    return { vao, count: order.length, casting: this.indexCount, box, buffers: [vertices, indices] };
+    const loose = this.things.map(({ thing, casting, quiet }): LooseProp => {
+      const [solid, flat] = [order.subarray(casting[0], casting[1]), order.subarray(this.indexCount + quiet[0], this.indexCount + quiet[1])];
+      const own = new Uint32Array(solid.length + flat.length);
+      own.set(solid);
+      own.set(flat, solid.length);
+      return { ...thing, order: own, casting: solid.length, castingAt: casting[0], quietAt: this.indexCount + quiet[0] };
+    });
+    return { vao, count: order.length, casting: this.indexCount, box, buffers: [vertices, indices], loose };
   }
 }
 
@@ -297,6 +313,8 @@ export type StaticMesh = {
   casting: number;
   box: { left: number; top: number; right: number; bottom: number; height: number };
   buffers: WebGLBuffer[];
+  /** What a car can knock over here. */
+  loose?: LooseProp[];
 };
 
 const PATCH = 640;
@@ -306,12 +324,28 @@ const ROAMING = 'roaming';
 export class Scenery {
   private readonly patches = new Map<string, MeshBuilder>();
 
-  /** The builder for the patch of land at x, y, with its origin moved there. */
-  at(x: number, y: number, z = 0, angle = 0, scale = 1) {
+  /** Set while one loose thing is being built: all of it goes into the patch where it stands. */
+  private held: MeshBuilder | null = null;
+
+  private patch(x: number, y: number) {
     const key = `${Math.floor(x / PATCH)},${Math.floor(y / PATCH)}`;
     let patch = this.patches.get(key);
     if (!patch) this.patches.set(key, patch = new MeshBuilder());
-    return patch.place(x, y, z, angle, scale);
+    return patch;
+  }
+
+  /** The builder for the patch of land at x, y, with its origin moved there. */
+  at(x: number, y: number, z = 0, angle = 0, scale = 1) {
+    return (this.held ?? this.patch(x, y)).place(x, y, z, angle, scale);
+  }
+
+  /** Everything `build` puts up is one thing, standing where `shape` says, that a car can knock over. */
+  loose(kind: LooseKind, shape: LooseShape, build: () => void) {
+    // A thing within a thing goes wherever the outer one goes
+    if (this.held) return build();
+    const patch = this.held = this.patch(shape.x, shape.y);
+    patch.loose(kind, shape, build);
+    this.held = null;
   }
 
   /** The builder for things that move about too far to belong to any one patch. */
