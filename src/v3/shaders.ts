@@ -107,7 +107,10 @@ vec3 lampsIn(vec3 p, vec3 n, float most, float rough, float soft) {
   float low = clamp(l.a / top, 0.0, 1.0);
   return l.rgb / top * mix(tone, stepped, 0.85) * mix(1.0, exp(-max(0.0, p.z - 8.0) * 0.022), low);
 }
-vec3 lamps(vec3 p, vec3 n) { return lampsIn(p, n, 5.0, (texture(uGrain, p.xy * 0.0117 + p.z * 0.007).r - 0.5) * 0.34, 0.14); }
+vec3 lamps(vec3 p, vec3 n) {
+  if (uLampsOn == 0.0) return vec3(0.0);
+  return lampsIn(p, n, 5.0, (texture(uGrain, p.xy * 0.0117 + p.z * 0.007).r - 0.5) * 0.34, 0.14);
+}
 
 /** Lamplight on flat ground. By day shade is printed last, so it stays violet there too; at night a lamp puts the moon's shadows out. */
 vec3 lampsOnGround(vec3 p, float sun) {
