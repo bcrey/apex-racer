@@ -269,9 +269,10 @@ function roadworks({ paint, random }: Site) {
         const [from, lean] = last;
         batch = (batch + 1 + Math.floor(dice() * (batches.length - 1))) % batches.length;
         paint.tint([at(from, -192.5), at(s, -192.5), at(s + skew, 192.5), at(from + lean, 192.5)], batches[batch]);
-        // Dug up once, filled in with whatever was on the lorry, and sealed with hot tar
-        if (dice() < 0.42 && s - from > 150) {
-          const [long, wide] = [44 + dice() * 60, 34 + dice() * 70];
+        // Dug up once, for a hole or to lay a pipe, filled in with whatever was on the lorry, and sealed with hot tar
+        const dug = dice();
+        if (dug < 0.28 && s - from > 150) {
+          const [long, wide] = dug < 0.13 ? [13 + dice() * 7, 120 + dice() * 160] : [40 + dice() * 60, 34 + dice() * 60];
           const [s0, d0] = [from + 20 + dice() * (s - from - long - 40), (dice() - 0.5) * (330 - wide) - wide / 2];
           const off = (by: number) => (dice() - 0.5) * 2 * by;
           const corners = [[s0, d0], [s0 + long, d0], [s0 + long, d0 + wide], [s0, d0 + wide]].map(([u, v]) => [u + off(3), v + off(3)]);
