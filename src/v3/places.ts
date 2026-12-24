@@ -284,13 +284,13 @@ function turnOneAndTwo(site: Site) {
 
 function eastStraight(site: Site) {
   const { land, random } = site;
-  // Landward: everyone who came by car
+  // Landward: everyone who came by car, parked well back from where people cut the corner
   railFence(land, [[1744, 850], [1744, 1236]]);
-  for (const [x, nose] of [[1706, EAST], [1640, WEST], [1552, EAST], [1486, WEST]] as const) {
+  for (const [x, nose] of [[1662, EAST], [1596, WEST], [1508, EAST], [1442, WEST]] as const) {
     carPark(land, x, 876, SOUTH, nose, 12, random);
     for (let y = 860; y < 1230; y += 40) site.claim(x, y, 32);
   }
-  site.scatter(34, [1080, 800, 1440, 1240], { radius: 27, height: 22, avoid: ['path', 'paved'], verge: 70 }, (x, y) => (random() < 0.28 ? vehicle(land, x, y, random() * 6, 'roulotte', random) : tent(land, x, y, random() * 0.8 - 0.4, random)));
+  site.scatter(34, [1080, 800, 1396, 1240], { radius: 27, height: 22, avoid: ['path', 'paved'], verge: 70 }, (x, y) => (random() < 0.28 ? vehicle(land, x, y, random() * 6, 'roulotte', random) : tent(land, x, y, random() * 0.8 - 0.4, random)));
   boardRow(site, 1345, 1740, 1262);
   onlookers(land, 1350, 1246, 1720, 1246, SOUTH, 30, random, 14);
   // Pines along the fence, to throw their shade across the road

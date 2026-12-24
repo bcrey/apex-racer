@@ -23,7 +23,7 @@ Turn 1 was mocked up in four styles (`style-mockups.jpg`):
 
 - **The camera is tilted, not straight down.** You see the sides of cars, trees and buildings. The ground is still drawn exactly where the physics says it is: the tarmac edge on screen is where the grip ends. A test checks that nothing tall ever hides that edge.
 - **The camera always looks north**, as in V1 and V2. Turning it with the car would change how the game drives.
-- **Barriers are scenery.** The physics has no collisions, and I was not to change it, so you can drive through a tyre wall. Everything solid stands well clear of the road and gravel to make that rare.
+- **Barriers are scenery.** The physics has no collisions, and I was not to change it, so you can drive through a tyre wall. Everything solid is kept off the road and out of the gravel, and parked cars stand back from the corners. If you still end up among the trees, they thin out around your car so you never lose sight of it.
 - **The coast was drawn close to the road** so the sea and harbour are on screen while you race. The layout is untouched.
 - **A dark groove is worn into the road along the quick way round.** The tarmac is 400 units wide and filled the picture with one pale tone. The groove breaks that up, shows a new driver where to go, and rises out of the dark in the headlights. Your own tyre marks are still the darkest thing on the road.
 
