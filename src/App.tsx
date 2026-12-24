@@ -186,7 +186,7 @@ const COLOR_STORAGE_KEY = 'apex-racer:color';
 const HUD_UPDATE_INTERVAL_MS = 33;
 const LAP_FLASH_MS = 2500;
 /** How long V3 shows a best lap, and a place on the leaderboard. */
-const LAP_MOMENT_MS = { best: 3600, record: 4200 };
+const LAP_MOMENT_MS = { best: 3000, record: 3400 };
 const GHOST_COLOR = '#e2e8f0';
 const GHOST_ALPHA = 0.35;
 /** Steps of "3, 2, 1" before the car is released, then how long "GO!" stays up. */
@@ -287,9 +287,10 @@ function forgetAdminToken() {
   }
 }
 
-/** The V1/V2/V3 switch, in whichever HUD is on screen. */
+/** The V1/V2/V3 switch, in whichever HUD is on screen. V3 has one on its folded programme and one inside it. */
 function findLookSwitch() {
-  return document.querySelector('[aria-labelledby="graphics-mode-label"]');
+  return [...document.querySelectorAll('[aria-labelledby="graphics-mode-label"], [aria-labelledby="v3-look-tag"]')]
+    .find((found) => getComputedStyle(found).visibility === 'visible');
 }
 
 function isTypingTarget(target: EventTarget | null) {
@@ -639,6 +640,10 @@ export default function App() {
   const [initialsInput, setInitialsInput] = useState('');
   const [isCompactHud, setIsCompactHud] = useState(isCompactHudViewport);
   const [isHudOpen, setIsHudOpen] = useState(() => !isCompactHudViewport());
+  // V3's programme folds apart from that. On the title it waits behind its
+  // button. In the race the driver's own choice holds for the rest of the visit
+  const [isTitleProgrammeOpen, setIsTitleProgrammeOpen] = useState(false);
+  const [programmeChoice, setProgrammeChoice] = useState<boolean | null>(null);
   const [lapReadyToFinish, setLapReadyToFinish] = useState(false);
   const [lapCelebrationMessage, setLapCelebrationMessage] = useState<string | null>(null);
   const [lapFlash, setLapFlash] = useState<LapFlash | null>(null);
@@ -652,8 +657,10 @@ export default function App() {
   const resizeCanvasRef = useRef<(() => void) | null>(null);
   const minimapRef = useRef<HTMLCanvasElement>(null);
   const initialsRef = useRef<HTMLInputElement>(null);
-  /** Where on screen the switch between looks was when it was last pressed. */
-  const switchTop = useRef<number | null>(null);
+  /** How often someone has tried to start without initials, since they last typed any. */
+  const [missedStarts, setMissedStarts] = useState(0);
+  /** Where on screen the switch between looks was when it was last pressed, and whether it had the focus. */
+  const switchPressed = useRef<{ top: number; focused: boolean } | null>(null);
   // Off at the start of a visit, unless it opens on a V3 night
   const [headlightsOn, setHeadlightsOn] = useState(() => loadGraphicsMode() === 'v3' && loadNight());
   const headlightsOnRef = useRef(headlightsOn);
@@ -892,23 +899,25 @@ export default function App() {
   };
 
   const chooseLook = (look: GraphicsMode) => {
-    switchTop.current = findLookSwitch()?.getBoundingClientRect().top ?? null;
+    const pressed = findLookSwitch();
+    switchPressed.current = pressed ? { top: pressed.getBoundingClientRect().top, focused: pressed.contains(document.activeElement) } : null;
     setGraphicsMode(look);
   };
 
   // Each look has a HUD of its own, but the switch stays under the finger that
   // pressed it: a panel that scrolls is scrolled to match
   useLayoutEffect(() => {
-    const top = switchTop.current;
+    const pressed = switchPressed.current;
     const next = findLookSwitch();
-    switchTop.current = null;
-    if (top === null || !next) return;
+    switchPressed.current = null;
+    if (!pressed || !next) return;
     const panel = next.closest('.overflow-y-auto, .v3-scroll');
-    if (panel) panel.scrollTop += next.getBoundingClientRect().top - top;
+    if (panel) panel.scrollTop += next.getBoundingClientRect().top - pressed.top;
+    if (pressed.focused && !next.contains(document.activeElement)) next.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true });
   }, [graphicsMode]);
 
-  // The title: V3's scene goes round the circuit behind the form until someone
-  // joins. It draws, and that is all: no sound, no lap, no connection
+  // The title: V3 keeps a picture up behind the form until someone joins. It
+  // draws, and that is all: no sound, no lap, no connection
   const isTitle = graphicsMode === 'v3' && isV3Ready && !playerInitials;
   const titleCar = useRef({ color: wantedColor, initials: initialsInput });
   useEffect(() => {
@@ -925,10 +934,10 @@ export default function App() {
     resize();
     let last: number | null = null;
     const loop = (time: number) => {
-      const stage = v3LookRef.current?.titleStage(canvas);
-      if (stage) {
+      const marks = v3LookRef.current?.titleMarks(canvas);
+      if (marks) {
         v3.title({
-          ...titleCar.current, ...stage, time, frameMs: last === null ? 0 : Math.min(100, time - last),
+          ...titleCar.current, marks, time, frameMs: last === null ? 0 : Math.min(100, time - last),
           lights: headlightsOnRef.current ? 1 : 0, night: isNightRef.current, still: lessMotion.matches,
         });
       }
@@ -1717,7 +1726,7 @@ export default function App() {
           look.drawDial(v3DialRef.current, v3.engine, isDestroyed ? 0 : toMph(lastStep?.speed ?? 0), isNightRef.current, frameMs);
         }
         if (look && v3MapRef.current) {
-          look.drawMap(v3MapRef.current, { ...pose, color: myColorRef.current }, remotes, ghostPose, isNightRef.current);
+          look.drawMap(v3MapRef.current, v3.line, { ...pose, color: myColorRef.current }, remotes, ghostPose, isNightRef.current);
         }
       } else if (graphicsModeRef.current !== 'classic') {
         const speedRatio = Math.min(1, groundSpeed / V2_TOP_SPEED);
@@ -2066,6 +2075,8 @@ export default function App() {
     event.preventDefault();
     const nextInitials = normalizeInitials(initialsInput);
     if (nextInitials.length === 0) {
+      setMissedStarts((n) => n + 1);
+      initialsRef.current?.focus();
       return;
     }
 
@@ -2227,6 +2238,10 @@ export default function App() {
   // V3's own frame round the picture. While V3 loads, or where it cannot run,
   // V2's stays up, as V2's picture does
   const print = isV3 ? v3Look : null;
+  // It lies open on the grid, where there is room for it, and folds as the cars leave
+  const isOnGrid = countdown !== null && countdown !== 'GO!';
+  const isMissingInitials = isV3 && missedStarts > 0;
+  const isProgrammeOpen = playerInitials ? programmeChoice ?? (isOnGrid && !isCompactHud) : isTitleProgrammeOpen;
   const graphicsIndex = GRAPHICS_MODES.findIndex(({ id }) => id === graphicsMode);
   const graphicsToggle = (
     <div className="mb-4 flex items-center justify-between gap-3">
@@ -2396,7 +2411,7 @@ export default function App() {
       <h1 className="mb-1 bg-gradient-to-r from-rose-400 to-orange-400 bg-clip-text text-xl font-black italic tracking-wider text-transparent sm:text-2xl">
         APEX RACER
       </h1>
-      <p className="mb-4 text-xs font-medium text-gray-300 sm:text-sm">WASD or Arrows to drive, L for lights{graphicsMode !== 'classic' && ', M for sound'}{isV3 && ', N for night'}</p>
+      <p className="mb-4 text-xs font-medium text-gray-300 sm:text-sm">WASD or Arrows to drive, L for lights{graphicsMode !== 'classic' && ', M for sound'}</p>
       {levelToggle}
       {colorPicker}
       {graphicsToggle}
@@ -2465,7 +2480,7 @@ export default function App() {
       />
       <canvas ref={canvasRef} className="relative block h-full w-full touch-none" />
 
-      {isV2 && (
+      {(isV2 || (isV3 && !isV3Ready)) && (
         // Vignette as CSS so it is composited once instead of painted every frame
         <div
           aria-hidden="true"
@@ -2477,10 +2492,12 @@ export default function App() {
       {print ? (
         <print.Hud
           act={{
-            fold: () => setIsHudOpen((open) => !open),
+            fold: () => (playerInitials ? setProgrammeChoice : setIsTitleProgrammeOpen)(!isProgrammeOpen),
             level: (id) => setLevel(id as LevelId),
             look: (id) => {
               if (playerInitials) playSound((target) => target.unlock());
+              // The other looks keep the switch in their panel: open, so that the way back is in sight
+              if (id !== 'v3') setIsHudOpen(true);
               chooseLook(id as GraphicsMode);
             },
             color: chooseColor,
@@ -2513,7 +2530,7 @@ export default function App() {
           moment={lapMoment}
           muted={muted}
           night={isNight}
-          open={isHudOpen}
+          open={isProgrammeOpen}
           podium={currentLapPlacement === null ? null : { place: currentLapPlacement, label: PODIUM[currentLapPlacement].label }}
           stunt={stuntCard}
           taken={takenColors}
@@ -2655,24 +2672,30 @@ export default function App() {
           >
             {print && <print.EntryCard />}
             <p className={print ? 'v3-entry-kicker' : 'text-xs font-bold uppercase tracking-[0.35em] text-rose-300'}>Join Race</p>
-            <h2 className={print ? 'v3-entry-title' : 'mt-3 text-3xl font-black italic tracking-tight text-white'}>Enter Your Initials</h2>
-            <p className={print ? 'v3-entry-note' : 'mt-3 text-sm text-slate-300'}>
-              Pick up to 3 letters so other drivers can see who is on the track.
+            <h2 className={print ? 'v3-entry-title' : 'mt-3 text-3xl font-black italic tracking-tight text-white'} id="initials-title">Enter Your Initials</h2>
+            <p className={print ? 'v3-entry-note' : 'mt-3 text-sm text-slate-300'} data-missed={isMissingInitials || undefined} id="initials-note" role={print ? 'status' : undefined}>
+              {isMissingInitials ? 'Your initials first: one to three letters, and you are on the grid.' : 'Pick up to 3 letters so other drivers can see who is on the track.'}
             </p>
 
             <div className={print ? 'v3-letters' : 'contents'}>
               <input
+                aria-describedby={print ? 'initials-note' : undefined}
+                aria-invalid={isMissingInitials || undefined}
+                aria-labelledby={print ? 'initials-title' : undefined}
                 autoFocus
                 autoCapitalize="characters"
                 className={print ? '' : 'mt-6 w-full rounded-2xl border border-white/10 bg-slate-900/80 px-4 py-3 text-center text-3xl font-black uppercase tracking-[0.45em] text-cyan-100 outline-none transition focus:border-cyan-400'}
                 maxLength={3}
-                onChange={(event) => setInitialsInput(normalizeInitials(event.target.value))}
+                onChange={(event) => {
+                  setInitialsInput(normalizeInitials(event.target.value));
+                  setMissedStarts(0);
+                }}
                 placeholder="ABC"
                 ref={initialsRef}
                 spellCheck={false}
                 value={initialsInput}
               />
-              {print && <print.Plates input={initialsRef} value={initialsInput} />}
+              {print && <print.Plates input={initialsRef} missed={missedStarts} value={initialsInput} />}
             </div>
 
             <fieldset className={print ? 'v3-entry-levels' : 'mt-5'}>
@@ -2700,7 +2723,8 @@ export default function App() {
 
             <button
               className={print ? 'v3-entry-go' : 'mt-5 w-full rounded-2xl bg-gradient-to-r from-rose-500 to-orange-400 px-4 py-3 text-sm font-black uppercase tracking-[0.3em] text-white disabled:cursor-not-allowed disabled:opacity-40'}
-              disabled={initialsInput.length === 0}
+              // V3's can always be pressed: without initials it takes you to them
+              disabled={!print && initialsInput.length === 0}
               type="submit"
             >
               Start Engines

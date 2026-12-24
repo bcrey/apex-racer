@@ -2,7 +2,7 @@
 // anything sudden, and keeps at least as much road in view as V2 does.
 import { easeForFrame, STEP_MS } from '../physics';
 import { trackPoints } from '../track';
-import { Camera, type CameraView } from './camera';
+import type { CameraView } from './camera';
 
 export const RACE_TILT = 0.55;
 const ZOOM_AT_REST = 1.75;
@@ -84,8 +84,6 @@ export class Director {
   /** Knocks, which swing back: from below, and from the side. */
   private readonly knocks = { x: { at: 0, speed: 0 }, y: { at: 0, speed: 0 }, zoom: { at: 0, speed: 0 } };
   private settled = false;
-  /** For working out where to stand so that something lands at a given place on screen. */
-  private readonly aim = new Camera();
 
   /** Jump straight to the car next frame instead of gliding there. */
   cut() {
@@ -104,22 +102,6 @@ export class Director {
     this.knocks.x.speed += x * 0.45;
     this.knocks.y.speed += y * 0.45;
     this.knocks.zoom.speed += closer * 0.45;
-  }
-
-  /**
-   * The title: strolls along with a car that is in no hurry, leaning in and out
-   * as it goes. `at` is where on screen to keep the car, in CSS pixels.
-   */
-  stroll(car: { x: number; y: number }, frame: { time: number; width: number; height: number; at: { x: number; y: number }; zoom: number }) {
-    const { view } = this;
-    view.tilt = 0.93 + 0.09 * Math.sin(frame.time * 0.07);
-    view.zoom = frame.zoom * (1 + 0.07 * Math.sin(frame.time * 0.05 + 1));
-    view.x = view.y = view.roll = 0;
-    this.aim.set(view, frame.width, frame.height);
-    const seen = this.aim.unproject(frame.at.x, frame.at.y);
-    view.x = car.x - seen.x;
-    view.y = car.y - seen.y;
-    return view;
   }
 
   /**

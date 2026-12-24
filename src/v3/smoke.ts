@@ -10,6 +10,8 @@ const MOST = 700;
 const FLOATS = 11;
 /** Height the smoke picture counts in, in world units: above the ground, and of the relief. */
 export const SMOKE_TALL = 64;
+/** And how far away, when the camera looks along the ground and it is distance that tells puffs apart. */
+const SMOKE_FAR = 1024;
 /** Relief lower than this is clear air. */
 const EDGE = 2.4;
 /** Pixels of the smoke picture for each CSS pixel of the screen. */
@@ -23,6 +25,7 @@ layout(location = 2) in vec3 aTrail;   // how far it is still drawn out along th
 uniform mat4 uCamera;
 uniform vec2 uSquash;                  // screen units per world unit at w = 1
 uniform float uTime;
+uniform float uUpright;
 out vec2 vAt;
 out vec2 vCloth;
 flat out vec4 vOut;
@@ -36,7 +39,8 @@ void main() {
   vec2 way = drawn / max(far, 0.001);
   at.xy += (vAt * aPuff.w + way * dot(vAt, way) * far) * uSquash;
   gl_Position = at;
-  vOut = vec4(aBody.x * (1.0 - aBody.y), aBody.x * aBody.y, aBody.x * aPuff.z / ${SMOKE_TALL.toFixed(1)}, aBody.z / ${SMOKE_TALL.toFixed(1)});
+  float where = mix(aPuff.z / ${SMOKE_TALL.toFixed(1)}, at.w / ${SMOKE_FAR.toFixed(1)}, uUpright);
+  vOut = vec4(aBody.x * (1.0 - aBody.y), aBody.x * aBody.y, aBody.x * where, aBody.z / ${SMOKE_TALL.toFixed(1)});
   vSeed = aBody.w;
   vTorn = aTrail.z;
   // Holes open in the same places in every puff, so the cloud tears as one
@@ -46,16 +50,38 @@ void main() {
 const PUFF_FRAGMENT = `
 ${PRECISION}
 uniform sampler2D uGrain;
+uniform float uUpright;
 in vec2 vAt;
 in vec2 vCloth;
 flat in vec4 vOut;
 flat in float vSeed;
 flat in float vTorn;
 out vec4 outColor;
+
+// Seen from close by a puff is a head of cauliflower: one ball with smaller ones growing out of it
+float knobs(vec2 q, float size) {
+  float top = size * size * 0.62 - dot(q, q);
+  float high = top > 0.0 ? sqrt(top) : 0.0;
+  for (int i = 0; i < 7; i++) {
+    float turn = vSeed + float(i) * 0.898;
+    float odd = fract(sin(vSeed * 91.7 + float(i) * 47.3) * 437.5);
+    vec2 d = q - vec2(cos(turn), sin(turn)) * size * (0.44 + 0.22 * odd);
+    float knob = size * size * (0.075 + 0.075 * fract(odd * 7.3)) - dot(d, d);
+    if (knob > 0.0) high = max(high, sqrt(knob) + size * 0.36);
+  }
+  return high;
+}
+
 void main() {
   // No puff is quite round
   vec2 q = vAt * 1.15 + 0.13 * sin(vAt.yx * vec2(4.3, 4.9) + vSeed * vec2(1.0, 1.7));
   float hill = 1.0 - dot(q, q);
+  if (uUpright > 0.0) {
+    hill = knobs(vAt, sqrt(1.0 - vTorn));
+    if (hill <= 0.0) discard;
+    outColor = vec4(vOut.rgb * (0.05 + hill), vOut.a * hill);
+    return;
+  }
   // An old puff is eaten away from its edge and from holes within, but what is left keeps its shape
   float left = hill - vTorn * (0.1 + 1.6 * texture(uGrain, vCloth).g);
   if (left < 0.0) discard;
@@ -86,6 +112,7 @@ uniform mat4 uCamera;
 uniform mat3 uToGround;     // screen to ground plane
 uniform vec2 uUnit;         // one world unit, in smoke picture coordinates
 uniform float uGrainScale;
+uniform float uUpright;     // 1 when the camera looks along the ground: the paper then stands up
 ${KEEP_CLEAR}
 in vec2 vUv;
 out vec4 outColor;
@@ -96,12 +123,12 @@ void main() {
   vec3 g = uToGround * vec3(vUv * 2.0 - 1.0, 1.0);
   vec2 ground = g.xy / g.z;
   // The paper drifts along with the wind, so its grain does not crawl over the smoke
-  vec2 drift = ground - vec2(uTime * 16.0, uTime * 3.2);
+  vec2 drift = mix(ground, vUv * vec2(1.0, -1.0) / uUnit, uUpright) - vec2(uTime * 16.0, uTime * 3.2);
   vec4 fine = texture(uGrain, drift * uGrainScale);
   float grain = fine.r - 0.5;
   // Pushes the outline about, so a row of puffs reads as one torn cloud
   vec2 pull = vec2(texture(uGrain, drift * 0.0050).g, texture(uGrain, drift.yx * 0.0056 + 0.41).g) - 0.5;
-  vec2 uv = vUv + pull * 13.0 * uUnit;
+  vec2 uv = vUv + pull * 13.0 * mix(1.0, 0.4, uUpright) * uUnit;
   vec4 s = texture(uSmoke, uv);
   float top = s.a * ${SMOKE_TALL.toFixed(1)};
   float thick = max(s.r + s.g, 0.001);
@@ -109,6 +136,7 @@ void main() {
 
   // Where this bit of smoke hangs in the world
   vec3 at = vec3(mix(ground, uEye.xy, height / uEye.z), height);
+  if (uUpright > 0.0) at = mix(uEye, vec3(ground, 0.0), s.b / thick * ${SMOKE_FAR.toFixed(1)} / (uCamera * vec4(ground, 0.0, 1.0)).w);
   vec4 clip = uCamera * vec4(at, 1.0);
   gl_FragDepth = clamp(clip.z / clip.w * 0.5 + 0.5, 0.0, 1.0);
 
@@ -119,11 +147,13 @@ void main() {
   // The slope here, and how much higher the cloud stands on the side of the sun
   vec2 slope = vec2(relief(uv + vec2(2.2 * uUnit.x, 0.0)) - top, top - relief(uv + vec2(0.0, 2.2 * uUnit.y))) / 2.2;
   vec3 n = normalize(vec3(-slope, 1.35));
-  vec2 way = normalize(uSun.xy) * vec2(1.0, -1.0) * uUnit;
-  float climb = length(uSun.xy) / uSun.z;
+  // Seen from the side, the sun stands over the smoke and not behind the viewer
+  vec3 sunny = mix(uSun, normalize(vec3(uSun.x, -uSun.z, 0.6)), uUpright);
+  vec2 way = normalize(sunny.xy) * vec2(1.0, -1.0) * uUnit;
+  float climb = length(sunny.xy) / sunny.z;
   float behind = max(relief(uv + way * 11.0) - top - 11.0 / climb, relief(uv + way * 30.0) - top - 30.0 / climb * 0.7);
   float sun = sunlight(at + vec3(0.0, 0.0, 2.0), 2.0);
-  float light = dot(n, uSun) - smoothstep(-6.0, 9.0, behind) * 0.62 - (1.0 - sun) * 0.42 + grain * 0.13;
+  float light = dot(n, sunny) - smoothstep(-6.0, 9.0, behind) * mix(0.62, 0.30, uUpright) - (1.0 - sun) * 0.42 + grain * 0.13;
 
   // Dust and smoke are two inks: they meet along a ragged edge and never blend
   float dusty = smoothstep(0.44, 0.56, s.g / thick + grain * 0.35 + pull.x * 0.5);
@@ -133,7 +163,7 @@ void main() {
   vec3 ink = mix(deep, mid, smoothstep(0.03, 0.09, light));
   ink = mix(ink, lit, smoothstep(0.43, 0.49, light));
   vec3 color = ink * mix(vec3(1.0), uInkLit * 1.05, uNight);
-  color += ink * lamps(vec3(at.xy, min(at.z, 6.0)), vec3(0.0)) * 0.9;
+  color += ink * lamps(vec3(at.xy, mix(min(at.z, 6.0), at.z, uUpright)), vec3(0.0)) * 0.9;
   outColor = vec4(color, cover);
 }
 `;
@@ -167,6 +197,8 @@ export class Smoke {
   private count = 0;
   private readonly bounds = [0, 0, 1, 1];
   private next = 0;
+  /** How large puffs are drawn: less than 1 for a picture from close by, where they would hide everything. */
+  size = 1;
 
   constructor(private readonly gl: GL) {
     this.buffer = createBuffer(gl, gl.ARRAY_BUFFER, this.data.byteLength, gl.DYNAMIC_DRAW);
@@ -237,7 +269,7 @@ export class Smoke {
       const radius = p.from + (p.to - p.from) * (1 - (1 - t) ** 2.4);
       const drawn = Math.max(0, 1 - age / 22);
       const at = camera.project(x, y, z);
-      const reach = (radius + Math.hypot(p.trailX, p.trailY) * drawn) * at.scale + 10;
+      const reach = (radius * this.size + Math.hypot(p.trailX, p.trailY) * drawn) * at.scale + 10;
       const u = at.x / camera.width, v = 1 - at.y / camera.height;
       const ru = reach / camera.width, rv = reach / camera.height;
       if (u + ru < 0 || u - ru > 1 || v + rv < 0 || v - rv > 1) continue;
@@ -277,7 +309,7 @@ export class Smoke {
     gl.blendFunc(gl.ONE, gl.ONE);
     gl.blendEquationSeparate(gl.FUNC_ADD, gl.MAX);
     setUniforms(this.puffProgram.use());
-    this.puffProgram.f2('uSquash', camera.focal * (camera.height / camera.width), camera.focal);
+    this.puffProgram.f2('uSquash', camera.focal * (camera.height / camera.width) * this.size, camera.focal * this.size).f('uUpright', camera.low ? 1 : 0);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
     gl.blendEquation(gl.FUNC_ADD);
     gl.disable(gl.BLEND);
@@ -292,8 +324,8 @@ export class Smoke {
     setUniforms(this.printProgram.use());
     gl.activeTexture(gl.TEXTURE4);
     gl.bindTexture(gl.TEXTURE_2D, this.target.texture);
-    this.printProgram.i('uSmoke', 4).f4('uBounds', this.bounds).f('uGrainScale', grainScale)
-      .f2('uUnit', camera.scale / camera.width, camera.scale / camera.height);
+    this.printProgram.i('uSmoke', 4).f4('uBounds', this.bounds).f('uGrainScale', grainScale).f('uUpright', camera.low ? 1 : 0)
+      .f2('uUnit', (camera.scale * this.size) / camera.width, (camera.scale * this.size) / camera.height);
     gl.uniformMatrix3fv(this.printProgram.location('uToGround'), false, camera.toGround);
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE);
