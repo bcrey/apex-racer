@@ -16,6 +16,8 @@ import type { SignSheet } from './signs';
 import { GroundPlan, Site } from './site';
 import type { World } from './world';
 
+/** The sea never comes closer than this to the middle of the road. */
+const NEAREST_SHORE = 250;
 /** Seconds for one turn of the lighthouse lamp. */
 const BEACON_TURN = 9;
 
@@ -74,7 +76,15 @@ export class CapoWorld implements World {
   }
 
   height(x: number, y: number) {
-    return kerbHeight(x, y, lapPosition(x, y).off);
+    const { off } = lapPosition(x, y);
+    return off < NEAREST_SHORE ? kerbHeight(x, y, off) : -this.depth(x, y);
+  }
+
+  /** How far a car sinks in off the shore: until the water is at its sills. */
+  private depth(x: number, y: number) {
+    if (this.plan.inside('land', x, y)) return 0;
+    const out = Math.min(1, this.plan.edge('land', x, y) / 48);
+    return 4.7 * out * (2 - out);
   }
 
   surfaceAt(x: number, y: number, onRoad: boolean): Surface {
