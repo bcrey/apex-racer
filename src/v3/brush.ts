@@ -12,18 +12,18 @@ export const MARKS = {
   stencil: 1,
   /** A ring; `a` is how wide the line is. With `b` it is cut into that many pieces, `c` the painted share of each. With `d` only that far round either side of its angle. */
   ring: 2,
-  /** Slanted stripes; `a` is their pitch. */
-  hatch: 3,
   /** A broken line along its length; `a` is the pitch, `b` the painted share. */
-  dashes: 4,
+  dashes: 3,
   /** Spilt oil. `a` is a seed. */
-  oil: 5,
+  oil: 4,
   /** Rubber: a streak along its length. `b` is a seed. */
-  skid: 6,
+  skid: 5,
   /** A lamp let into the ground: dull by day, lit at night. */
-  lamp: 7,
+  lamp: 6,
   /** Squares, painted and bare by turns; `a` is their size. */
-  chequer: 8,
+  chequer: 7,
+  /** A line with dark edges; `a` is how wide each of those is. */
+  line: 8,
 } as const;
 export type MarkKind = keyof typeof MARKS;
 

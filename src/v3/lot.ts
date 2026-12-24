@@ -18,6 +18,8 @@ const table = (name: string, rows: readonly (readonly number[])[]) => `const vec
 
 /** Cars off the ground whose shadows are softened. */
 const MOST_FLYING = 4;
+/** Room for the halo of a lamp at night. */
+const HALO = 48;
 
 /** What the slabs and the paint on them have in common. */
 const LOT = `
@@ -255,7 +257,7 @@ void main() {
   vMore = aUv.xy;
   vInk = aInk;
   vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
-  float room = vKind == ${MARKS.lamp} ? uNight * 44.0 : 0.0;
+  float room = vKind == ${MARKS.lamp} ? uNight * ${HALO.toFixed(1)} : 0.0;
   vAt = c * (aSize.xy + room + 1.5);
   vUv = mix(aUv.xy, aUv.zw, vAt / aSize.xy * 0.5 + 0.5);
   vWorld = vec3(aPlace.xy + vec2(vAt.x * cos(aPlace.z) - vAt.y * sin(aPlace.z), vAt.x * sin(aPlace.z) + vAt.y * cos(aPlace.z)), 0.0);
@@ -287,7 +289,7 @@ void main() {
   float cover = 0.0;
   bool rubbed = false;
 
-  if (vKind == ${MARKS.bar}) cover = inside;
+  if (vKind == ${MARKS.bar} || vKind == ${MARKS.line}) cover = inside;
   else if (vKind == ${MARKS.stencil}) {
     float mask = texture(uStencils, vUv).r;
     float w = clamp(fwidth(mask) * 0.8, 0.05, 0.5);
@@ -298,9 +300,6 @@ void main() {
     if (vSize.w > 0.0) off = max(off, (abs(fract(round / 6.2831853 * vSize.w + 0.5) - 0.5) - vMore.x * 0.5) * 6.2831853 / vSize.w * r);
     if (vMore.y > 0.0) off = max(off, (abs(round) - vMore.y) * r);
     cover = smoothstep(soft, -soft, (off + grain * 0.9) * 2.0);
-  } else if (vKind == ${MARKS.hatch}) {
-    float t = abs(fract((vAt.x + vAt.y * 0.9) / vSize.z) - 0.5) * vSize.z;
-    cover = inside * smoothstep(soft, -soft, (vSize.z * 0.25 - t + grain * 0.9) * -2.0);
   } else if (vKind == ${MARKS.dashes}) {
     cover = inside * step(fract((vAt.x + vSize.x) / vSize.z), vSize.w);
   } else if (vKind == ${MARKS.chequer}) {
@@ -339,7 +338,9 @@ void main() {
   }
   if (rubbed) cover *= 1.0 - vInk.w * 0.5;
   else cover *= smoothstep(-0.09, 0.09, 1.02 - vInk.w - mix(fine.r, texture(uGrain, p * 0.0075 + 0.61).g, 0.55) * 0.9) * (1.0 - joint * 0.9);
-  vec3 ink = vInk.rgb * (1.0 + grain * 0.05);
+  vec3 ink = vInk.rgb;
+  if (vKind == ${MARKS.line}) ink = mix(ink, ${color('navy')}, smoothstep(-0.5, 0.5, abs(vAt.y) - vSize.y + vSize.z + grain * 0.8));
+  ink *= 1.0 + grain * 0.05;
   float sun = daylight(vWorld, grain, patchy);
   vec3 color = printGround(ink, sun) + ink * lampsOnGround(vWorld, sun);
   outColor = vec4(color * cover, cover);
@@ -348,7 +349,8 @@ void main() {
 
 const FLOATS = 16;
 
-export type PaintedCell = { vao: WebGLVertexArrayObject; buffer: WebGLBuffer; count: number };
+/** One cell's paint, and the ground it covers: a picture reaches far beyond the cell it is anchored in. */
+export type PaintedCell = { vao: WebGLVertexArrayObject; buffer: WebGLBuffer; count: number; box: Rect };
 
 export class Lot {
   private readonly ground: Program;
@@ -367,7 +369,13 @@ export class Lot {
   upload(marks: readonly Mark[]): PaintedCell {
     const { gl } = this;
     const data = new Float32Array(marks.length * FLOATS);
+    const box: Rect = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
     marks.forEach((m, i) => {
+      const reach = Math.hypot(m.long, m.wide) + HALO;
+      box.left = Math.min(box.left, m.x - reach);
+      box.top = Math.min(box.top, m.y - reach);
+      box.right = Math.max(box.right, m.x + reach);
+      box.bottom = Math.max(box.bottom, m.y + reach);
       const { u0 = m.c ?? 0, v0 = m.d ?? 0, u1 = 0, v1 = 0 } = m.stencil ?? {};
       data.set([m.x, m.y, m.angle, MARKS[m.kind], m.long, m.wide, m.a ?? 0, m.b ?? 0, m.ink[0], m.ink[1], m.ink[2], m.wear, u0, v0, u1, v1], i * FLOATS);
     });
@@ -376,7 +384,7 @@ export class Lot {
       buffer, stride: FLOATS * 4,
       attributes: [0, 1, 2, 3].map((location) => ({ location, size: 4, type: gl.FLOAT, offset: location * 16, divisor: 1 })),
     }]);
-    return { vao, buffer, count: marks.length };
+    return { vao, buffer, count: marks.length, box };
   }
 
   discard({ vao, buffer }: PaintedCell) {
@@ -418,8 +426,8 @@ export class Lot {
     gl.depthMask(false);
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(-1, -1);
-    for (const { vao, count } of cells) {
-      if (count === 0) continue;
+    for (const { vao, count, box } of cells) {
+      if (box.left > seen.right || box.right < seen.left || box.top > seen.bottom || box.bottom < seen.top) continue;
       gl.bindVertexArray(vao);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
     }
