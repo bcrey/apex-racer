@@ -1,0 +1,494 @@
+// Things that are not bolted down. A tyre wall bursts, a parasol goes over, a
+// parked car is shoved aside, a tree shudders, and people get out of the way
+// before it comes to that. The game has no walls, so none of this ever slows
+// anybody down: it is only what hitting something looks like.
+
+/** How a thing takes a hit. */
+export type LooseKind =
+  /** Light and round: thrown, bounces, and flops down flat. */
+  | 'tyre'
+  /** Thrown lower, and comes to rest on any of its sides. */
+  | 'box'
+  /** Stands on a foot, and goes over: a parasol, a flag, a sign post. */
+  | 'pole'
+  /** A board: falls on its face or its back, never on its end. */
+  | 'panel'
+  /** A car, a boat, a boulder: shoved aside, rocking. */
+  | 'heavy'
+  /** Has roots: shudders and drops leaves. */
+  | 'tree'
+  /** Runs. */
+  | 'person';
+
+export type LooseShape = {
+  x: number;
+  y: number;
+  /** Half its length and half its width, or one radius for round things. */
+  half: number | readonly [number, number];
+  height: number;
+  /** Which way the length runs. For somebody lying down, where the head is. */
+  angle?: number;
+  /** Height of its foot. */
+  z?: number;
+  /** How far over a pole ends up, in radians: a parasol comes to rest on its rim. */
+  rest?: number;
+  /** For a person: lying in the sun, and has to get up first. */
+  lying?: boolean;
+};
+
+export type LooseProp = {
+  kind: LooseKind;
+  x: number;
+  y: number;
+  z: number;
+  angle: number;
+  half: readonly [number, number];
+  height: number;
+  rest: number;
+  lying: boolean;
+  /** Its own triangles: those that throw shadows, then those that do not, and where each part sits in the patch's list. */
+  order: Uint32Array;
+  casting: number;
+  castingAt: number;
+  quietAt: number;
+};
+
+export const looseProp = (kind: LooseKind, shape: LooseShape) => ({
+  kind, x: shape.x, y: shape.y, z: shape.z ?? 0, angle: shape.angle ?? 0, height: shape.height, rest: shape.rest ?? 1.5, lying: shape.lying ?? false,
+  half: typeof shape.half === 'number' ? [shape.half, shape.half] as const : shape.half,
+});
+
+/** A patch of land, as far as this file cares. */
+export type LoosePatch = { box: { left: number; top: number; right: number; bottom: number }; loose?: readonly LooseProp[] };
+
+/** Whatever does the hitting: a car, which nothing stops, or something heavy that a car has `shoved`. */
+export type Bumper = { x: number; y: number; z: number; angle: number; half: readonly [number, number]; vx: number; vy: number; shoved?: boolean };
+
+/** Something was hit just now. `hard` is 0 to 1. */
+export type Knock = { kind: LooseKind; x: number; y: number; z: number; height: number; hard: number; vx: number; vy: number };
+
+type Quat = [x: number, y: number, z: number, w: number];
+type Box = { x: number; y: number; angle: number; half: readonly [number, number] };
+
+const GRAVITY = 0.36;
+/** No more than this many things are out of place at once. */
+const MOST = 110;
+/** Steps before something that was knocked over may be put back, out of sight. */
+const FORGOTTEN = 420;
+
+const clamp = (v: number, from: number, to: number) => Math.min(to, Math.max(from, v));
+const jitter = (by: number) => (Math.random() - 0.5) * by;
+
+/** Turns by `angle` round an axis, which must have length 1. */
+const turning = (x: number, y: number, z: number, angle: number): Quat => {
+  const s = Math.sin(angle / 2);
+  return [x * s, y * s, z * s, Math.cos(angle / 2)];
+};
+
+/** First b, then a. */
+const after = (a: Quat, b: Quat): Quat => [
+  a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
+  a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+  a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
+  a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
+];
+
+/** How far a box reaches from its middle, in a direction. */
+const reach = ({ angle, half }: Omit<Box, 'x' | 'y'>, x: number, y: number) => {
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  return half[0] * Math.abs(cos * x + sin * y) + half[1] * Math.abs(cos * y - sin * x);
+};
+
+/** How far two boxes on the ground overlap, and which way is out for the second. */
+export function overlap(a: Box, b: Box): { x: number; y: number; deep: number } | null {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const [ac, as, bc, bs] = [Math.cos(a.angle), Math.sin(a.angle), Math.cos(b.angle), Math.sin(b.angle)];
+  let out: { x: number; y: number; deep: number } | null = null;
+  for (const [x, y] of [[ac, as], [-as, ac], [bc, bs], [-bs, bc]]) {
+    const away = dx * x + dy * y;
+    const deep = reach(a, x, y) + reach(b, x, y) - Math.abs(away);
+    if (deep <= 0) return null;
+    const side = away < 0 ? -1 : 1;
+    if (!out || deep < out.deep) out = { x: x * side, y: y * side, deep };
+  }
+  return out;
+}
+
+/** One thing that is not where it was put. */
+export class Piece {
+  /** Its middle for things that tumble, its foot for the rest, now and a step ago. */
+  private at: [number, number, number];
+  private was: [number, number, number];
+  private turn: Quat = [0, 0, 0, 1];
+  private turned: Quat = [0, 0, 0, 1];
+  private v: [number, number, number] = [0, 0, 0];
+  /** How it spins, for things that tumble. */
+  private w: [number, number, number] = [0, 0, 0];
+  /** How far over it is, which way, and how fast it is going; how far round it has turned. */
+  private lean = 0;
+  private leanSpeed = 0;
+  private towards = 0;
+  private yaw = 0;
+  private yawSpeed = 0;
+  /** Steps left to run, and how far somebody has got up. */
+  private running = 0;
+  private stood = 0;
+  /** Steps since it last moved. */
+  still = 0;
+  /** Steps until it can be hit afresh, and the side it was hit towards. */
+  private free = 0;
+  private side = 1;
+  private readonly tumbles: boolean;
+
+  constructor(readonly prop: LooseProp, readonly patch: LoosePatch) {
+    this.tumbles = prop.kind === 'tyre' || prop.kind === 'box';
+    this.at = [prop.x, prop.y, prop.z + (this.tumbles ? prop.height / 2 : 0)];
+    this.was = [...this.at];
+  }
+
+  get asleep() { return this.still > 0; }
+  get x() { return this.at[0]; }
+  get y() { return this.at[1]; }
+  /** How far it goes in this step. */
+  get way() { return [this.at[0] - this.was[0] + this.v[0], this.at[1] - this.was[1] + this.v[1]] as const; }
+
+  /** The ground it covers. */
+  get box(): Box { return { x: this.at[0], y: this.at[1], angle: this.prop.angle + this.yaw, half: this.prop.half }; }
+
+  /** Takes a hit. `out` is the way out of the bumper and how deep in it stands. True if this is worth hearing. */
+  hit(by: Bumper, out: { x: number; y: number; deep: number }): boolean {
+    const { prop, v } = this;
+    const pace = Math.hypot(by.vx, by.vy);
+    const [fx, fy] = pace > 0.3 ? [by.vx / pace, by.vy / pace] : [out.x, out.y];
+    // The side of the bumper it is on, seen the way the bumper is going
+    const offset = (this.at[1] - by.y) * fx - (this.at[0] - by.x) * fy;
+    if (this.free <= 0) this.side = Math.abs(offset) < 2 ? (Math.random() < 0.5 ? -1 : 1) : Math.sign(offset);
+    const [sx, sy] = [-fy * this.side, fx * this.side];
+    const fresh = this.free <= 0;
+    this.still = 0;
+
+    if (prop.kind === 'heavy') {
+      this.free = 14;
+      if (by.shoved) {
+        this.at[0] += out.x * out.deep * 0.8;
+        this.at[1] += out.y * out.deep * 0.8;
+      } else {
+        // Off to the side, because the bumper keeps coming; a slow one takes it along for a bit
+        const aside = clamp(reach(by, sx, sy) + reach(this.box, sx, sy) - offset * this.side, 0, 1.5 + pace * 0.6);
+        const ahead = Math.min(out.deep, pace * clamp(1.25 - pace / 9, 0.15, 1));
+        this.at[0] += sx * aside + fx * ahead;
+        this.at[1] += sy * aside + fy * ahead;
+      }
+      if (!fresh) return false;
+      v[0] += (sx * 0.24 + fx * 0.10) * pace;
+      v[1] += (sy * 0.24 + fy * 0.10) * pace;
+      // Caught off its middle it swings round
+      const arm = (this.at[0] - by.x) * fx + (this.at[1] - by.y) * fy - prop.half[0] * 0.5;
+      this.yawSpeed = clamp(-this.side * (0.012 + pace * 0.005) * Math.sign(arm || 1), -0.09, 0.09);
+      this.towards = Math.atan2(sy + fy * 0.5, sx + fx * 0.5);
+      this.leanSpeed += Math.min(0.06, 0.010 + pace * 0.0035);
+      return pace > 1;
+    }
+    if (this.tumbles && this.at[2] < 11) {
+      // Pushed along in front of the bumper or off to the side of it, never carried inside it
+      const push = Math.min(out.deep, 1 + pace * 0.5);
+      this.at[0] += out.x * push;
+      this.at[1] += out.y * push;
+    }
+    if (!fresh) return false;
+    this.free = 10;
+
+    if (this.tumbles) {
+      const light = prop.kind === 'tyre' ? 1 : 0.72;
+      const carry = (0.42 + Math.random() * 0.42) * pace;
+      const aside = 0.5 + pace * 0.13 * Math.random();
+      v[0] = fx * carry + out.x * aside + jitter(0.5 + pace * 0.16);
+      v[1] = fy * carry + out.y * aside + jitter(0.5 + pace * 0.16);
+      v[2] = (0.8 + pace * (0.09 + Math.random() * 0.13)) * light;
+      // It goes head over heels, the way it is going
+      const spin = 0.03 + pace * 0.016;
+      this.w = [-fy * spin + jitter(spin), fx * spin + jitter(spin), jitter(spin * 1.4)];
+      return true;
+    }
+    if (prop.kind === 'tree') {
+      this.towards = Math.atan2(fy + sy * 0.4, fx + sx * 0.4);
+      this.leanSpeed += Math.min(0.05, 0.010 + pace * 0.0032);
+      this.free = 26;
+      return pace > 1;
+    }
+    // A pole or a board: the foot is knocked away to the side, and it goes over
+    v[0] = fx * pace * 0.34 + sx * (0.6 + pace * 0.24);
+    v[1] = fy * pace * 0.34 + sy * (0.6 + pace * 0.24);
+    if (this.lean > prop.rest * 0.9) {
+      this.yawSpeed = jitter(0.03 * pace);
+      return pace > 4;
+    }
+    v[2] = Math.min(3.4, pace * 0.19);
+    this.yawSpeed = jitter(0.012 * pace);
+    if (this.lean === 0) {
+      const across = prop.angle + Math.PI / 2;
+      const [gx, gy] = prop.kind === 'panel' ? [fx + sx * 0.3, fy + sy * 0.3] : [fx * 0.5 + sx, fy * 0.5 + sy];
+      this.towards = prop.kind === 'panel' ? (gx * Math.cos(across) + gy * Math.sin(across) >= 0 ? across : across + Math.PI) : Math.atan2(gy, gx) + jitter(0.5);
+    }
+    this.leanSpeed += 0.022 + pace * 0.0075;
+    return true;
+  }
+
+  /** Somebody sees a car coming and leaps out of its way, towards `x, y`. */
+  flee(x: number, y: number, hurry: number) {
+    this.still = 0;
+    this.running = 26;
+    this.v = [x * hurry, y * hurry, 1.7];
+    this.towards = Math.atan2(y, x);
+  }
+
+  get flees() { return this.running > 0; }
+
+  /** Before anything happens in a step. */
+  begin() {
+    this.was = [...this.at];
+    this.turned = this.turn;
+  }
+
+  /** One physics step. `floor` is the height of the ground at a spot. */
+  step(floor: (x: number, y: number) => number) {
+    if (this.still > 0) {
+      this.still++;
+      return;
+    }
+    this.free--;
+    if (this.tumbles) this.tumble(floor);
+    else if (this.prop.kind === 'person') this.run(floor);
+    else this.topple(floor);
+  }
+
+  private tumble(floor: (x: number, y: number) => number) {
+    const { prop, at, v, w } = this;
+    v[2] -= GRAVITY;
+    for (let k = 0; k < 3; k++) at[k] += v[k];
+    const spin = Math.hypot(w[0], w[1], w[2]);
+    if (spin > 1e-4) this.turn = after(turning(w[0] / spin, w[1] / spin, w[2] / spin, spin), this.turn);
+
+    // Which way its own up points now, and how far below its middle that leaves the lowest point
+    const [x, y, z, s] = this.turn;
+    const up = [2 * (x * z + s * y), 2 * (y * z - s * x), 1 - 2 * (x * x + y * y)];
+    const radius = Math.min(prop.half[0], prop.half[1]), tall = prop.height / 2;
+    const low = Math.abs(up[2]) * tall + Math.sqrt(Math.max(0, 1 - up[2] * up[2])) * radius;
+    const ground = floor(at[0], at[1]) + low;
+    if (at[2] > ground) return;
+    at[2] = ground;
+    if (v[2] < 0) {
+      const bounce = v[2] < -0.9 ? (prop.kind === 'tyre' ? 0.48 : 0.26) : 0;
+      if (bounce) for (let k = 0; k < 3; k++) w[k] = w[k] * 0.7 + jitter(0.05);
+      v[2] *= -bounce;
+    }
+    v[0] *= 0.86;
+    v[1] *= 0.86;
+    // It wants to lie flat; a crate is as happy on its side
+    const flat = tall < radius * 0.8 || Math.abs(up[2]) > (tall > radius * 1.6 ? 0.96 : 0.7);
+    const side = Math.hypot(up[0], up[1]) || 1;
+    const goal = flat ? [0, 0, up[2] < 0 ? -1 : 1] : [up[0] / side, up[1] / side, 0];
+    const pull = [up[1] * goal[2] - up[2] * goal[1], up[2] * goal[0] - up[0] * goal[2], up[0] * goal[1] - up[1] * goal[0]];
+    for (let k = 0; k < 3; k++) w[k] = w[k] * 0.84 + pull[k] * 0.055;
+    if (Math.hypot(v[0], v[1], v[2]) < 0.06 && spin < 0.008 && Math.hypot(pull[0], pull[1], pull[2]) < 0.02) this.settle();
+  }
+
+  private topple(floor: (x: number, y: number) => number) {
+    const { prop, at, v } = this;
+    const ground = floor(at[0], at[1]);
+    at[0] += v[0];
+    at[1] += v[1];
+    this.yaw += this.yawSpeed;
+    if (prop.kind === 'heavy') {
+      v[0] *= 0.86;
+      v[1] *= 0.86;
+      this.yawSpeed *= 0.86;
+      this.leanSpeed = (this.leanSpeed - this.lean * 0.075) * 0.90;
+      this.lean += this.leanSpeed;
+      at[2] = ground + Math.abs(Math.sin(this.lean)) * Math.min(prop.half[0], prop.half[1]) * 0.8;
+    } else if (prop.kind === 'tree') {
+      this.leanSpeed = (this.leanSpeed - this.lean * 0.052) * 0.945;
+      this.lean += this.leanSpeed;
+    } else {
+      v[2] -= GRAVITY;
+      at[2] += v[2];
+      if (at[2] <= ground) {
+        at[2] = ground;
+        v[2] *= v[2] < -1 ? -0.3 : 0;
+        v[0] *= 0.84;
+        v[1] *= 0.84;
+        this.yawSpeed *= 0.8;
+      }
+      this.leanSpeed += Math.sin(Math.max(0.12, Math.min(this.lean, Math.PI / 2))) * 0.0085;
+      this.lean += this.leanSpeed;
+      if (this.lean > prop.rest) {
+        this.lean = prop.rest;
+        this.leanSpeed *= this.leanSpeed > 0.03 ? -0.32 : 0;
+      }
+    }
+    this.turn = after(turning(-Math.sin(this.towards), Math.cos(this.towards), 0, this.lean), turning(0, 0, 1, this.yaw));
+    const calm = Math.hypot(v[0], v[1]) < 0.05 && Math.abs(this.leanSpeed) < 0.0012 && Math.abs(this.yawSpeed) < 0.001;
+    if (calm && at[2] <= ground + 0.3 && (Math.abs(this.lean) < 0.004 || this.lean >= prop.rest)) this.settle();
+  }
+
+  private run(floor: (x: number, y: number) => number) {
+    const { at, v } = this;
+    this.running--;
+    v[2] -= GRAVITY;
+    for (let k = 0; k < 3; k++) at[k] += v[k];
+    const ground = floor(at[0], at[1]);
+    if (at[2] <= ground) {
+      at[2] = ground;
+      // A leap, then a few quick steps
+      v[2] = this.running > 0 ? 0.75 : 0;
+      const slow = this.running > 0 ? 0.80 : 0.4;
+      v[0] *= slow;
+      v[1] *= slow;
+    }
+    this.stood = Math.min(1, this.stood + 0.14);
+    this.lean += ((this.running > 6 ? 0.34 : 0) - this.lean) * 0.25;
+    this.turn = turning(-Math.sin(this.towards), Math.cos(this.towards), 0, this.lean);
+    if (this.prop.lying) {
+      // Up from the towel: the head comes round from where it lay to the top
+      const { angle } = this.prop;
+      this.turn = after(this.turn, turning(Math.sin(angle), -Math.cos(angle), 0, (Math.PI / 2) * this.stood));
+    }
+    if (this.running <= 0 && at[2] <= ground && Math.hypot(v[0], v[1]) < 0.05 && this.lean < 0.01) this.settle();
+  }
+
+  private settle() {
+    this.still = 1;
+    this.v = [0, 0, 0];
+    this.w = [0, 0, 0];
+    this.yawSpeed = this.leanSpeed = 0;
+    if (this.prop.kind === 'tree') this.lean = 0;
+  }
+
+  /** Where to draw it: whatever stood `from` there now stands at `to`, turned by the matrix. `alpha` is the share of the step to show. */
+  pose(alpha: number, turn: Float32Array, from: Float32Array, to: Float32Array) {
+    const { prop, at, was, turn: q, turned: p } = this;
+    from.set([prop.x, prop.y, prop.z + (this.tumbles ? prop.height / 2 : 0)]);
+    for (let k = 0; k < 3; k++) to[k] = was[k] + (at[k] - was[k]) * alpha;
+    const near = p[0] * q[0] + p[1] * q[1] + p[2] * q[2] + p[3] * q[3] < 0 ? -1 : 1;
+    let [x, y, z, s] = p.map((v, k) => v * near + (q[k] - v * near) * alpha);
+    const l = Math.hypot(x, y, z, s) || 1;
+    [x, y, z, s] = [x / l, y / l, z / l, s / l];
+    turn.set([
+      1 - 2 * (y * y + z * z), 2 * (x * y + s * z), 2 * (x * z - s * y),
+      2 * (x * y - s * z), 1 - 2 * (x * x + z * z), 2 * (y * z + s * x),
+      2 * (x * z + s * y), 2 * (y * z - s * x), 1 - 2 * (x * x + y * y),
+    ]);
+  }
+}
+
+const CAR: readonly [number, number] = [24, 13];
+/** How near a bumper has to be for any of this to matter. */
+const NEAR = 190;
+
+/** Everything that is out of place. `hands` lifts a thing out of its patch and puts it back. */
+export class LooseThings<Patch extends LoosePatch = LoosePatch> {
+  readonly pieces: (Piece & { patch: Patch })[] = [];
+  private readonly out = new Map<LooseProp, Piece>();
+  private patches: readonly Patch[] = [];
+
+  constructor(private readonly hands: { lift(patch: Patch, prop: LooseProp): void; replace(patch: Patch, prop: LooseProp, gone: boolean): void }) {}
+
+  /** The level's patches. Things from patches that are no longer there are forgotten. */
+  watch(patches: readonly Patch[]) {
+    if (patches === this.patches) return;
+    this.patches = patches;
+    const here = new Set<LoosePatch>(patches);
+    this.drop((piece) => !here.has(piece.patch), true);
+  }
+
+  /** Puts everything back. */
+  reset() { this.drop(() => true, false); }
+
+  /** Puts back what has been lying about out of sight. */
+  tidy(seen: { left: number; top: number; right: number; bottom: number }) {
+    const hidden = (x: number, y: number) => x < seen.left - 260 || x > seen.right + 260 || y < seen.top - 260 || y > seen.bottom + 260;
+    this.drop((p) => p.still > FORGOTTEN && hidden(p.x, p.y) && hidden(p.prop.x, p.prop.y), false);
+  }
+
+  private drop(which: (piece: Piece) => boolean, gone: boolean) {
+    let kept = 0;
+    for (const piece of this.pieces) {
+      if (which(piece)) {
+        this.out.delete(piece.prop);
+        this.hands.replace(piece.patch, piece.prop, gone);
+      } else this.pieces[kept++] = piece;
+    }
+    this.pieces.length = kept;
+  }
+
+  private pick(prop: LooseProp, patch: Patch): Piece | null {
+    if (this.pieces.length >= MOST) return null;
+    const piece = new Piece(prop, patch) as Piece & { patch: Patch };
+    this.pieces.push(piece);
+    this.out.set(prop, piece);
+    this.hands.lift(patch, prop);
+    return piece;
+  }
+
+  /** One physics step. Returns what was hit. */
+  step(cars: Iterable<Omit<Bumper, 'half'>>, floor: (x: number, y: number) => number): Knock[] {
+    const knocks: Knock[] = [];
+    for (const piece of this.pieces) piece.begin();
+    for (const car of cars) this.bump({ ...car, half: CAR }, floor, knocks, null);
+    // What was shoved shoves in turn
+    for (const piece of [...this.pieces]) {
+      if (piece.prop.kind !== 'heavy' || piece.asleep) continue;
+      const [vx, vy] = piece.way;
+      this.bump({ ...piece.box, z: 0, vx: vx * 0.8, vy: vy * 0.8, shoved: true }, floor, knocks, piece);
+    }
+    for (const piece of this.pieces) piece.step(floor);
+    return knocks;
+  }
+
+  private bump(by: Bumper, floor: (x: number, y: number) => number, knocks: Knock[], self: Piece | null) {
+    const pace = Math.hypot(by.vx, by.vy);
+    if (pace < 0.25 && !self) return;
+    const up = self ? 0 : by.z - floor(by.x, by.y);
+    const strike = (piece: Piece, prop: LooseProp, out: { x: number; y: number; deep: number }) => {
+      if (!piece.hit(by, out)) return;
+      const hard = clamp(pace / 13, 0.08, 1);
+      knocks.push({ kind: prop.kind, x: piece.x - out.x * 4, y: piece.y - out.y * 4, z: prop.z, height: prop.height, hard, vx: by.vx, vy: by.vy });
+    };
+    for (const patch of this.patches) {
+      const { box, loose } = patch;
+      if (!loose?.length || by.x < box.left - NEAR || by.x > box.right + NEAR || by.y < box.top - NEAR || by.y > box.bottom + NEAR) continue;
+      for (const prop of loose) {
+        const known = this.out.get(prop);
+        const place = known ?? prop;
+        const dx = place.x - by.x, dy = place.y - by.y;
+        if (Math.abs(dx) > NEAR || Math.abs(dy) > NEAR || known === self && self) continue;
+        if (prop.kind === 'person') {
+          if (up < 14 && !known?.flees) this.warn(by, pace, prop, patch, known, dx, dy);
+          continue;
+        }
+        if (self && prop.kind !== 'heavy') continue;
+        const near = by.half[0] + by.half[1] + prop.half[0] + prop.half[1];
+        if (dx * dx + dy * dy > near * near || up > prop.z + prop.height * 0.8) continue;
+        const out = overlap(by, known ? known.box : prop);
+        if (!out) continue;
+        const piece = known ?? this.pick(prop, patch);
+        if (piece) strike(piece, prop, out);
+      }
+    }
+  }
+
+  /** People keep an eye on the road. */
+  private warn(by: Bumper, pace: number, prop: LooseProp, patch: Patch, known: Piece | undefined, dx: number, dy: number) {
+    if (pace < 1.2) return;
+    const [fx, fy] = [by.vx / pace, by.vy / pace];
+    const ahead = dx * fx + dy * fy, aside = -dx * fy + dy * fx;
+    if (ahead < -22 || ahead > 40 + pace * 9 || Math.abs(aside) > 30) return;
+    const piece = known ?? this.pick(prop, patch);
+    if (!piece) return;
+    const way = (Math.abs(aside) < 3 ? Math.sign(jitter(1)) : Math.sign(aside)) || 1;
+    // Far enough to be clear of the car, and a little along with it
+    const hurry = 2.2 + (30 - Math.abs(aside)) * 0.10;
+    const along = 0.15 + Math.random() * 0.3;
+    piece.flee(-fy * way + fx * along, fx * way + fy * along, hurry);
+  }
+}

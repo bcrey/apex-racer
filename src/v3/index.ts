@@ -11,6 +11,7 @@ import { DriftJudge } from './drift';
 import { createDrivetrain, stepDrivetrain } from './drivetrain';
 import { CarEffects } from './effects';
 import type { Light } from './lights';
+import type { LooseKind } from './loose';
 import { drawPaper, drawTag, type PaperBit } from './overlay';
 import { Pace } from './pace';
 import { CarRig, type Motion } from './rig';
@@ -81,6 +82,9 @@ const MOST_PIXELS = 5.6e6;
 /** Steps the crowd stays on its feet. */
 const CHEER_STEPS = 170;
 
+/** How much of a hit is felt in the car. */
+const WEIGHT: Record<LooseKind, number> = { tyre: 0.45, box: 0.5, pole: 0.35, panel: 0.5, heavy: 1, tree: 0.9, person: 0 };
+
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const approach = (from: number, to: number, most: number) => from + Math.sign(to - from) * Math.min(Math.abs(to - from), most);
 
@@ -103,6 +107,7 @@ export class GraphicsV3 {
     input: { gas: false, brake: false, steer: 0 }, slide: 0, pace: 0, surface: 'road', airborne: false,
   };
   private cheering = 0;
+  private sinceKnock = 0;
   /** True while the handbrake holds the tail out. */
   private sideways = false;
   /** How far the car has rolled along the line on the title. */
@@ -146,6 +151,7 @@ export class GraphicsV3 {
     this.renderer.rubber.clear();
     this.renderer.smoke.clear();
     this.renderer.chips.clear();
+    this.renderer.loose.reset();
     this.cheering = 0;
     this.director.cut();
   }
@@ -186,6 +192,7 @@ export class GraphicsV3 {
     this.last = { input, slide, pace, surface, airborne };
 
     const present = new Set<string>();
+    const bumpers = [{ ...motion }];
     for (const other of remotes) {
       present.add(other.id);
       let follower = this.remotes.get(other.id);
@@ -194,10 +201,27 @@ export class GraphicsV3 {
       const theirs = world.surfaceAt(other.x, other.y, onRoad);
       const move: Motion = { x: other.x, y: other.y, angle: other.angle, vx: other.vx, vy: other.vy, z: other.z, onRoad: theirs === 'road', ground };
       follower.effects.step(move, theirs, follower.rig.step(move));
+      bumpers.push(move);
     }
     for (const id of this.remotes.keys()) if (!present.has(id)) this.remotes.delete(id);
+    this.collide(bumpers, ground);
     smoke.step();
     chips.step();
+  }
+
+  /** What the cars run into flies about. It costs no speed: the game has no walls. */
+  private collide(bumpers: readonly Motion[], ground: (x: number, y: number) => number) {
+    const [me] = bumpers;
+    let felt = 0;
+    for (const knock of this.renderer.loose.step(bumpers, ground)) {
+      this.effects.knock(knock);
+      if (Math.hypot(knock.x - me.x, knock.y - me.y) < 90) felt = Math.max(felt, knock.hard * WEIGHT[knock.kind]);
+    }
+    this.sinceKnock++;
+    if (felt < 0.04 || this.sinceKnock < 4) return;
+    this.sinceKnock = 0;
+    this.director.thump(felt * 0.5);
+    this.sound.knock(felt);
   }
 
   /** Gets the crowd on its feet. */

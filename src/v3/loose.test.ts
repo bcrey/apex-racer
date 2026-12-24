@@ -1,0 +1,125 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { LooseThings, looseProp, overlap, type LooseKind, type LoosePatch, type LooseProp, type LooseShape } from './loose';
+
+const flat = () => 0;
+const prop = (kind: LooseKind, shape: LooseShape): LooseProp => ({ ...looseProp(kind, shape), order: new Uint32Array(3), casting: 3, castingAt: 0, quietAt: 3 });
+
+/** A field with these things on it, and a log of what is lifted and put back. */
+function field(...loose: LooseProp[]) {
+  const patch: LoosePatch = { box: { left: -400, top: -400, right: 400, bottom: 400 }, loose };
+  const log: string[] = [];
+  const things = new LooseThings({ lift: () => log.push('lift'), replace: (_patch, _prop, gone) => log.push(gone ? 'gone' : 'back') });
+  things.watch([patch]);
+  return { things, patch, log };
+}
+
+/** Drives a car straight east through x = 0 and then waits for things to settle. Calls `look` after every step. */
+function driveThrough(things: LooseThings, { speed = 8, y = 0, steps = 400 } = {}, look: (car: { x: number; y: number }) => void = () => {}) {
+  const heard: string[] = [];
+  for (let i = 0; i < steps; i++) {
+    const car = { x: -160 + speed * i, y, z: 0, angle: 0, vx: speed, vy: 0 };
+    for (const knock of things.step([car], flat)) heard.push(knock.kind);
+    look(car);
+  }
+  return heard;
+}
+
+const [turn, from, to] = [new Float32Array(9), new Float32Array(3), new Float32Array(3)];
+/** Where a point of a thing is now. */
+const placed = (piece: LooseThings['pieces'][number], x: number, y: number, z: number, alpha = 1) => {
+  piece.pose(alpha, turn, from, to);
+  const [a, b, c] = [x - from[0], y - from[1], z - from[2]];
+  return [0, 1, 2].map((k) => to[k] + turn[k] * a + turn[k + 3] * b + turn[k + 6] * c);
+};
+
+describe('things that are not bolted down', () => {
+  it('knows when two boxes touch and which way is out', () => {
+    const car = { x: 0, y: 0, angle: 0, half: [24, 13] as const };
+    assert.equal(overlap(car, { x: 60, y: 0, angle: 0.4, half: [10, 10] }), null);
+    const out = overlap(car, { x: 3, y: 20, angle: 0, half: [10, 10] })!;
+    assert.deepEqual([out.x, out.y, out.deep].map((v) => Math.round(v * 100) / 100 + 0), [0, 1, 3]);
+  });
+
+  it('throws a tyre up and lets it come down flat, on the ground', () => {
+    for (let k = 0; k < 12; k++) {
+      const { things } = field(prop('tyre', { x: 0, y: (k - 6) * 3, z: 4.4, half: 7.2, height: 4.4 }));
+      let highest = 0;
+      assert.deepEqual(driveThrough(things, { speed: 9 }, () => {
+        const [piece] = things.pieces;
+        if (!piece) return;
+        const [, , z] = placed(piece, piece.prop.x, piece.prop.y, 6.6);
+        highest = Math.max(highest, z);
+        assert.ok(z > 1.5, `sank to ${z}`);
+      })[0], 'tyre');
+      const [piece] = things.pieces;
+      assert.ok(piece.asleep, 'still moving after six seconds');
+      assert.ok(highest > 8, `only got up to ${highest}`);
+      placed(piece, 0, 0, 0);
+      assert.ok(Math.abs(turn[8]) > 0.97, `came to rest leaning: ${turn[8]}`);
+      assert.ok(Math.abs(placed(piece, piece.prop.x, piece.prop.y, 6.6)[2] - 2.2) < 0.3);
+    }
+  });
+
+  it('knocks a parasol over onto its rim, away from the car', () => {
+    const { things } = field(prop('pole', { x: 0, y: 8, half: 7, height: 28, rest: 0.89 }));
+    driveThrough(things);
+    const [piece] = things.pieces;
+    assert.ok(piece.asleep);
+    const foot = placed(piece, 0, 8, 0), top = placed(piece, 0, 8, 28);
+    assert.ok(Math.abs(foot[2]) < 0.01);
+    assert.ok(Math.abs(top[2] - 28 * Math.cos(0.89)) < 0.5);
+    assert.ok(foot[1] > 13 && top[1] > foot[1], 'fell in front of the car');
+  });
+
+  it('keeps a parked car out of the way of the one that shoves it', () => {
+    const { things } = field(prop('heavy', { x: 0, y: 6, angle: Math.PI / 2, half: [24, 11], height: 18 }));
+    let worst = 0;
+    driveThrough(things, { speed: 3, steps: 300 }, (car) => {
+      const [piece] = things.pieces;
+      if (piece) worst = Math.max(worst, overlap({ ...car, angle: 0, half: [24, 13] }, piece.box)?.deep ?? 0);
+    });
+    assert.ok(worst < 9, `the cars were ${worst} units inside each other`);
+    assert.ok(things.pieces[0].asleep);
+    assert.ok(Math.abs(placed(things.pieces[0], things.pieces[0].prop.x, things.pieces[0].prop.y, 0)[2]) < 0.2);
+  });
+
+  it('shoves a whole row when the first one is hit', () => {
+    const row = [0, 25, 50].map((y) => prop('heavy', { x: 0, y, half: [24, 11], height: 18 }));
+    const { things } = field(...row);
+    driveThrough(things, { speed: 9, y: -14 });
+    assert.ok(things.pieces.length >= 2);
+    for (const [a, b] of [[0, 1], [1, 2], [0, 2]]) {
+      const [one, two] = [a, b].map((k) => things.pieces.find((p) => p.prop === row[k])?.box ?? row[k]);
+      assert.ok((overlap(one, two)?.deep ?? 0) < 3, `${a} came to rest inside ${b}`);
+    }
+  });
+
+  it('gets people out of the way in time', () => {
+    for (const [speed, y] of [[2.7, 0], [2.7, 10], [6, -4], [10, 2], [14, 12]]) {
+      const { things } = field(prop('person', { x: 0, y: 0, half: 3, height: 18 }));
+      driveThrough(things, { speed, y }, (car) => {
+        const [piece] = things.pieces;
+        const [x, py] = piece ? [piece.x, piece.y] : [0, 0];
+        assert.ok(Math.abs(x - car.x) > 24 || Math.abs(py - car.y) > 13, `run over at ${speed}`);
+      });
+      assert.ok(things.pieces[0].asleep);
+    }
+  });
+
+  it('leaves everything alone under a car in the air, and forgets nothing', () => {
+    const { things, patch, log } = field(prop('box', { x: 0, y: 0, half: [6, 5], height: 9 }));
+    for (let i = 0; i < 60; i++) things.step([{ x: -160 + i * 8, y: 0, z: 40, angle: 0, vx: 8, vy: 0 }], flat);
+    assert.equal(things.pieces.length, 0);
+    driveThrough(things);
+    assert.equal(things.pieces.length, 1);
+    things.tidy({ left: -200, top: -200, right: 200, bottom: 200 });
+    assert.equal(things.pieces.length, 1, 'vanished in plain sight');
+    for (let i = 0; i < 300; i++) things.step([], flat);
+    things.tidy({ left: 5000, top: 5000, right: 6000, bottom: 6000 });
+    assert.deepEqual(log, ['lift', 'back']);
+    driveThrough(things);
+    things.watch([{ ...patch }]);
+    assert.deepEqual(log, ['lift', 'back', 'lift', 'gone']);
+  });
+});

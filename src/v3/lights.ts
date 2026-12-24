@@ -159,8 +159,8 @@ export class Lights {
   get allPrograms() { return [this.program]; }
   get texture() { return this.target.texture; }
 
-  /** Draws the plan of everything solid at bumper height. */
-  survey(patches: StaticMesh[], map: Rect) {
+  /** Draws the plan of everything solid at bumper height, or only the part of it where something has `changed`. */
+  survey(patches: StaticMesh[], map: Rect, changed: Rect = map) {
     const { gl } = this;
     const width = Math.ceil((map.right - map.left) / BLOCK_TEXEL), height = Math.ceil((map.bottom - map.top) / BLOCK_TEXEL);
     const plan = (this.plan ??= new Program(gl, 'plan', BLOCK_VERTEX, BLOCK_FRAGMENT));
@@ -171,15 +171,19 @@ export class Lights {
     this.blockRect.set([map.left, map.top, 1 / (map.right - map.left), 1 / (map.bottom - map.top)]);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.block.framebuffer);
     gl.viewport(0, 0, width, height);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(Math.floor((changed.left - map.left) / BLOCK_TEXEL), Math.floor((changed.top - map.top) / BLOCK_TEXEL), Math.ceil((changed.right - changed.left) / BLOCK_TEXEL) + 1, Math.ceil((changed.bottom - changed.top) / BLOCK_TEXEL) + 1);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);
     plan.use().f4('uBlockRect', this.blockRect);
-    for (const { vao, casting } of patches) {
+    for (const { vao, casting, box } of patches) {
+      if (box.right < changed.left || box.left > changed.right || box.bottom < changed.top || box.top > changed.bottom) continue;
       gl.bindVertexArray(vao);
       gl.drawElements(gl.TRIANGLES, casting, gl.UNSIGNED_INT, 0);
     }
+    gl.disable(gl.SCISSOR_TEST);
     gl.bindVertexArray(null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }

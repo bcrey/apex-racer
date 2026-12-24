@@ -4,6 +4,7 @@
 import { AXLE_FRONT, AXLE_REAR, TRACK_FRONT, TRACK_REAR } from './car';
 import { chipInk, type Chips } from './chips';
 import type { Rgb } from './look';
+import type { Knock } from './loose';
 import { MARK, type Rubber } from './rubber';
 import type { Motion } from './rig';
 import type { Smoke } from './smoke';
@@ -18,6 +19,9 @@ export type Contact = { airborne: boolean; landed: boolean; fall: number; height
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const jitter = (by: number) => (Math.random() - 0.5) * by;
 const FOAM: Rgb = [0.98, 0.95, 0.86];
+
+/** Bits that come off, for a hard hit. */
+const SPLINTERS = { tyre: 3, box: 9, pole: 5, panel: 9, heavy: 9 } as const;
 
 const WHEELS = [
   { x: AXLE_FRONT, y: -TRACK_FRONT, front: true, half: 1.9 },
@@ -238,6 +242,31 @@ export class CarEffects {
       const a = Math.atan2(m.vy, m.vx) + Math.PI + jitter(1.5);
       const v = 2 + Math.random() * 7;
       chips.add({ x: m.x + jitter(26), y: m.y + jitter(18), z: height + 1.5, vx: m.vx * 0.72 + Math.cos(a) * v, vy: m.vy * 0.72 + Math.sin(a) * v, vz: 0.8 + Math.random() * 3, size: 0.6 + Math.random() * 0.4, stretch: 5, ink: chipInk.spark(), glow: 1, life: 14 + Math.random() * 20, heavy: 0.14, bounce: 0.5 });
+    }
+  }
+
+  /** Something was hit: whatever comes off it, and the dust it stood in. */
+  knock({ kind, x, y, z, height, hard, vx, vy }: Knock) {
+    if (kind === 'person') return;
+    const { smoke, chips } = this.stage;
+    for (let i = 0; i < 1 + hard * (kind === 'tyre' ? 2 : 5); i++) {
+      smoke.puff({ x: x + jitter(14), y: y + jitter(14), z: z + 1, vx: vx * 0.2 + jitter(1.6), vy: vy * 0.2 + jitter(1.6), size: 0.32 + hard * 0.3, dense: 0.16 + hard * 0.22, dust: 1, life: 0.35 + hard * 0.3, rise: 0.08 });
+    }
+    if (kind === 'tree') {
+      // Leaves shaken loose, taking their time
+      for (let i = 0; i < 6 + hard * 22; i++) {
+        chips.add({
+          x: x + jitter(46), y: y + jitter(46), z: z + height * (0.45 + Math.random() * 0.4), vx: vx * 0.05 + jitter(1.4), vy: vy * 0.05 + jitter(1.4), vz: Math.random() * 1.2,
+          size: 0.9 + Math.random() * 0.9, stretch: 1.5, ink: chipInk.leaf(), life: 80 + Math.random() * 90, heavy: 0.045, drag: 0.95, bounce: 0,
+        });
+      }
+      return;
+    }
+    for (let i = 0; i < SPLINTERS[kind] * (0.4 + hard); i++) {
+      chips.add({
+        x: x + jitter(10), y: y + jitter(10), z: z + 2 + Math.random() * Math.min(14, height * 0.6), vx: vx * (0.2 + Math.random() * 0.5) + jitter(2.6), vy: vy * (0.2 + Math.random() * 0.5) + jitter(2.6), vz: 0.8 + Math.random() * (1.4 + hard * 2.6),
+        size: 0.6 + Math.random() * 0.9, stretch: kind === 'tyre' ? 1.2 : 1.4 + Math.random() * 1.6, ink: chipInk.debris(kind), life: 40 + Math.random() * 40,
+      });
     }
   }
 
