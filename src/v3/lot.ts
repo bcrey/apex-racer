@@ -127,11 +127,11 @@ float daylight(vec3 p, float grain, float patchy) {
     float wide = car.z * 0.062;
     float d = distance(p.xy, car.xy - uShear * car.z);
     soft = max(soft, wide * smoothstep(58.0 + wide * 2.0, 34.0 + wide, d));
-    // Wide and faint from the top of a jump, dark and the size of the car just before it lands
-    float high = smoothstep(2.0, 130.0, car.z), size = 1.0 + 0.3 * high, edge = mix(2.5, 17.0, high);
+    // Larger and paler from the top of a jump, dark and the size of the car just before it lands
+    float high = smoothstep(2.0, 150.0, car.z), size = 1.0 + 0.4 * high, edge = mix(2.0, 5.0, high);
     vec2 q = abs(turned(p.xy - car.xy, -car.w)) - (vec2(27.0, 15.0) - 8.0) * size;
     float gap = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 8.0 * size;
-    under = min(under, 1.0 - mix(0.70, 0.30, high) * smoothstep(edge, -edge, gap + grain * (3.0 + edge * 0.4)));
+    under = min(under, 1.0 - mix(0.96, 0.66, high) * smoothstep(edge, -edge, gap + grain * (4.0 + edge)));
   }
   float sun;
   if (soft < 0.4) {
@@ -328,16 +328,17 @@ void main() {
   }
   if (cover < 0.01) discard;
 
-  // Worn off in flakes, first of all along the joints, and none of it holds on the drains
+  // Worn off in flakes, first of all along the joints, and none of it holds on the drains.
+  // For small letters somebody filled the joint first, or it would strike out the word
   vec2 along;
   float joint = 0.0;
   if (runwayGap(p, along) > 0.0) {
     float border;
-    joint = jointAt(slabAt(wavering(p), POUR[fieldAt(p, border)]), grain, patchy);
+    joint = jointAt(slabAt(wavering(p), POUR[fieldAt(p, border)]), grain, patchy) * mix(0.22, 0.9, smoothstep(24.0, 60.0, max(vSize.x, vSize.y)));
     cover *= smoothstep(5.8, 6.6, border + grain);
   }
   if (rubbed) cover *= 1.0 - vInk.w * 0.5;
-  else cover *= smoothstep(-0.09, 0.09, 1.02 - vInk.w - mix(fine.r, texture(uGrain, p * 0.0075 + 0.61).g, 0.55) * 0.9) * (1.0 - joint * 0.9);
+  else cover *= smoothstep(-0.09, 0.09, 1.02 - vInk.w - mix(fine.r, texture(uGrain, p * 0.0075 + 0.61).g, 0.55) * 0.9) * (1.0 - joint);
   vec3 ink = vInk.rgb;
   if (vKind == ${MARKS.line}) ink = mix(ink, ${color('navy')}, smoothstep(-0.5, 0.5, abs(vAt.y) - vSize.y + vSize.z + grain * 0.8));
   ink *= 1.0 + grain * 0.05;

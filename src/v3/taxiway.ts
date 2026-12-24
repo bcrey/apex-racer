@@ -2,8 +2,8 @@
 // picture to the next, round the jumps, in long straights and wide bends. Follow
 // it and you will have seen everything the station has to show.
 import { rampsInRect, type Ramp } from '../stuntPark';
-import { GRID_AREA, type Gallery, type Landmark } from './landmarks';
-import { areaOf, fence, gapTo, note, runwayGap, type Area } from './lotPlan';
+import { GRID_AREA, groundOf, type Gallery, type Landmark } from './landmarks';
+import { areaOf, fence, fieldAt, gapTo, note, runwayGap, type Area } from './lotPlan';
 
 /** A straight stretch, from its start on. */
 export type Leg = { x: number; y: number; angle: number; length: number };
@@ -40,9 +40,24 @@ export class Taxiways {
   at(i: number, j: number, down: boolean): Route | null {
     const key = `${i},${j},${down}`, known = this.routes.get(key);
     if (known !== undefined) return known;
-    const [from, to] = [this.gallery.at(i, j), this.gallery.at(down ? i : i + 1, down ? j + 1 : j)];
+    const [from, to] = this.ends(i, j, down);
     return note(this.routes, key, from && to && this.find(from, to), 260);
   }
+
+  /** Every line that may come within `reach` of a spot. Finding one takes a while, so those that cannot stray this far are left alone. */
+  near(x: number, y: number, reach: number): Route[] {
+    const [i, j] = fieldAt(x, y), room = STRAY + STEP * 2 + reach, found: Route[] = [];
+    const between = (v: number, a: number, b: number) => v > Math.min(a, b) - room && v < Math.max(a, b) + room;
+    for (let side = -1; side <= 1; side++) for (let along = -2; along <= 1; along++) for (const down of [false, true]) {
+      const field = [down ? i + side : i + along, down ? j + along : j + side] as const;
+      const [from, to] = this.ends(...field, down);
+      const route = from && to && between(x, from.x, to.x) && between(y, from.y, to.y) && this.at(...field, down);
+      if (route) found.push(route);
+    }
+    return found;
+  }
+
+  private ends(i: number, j: number, down: boolean) { return [this.gallery.at(i, j), this.gallery.at(down ? i : i + 1, down ? j + 1 : j)] as const; }
 
   knows(i: number, j: number, down: boolean) { return this.routes.has(`${i},${j},${down}`); }
 
@@ -61,11 +76,10 @@ export class Taxiways {
       }
     };
     for (let j = 0; j < high; j++) for (let i = 0; i < wide; i++) if (runwayGap(middle(i + i0), middle(j + j0)) < GAP) toll[j * wide + i] = TARMAC;
-    const own = (picture: Landmark) => (picture.ramp ? [...picture.keep, areaOf(picture.ramp)] : picture.keep);
-    for (const picture of [from, to]) for (const area of own(picture)) stamp(area, GAP, PAINTED);
+    for (const picture of [from, to]) for (const area of groundOf(picture)) stamp(area, GAP, PAINTED);
     const [x, y] = [middle((i0 + i1) / 2), middle((j0 + j1) / 2)];
     for (const picture of this.gallery.around(x, y, (Math.max(wide, high) * STEP) / 2)) {
-      if (picture !== from && picture !== to) for (const area of own(picture)) stamp(area, GAP, 0);
+      if (picture !== from && picture !== to) for (const area of groundOf(picture)) stamp(area, GAP, 0);
     }
     stamp(GRID_AREA, GAP, 0);
     for (const ramp of rampsInRect(middle(i0) - 300, middle(j0) - 300, middle(i1) + 300, middle(j1) + 300)) {
@@ -78,7 +92,7 @@ export class Taxiways {
     const spots = this.search(toll, wide, high, [snap(from.x) - i0, snap(from.y) - j0], [snap(to.x) - i0, snap(to.y) - j0]);
     if (!spots) return null;
     // Only what lies between the two pictures is painted
-    const under = (picture: Landmark, [i, j]: readonly number[]) => own(picture).some((area) => gapTo(area, middle(i + i0), middle(j + j0)) < GAP);
+    const under = (picture: Landmark, [i, j]: readonly number[]) => groundOf(picture).some((area) => gapTo(area, middle(i + i0), middle(j + j0)) < GAP);
     let start = 0;
     spots.forEach((spot, k) => { if (under(from, spot)) start = k + 1; });
     const end = spots.findIndex((spot, k) => k >= start && under(to, spot));

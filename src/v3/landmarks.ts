@@ -23,10 +23,15 @@ export type Landmark = {
   marks: Mark[];
 };
 
+/** All the ground a picture covers, with the jump it is painted round. */
+export const groundOf = ({ keep, ramp }: Landmark): readonly Area[] => (ramp ? [...keep, areaOf(ramp)] : keep);
+
 const GRID = getGridSlotPosition(0);
 /** The start: ten boxes on the runway, and the station's own sign ahead of them. */
 export const GRID_AREA: Area = { x: GRID.x - 194, y: 0, angle: 0, long: 300, wide: 128 };
 const SIGN = { x: GRID.x + 480, y: 0 };
+/** The apron beside the grid, which is the first thing anyone sees. */
+export const STAGE: Area = { x: GRID.x, y: -328, angle: 0, long: 236, wide: 126 };
 
 /** Sites picked by hand for the fields everyone sees first: a jump, or a spot between them. */
 const CHOSEN: Record<string, string | readonly [number, number]> = {
@@ -73,15 +78,15 @@ class Survey {
 
   private chosen() { return CHOSEN[`${this.i},${this.j}`]; }
 
-  /** The bump with the most open ground round it. */
-  bump(least: number): Site | null {
+  /** The bump with the most open ground round it, and with room for `body` where the picture is longer than it is wide. */
+  bump(least: number, body?: (ramp: Ramp) => Area): Site | null {
     const pick = this.chosen();
     let best: Site | null = null;
     for (const ramp of this.ramps) {
       if (ramp.kind !== 'bump' || !this.inside(ramp.x, ramp.y)) continue;
       const room = this.room(ramp.x, ramp.y, ramp);
       if (ramp.id === pick) return { x: ramp.x, y: ramp.y, room, angle: 0, ramp };
-      if (room >= least && room > (best?.room ?? 0)) best = { x: ramp.x, y: ramp.y, room, angle: 0, ramp };
+      if (room >= least && room > (best?.room ?? 0) && (!body || this.free(body(ramp), 14, ramp))) best = { x: ramp.x, y: ramp.y, room, angle: 0, ramp };
     }
     return best;
   }
@@ -234,7 +239,7 @@ const PAINTERS: Record<Card, Painter> = {
   },
 
   snail(field, stencils) {
-    const site = field.bump(280);
+    const site = field.bump(280, ({ x, y, halfWidth: R }) => ({ x, y: y + R * 0.04, angle: 0, long: R * 2.62, wide: R * 1.36 }));
     if (!site?.ramp) return null;
     const s = site.ramp.halfWidth / 100;
     const b = new Brush(stencils, site.x, site.y);
@@ -277,7 +282,7 @@ const PAINTERS: Record<Card, Painter> = {
   },
 
   tortoise(field, stencils) {
-    const site = field.bump(250);
+    const site = field.bump(250, ({ x, y, halfWidth: R }) => ({ x: x + R * 0.2, y, angle: 0, long: R * 2.06, wide: R * 1.7 }));
     if (!site?.ramp) return null;
     const s = site.ramp.halfWidth / 100;
     const b = new Brush(stencils, site.x, site.y);
@@ -326,7 +331,7 @@ function stationSign(stencils: Stencils): Picture {
   }
   b.bar(0, 0, 392, 74, 'cream').bar(0, 0, 384, 66, 'vermilion');
   b.word('CAPO APICE', 0, 0, 92, 'cream');
-  return { x, y, keep: [disc(x, y, r), { x, y, angle: 0, long: 392, wide: 74 }], marks: b.marks };
+  return { x, y, keep: [disc(x, y, r), { x, y, angle: 0, long: 392, wide: 74 }, STAGE], marks: b.marks };
 }
 
 /** An arrow as long as a hangar, with the name of the port it points to and how far that is. */

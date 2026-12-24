@@ -6,8 +6,8 @@
 import { rampsInRect, STUNT_CELL, type Ramp } from '../stuntPark';
 import { getGridSlotPosition } from '../track';
 import { Brush, type Mark } from './brush';
-import { Gallery, GRID_AREA } from './landmarks';
-import { areaOf, chance, fieldAt, groundAt, note, RUNWAY, RUNWAYS, runwayGap, touching, type Area } from './lotPlan';
+import { Gallery, GRID_AREA, STAGE } from './landmarks';
+import { areaOf, chance, disc, fieldAt, groundAt, note, RUNWAY, RUNWAYS, runwayGap, touching, type Area } from './lotPlan';
 import type { Stencils } from './stencils';
 import { crewOf } from './stuntProps';
 import { backwards, Taxiways, type Leg } from './taxiway';
@@ -59,7 +59,7 @@ export class LotPainter {
       if (landing) taken.push(landing);
     }
     this.runways(marks, [x0, y0], inside, taken);
-    const routes = linksRound(cx, cy).flatMap((link) => this.taxiways.at(...link) ?? []);
+    const routes = this.taxiways.near(cx, cy, STUNT_CELL);
     for (const { legs, from, to } of routes) {
       this.taxi(marks, legs, cell, inside);
       const inTheWay = () => [...taken, ...routes.flatMap((other) => (other.legs === legs ? [] : other.legs.map(beside)))];
@@ -71,21 +71,34 @@ export class LotPainter {
     return marks;
   }
 
-  /** Works out one more thing that cells round here will ask for: a job for a frame with nothing else to do. */
+  /** Works out one more thing that cells round here will ask for: a job for a frame with nothing else to do. False once all is known. */
   scout(x: number, y: number) {
     const [i, j] = fieldAt(x, y), here = `${i},${j}`;
-    if (here === this.scouted) return;
+    if (here === this.scouted) return false;
     const field = within(5).find(([di, dj]) => !this.gallery.knows(i + di, j + dj));
     if (field) {
       this.gallery.at(i + field[0], j + field[1]);
-      return;
+      return true;
     }
     for (const [di, dj] of within(3)) for (const down of [false, true]) {
       if (this.taxiways.knows(i + di, j + dj, down)) continue;
       this.taxiways.at(i + di, j + dj, down);
-      return;
+      return true;
     }
     this.scouted = here;
+    return false;
+  }
+
+  /** Tells which ground round here nobody has painted and nobody comes down on. `own` is what whoever asks may stand right next to. */
+  clearing(x: number, y: number, reach: number, own: readonly Area[]): (area: Area) => boolean {
+    const far = reach + 800, here = disc(x, y, reach);
+    const taken = [
+      GRID_AREA,
+      ...rampsInRect(x - far, y - far, x + far, y + far).flatMap((ramp) => (ramp.kind === 'kicker' ? [areaOf(ramp), flightOf(ramp)] : [areaOf(ramp)])),
+      ...this.gallery.around(x, y, reach).flatMap((picture) => picture.keep.filter((area) => !own.includes(area))),
+      ...this.taxiways.near(x, y, reach).flatMap(({ legs }) => legs.map(beside)),
+    ].filter((area) => touching(area, here));
+    return (area) => runwayGap(area.x, area.y) > area.long + 24 && !taken.some((t) => touching(area, t, 12));
   }
 
   /** Room for an arrow and a landing: only where they are whole, and nobody was there before. */
@@ -118,7 +131,7 @@ export class LotPainter {
     if (landing) {
       for (const side of [-1, 1]) {
         b.bar(LANDING.far, side * 62, LANDING.long, 22, ink(landing));
-        for (let n = 0; n < 2; n++) b.put('skid', LANDING.far + 30 - n * 70, side * 10.5 + (n - 0.5) * 24, 74 + n * 20, 2.8, 'rubber', { turn: (n - 0.5) * 0.05, wear: 0.4, b: chance(Math.round(ramp.x), Math.round(ramp.y), n + side) });
+        for (let n = 0; n < 2; n++) b.put('skid', LANDING.far + 12 - n * 24, side * 10.5 + (n - 0.5) * 24, LANDING.long - 14, 2.8, 'rubber', { turn: (n - 0.5) * 0.05, wear: 0.4, b: chance(Math.round(ramp.x), Math.round(ramp.y), n + side) });
       }
     }
     marks.push(...b.marks);
@@ -152,12 +165,12 @@ export class LotPainter {
   /** Beside the first long straight of a line: the name of whatever it leads to. */
   private signpost(marks: Mark[], legs: readonly Leg[], name: string, inside: Inside, inTheWay: () => Area[]) {
     const cap = 36, width = new Brush(this.stencils, 0, 0).measure(name, cap), long = width / 2 + 32;
-    const leg = legs.slice(0, 9).find((l) => l.length > long * 2 + 40);
+    const leg = legs.slice(0, 9).find((l) => l.length > long * 2 + 100);
     if (!leg) return;
     // Upright for whoever reads it, and on the free side of the line
     const { angle } = leg, back = Math.cos(angle) < -0.01, turn = back ? angle + Math.PI : angle, way = back ? -1 : 1;
     const spots = [-1, 1].map((side) => {
-      const [u, v] = [long + 30, side * way * 44];
+      const [u, v] = [long + 90, side * way * 44];
       return { x: leg.x + u * Math.cos(angle) - v * Math.sin(angle), y: leg.y + u * Math.sin(angle) + v * Math.cos(angle), angle: turn, long, wide: cap / 2 + 3 };
     });
     if (!spots.some((spot) => inside(spot.x, spot.y))) return;
@@ -168,7 +181,7 @@ export class LotPainter {
     marks.push(...new Brush(this.stencils, spot.x, spot.y, turn, 0.12).word(name, -way * 22, 0, cap, ink).piece('head', way * (width / 2 + 2), 0, 0.2, 'vermilion', { turn: back ? Math.PI : 0 }).marks);
   }
 
-  /** Ten boxes and a line, on the first runway anyone here ever drove down. */
+  /** Ten boxes and a line, on the first runway anyone here ever drove down, and beside them what this place is. */
   private grid(marks: Mark[]) {
     const b = new Brush(this.stencils, 0, 0, 0, 0.16);
     for (let slot = 0; slot < 10; slot++) {
@@ -178,7 +191,9 @@ export class LotPainter {
       b.word(String(slot + 1), x - 46, y, 20, 'cream', { turn: Math.PI / 2 });
     }
     b.put('chequer', GRID.x + 61, 0, 16, 128, 'cream', { a: 16 });
-    marks.push(...b.marks);
+    const apron = new Brush(this.stencils, STAGE.x, STAGE.y, 0, 0.1).word('IDROSCALO', 0, 100, 54, 'navy');
+    for (const [u, v, size] of [[-66, -36, 30], [-182, 20, 24]]) apron.put('oil', u, v, size, size, 'rubber', { a: chance(u, v, 65), wear: 0.3 });
+    marks.push(...b.marks, ...apron.marks);
   }
 
   /** Runway markings, as they still are: keys, a number, bars to touch down on, a broken line down the middle. */
@@ -242,6 +257,8 @@ export class LotPainter {
 
 const approachOf = (ramp: Ramp): Area => ahead(ramp, -ramp.halfLength - APPROACH.foot - APPROACH.long, APPROACH.long, APPROACH.wide + 34);
 const landingOf = (ramp: Ramp): Area => ahead(ramp, LANDING.far, LANDING.long, LANDING.wide);
+/** The way up to a ramp, over it, and down again. */
+const flightOf = (ramp: Ramp): Area => ahead(ramp, 215, 565, 120);
 const ahead = (ramp: Ramp, u: number, long: number, wide: number): Area => ({ x: ramp.x + Math.cos(ramp.angle) * u, y: ramp.y + Math.sin(ramp.angle) * u, angle: ramp.angle, long, wide });
 
 type Inside = (x: number, y: number) => boolean;
@@ -252,13 +269,6 @@ const beside = ({ x, y, angle, length }: Leg): Area => ({ x: x + (length / 2) * 
 /** The fields nearby, nearest first. */
 const AROUND = Array.from({ length: 121 }, (_, k) => [(k % 11) - 5, Math.floor(k / 11) - 5] as const).sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
 const within = (reach: number) => AROUND.filter(([i, j]) => Math.max(Math.abs(i), Math.abs(j)) <= reach);
-
-/** Every line that may pass this way: the field it starts from, and whether it goes down the page. */
-function linksRound(x: number, y: number) {
-  const [i, j] = fieldAt(x, y), links: [number, number, boolean][] = [];
-  for (let near = -1; near <= 1; near++) for (let along = -2; along <= 1; along++) links.push([i + along, j + near, false], [i + near, j + along, true]);
-  return links;
-}
 
 /** Which of two crews was here first. */
 const senior = (a: Ramp, b: Ramp) => seniority(a) > seniority(b);

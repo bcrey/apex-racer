@@ -131,7 +131,7 @@ type Piece = {
 const star = (c: Ctx) => fill(c, WHITE, (p) => {
   for (let i = 0; i < 10; i++) p.lineTo(Math.sin((i / 10) * TURN) * (i % 2 ? 40 : 100), -Math.cos((i / 10) * TURN) * (i % 2 ? 40 : 100));
 });
-const PIECES = {
+export const PIECES = {
   arm: { box: [0, -24, 250, 92], fine: 2.2, draw: (c) => arm(c, (t) => 0.55 * Math.sin(t * 5) - curl(t, 0.4, 8.6, 1.9), -1) },
   reach: { box: [0, -24, 302, 92], fine: 2.2, draw: (c) => arm(c, (t) => 0.7 * Math.sin(t * 7.4) + curl(t, 0.62, 5, 1.4), 1) },
   tortoise: { box: [-180, -168, 226, 168], fine: 1.35, draw: tortoise },

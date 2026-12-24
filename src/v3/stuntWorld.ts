@@ -12,6 +12,7 @@ import type { Light } from './lights';
 import { Lot, type PaintedCell } from './lot';
 import { LotLife } from './lotLife';
 import { LotPainter } from './lotPaint';
+import { Attendants, Plot } from './lotThings';
 import { MeshBuilder, type StaticMesh } from './mesh';
 import type { SignSheet } from './signs';
 import { cutStencils } from './stencils';
@@ -35,8 +36,6 @@ const OVERHANG = 170;
 /** How far ahead cells are built, and how far behind they are kept. */
 const SOON = OVERHANG + STUNT_CELL;
 const KEEP = SOON + STUNT_CELL * 0.75;
-/** Cells missing from the picture before it counts as somewhere new. */
-const ELSEWHERE = 6;
 
 const grow = (r: Rect, by: number): Rect => ({ left: r.left - by, top: r.top - by, right: r.right + by, bottom: r.bottom + by });
 const holds = (outer: Rect, inner: Rect) => inner.left >= outer.left && inner.right <= outer.right && inner.top >= outer.top && inner.bottom <= outer.bottom;
@@ -56,6 +55,7 @@ export class StuntWorld implements World {
   private readonly field = new JumpField();
   private readonly lot: Lot;
   private readonly painter: LotPainter;
+  private readonly attendants: Attendants;
   private readonly life: LotLife;
   private readonly cells = new Map<string, Cell>();
   private order: Cell[] = [];
@@ -65,13 +65,14 @@ export class StuntWorld implements World {
     const sheet = cutStencils(gl);
     this.lot = new Lot(gl, sheet.texture);
     this.painter = new LotPainter(sheet.stencils);
+    this.attendants = new Attendants(this.painter);
     this.life = new LotLife(gl, this.field);
   }
 
   prepare(seen: Rect, cars: readonly CarPose[], time: number): Rect | null {
     this.lot.watch(cars);
     const changed = this.stream(seen);
-    this.life.move(grow(seen, KEEP), cars, time);
+    this.life.move(seen, grow(seen, KEEP), cars, time);
     if (changed) {
       this.order = [...this.cells.values()].sort((a, b) => a.j - b.j || a.i - b.i);
       this.patches = [...this.order.flatMap((c) => [c.mesh ?? [], c.shade ?? []].flat()), this.life.mesh];
@@ -90,14 +91,12 @@ export class StuntWorld implements World {
   /** Builds what is about to show and frees what is long gone. True if anything changed. */
   private stream(seen: Rect) {
     const missing = (rect: Rect) => cellsOver(rect).filter(([i, j]) => !this.cells.has(`${i},${j}`));
-    const near = grow(seen, OVERHANG), soon = grow(seen, SOON);
-    let build = missing(near);
-    if (build.length > ELSEWHERE) build = missing(soon);
-    else if (build.length === 0) {
+    let build = missing(grow(seen, OVERHANG));
+    if (build.length === 0) {
       // One at a time, closest first, well before anyone can see them
       const [cx, cy] = [(seen.left + seen.right) / 2, (seen.top + seen.bottom) / 2], [x, y] = [cx / STUNT_CELL - 0.5, cy / STUNT_CELL - 0.5];
-      build = missing(soon).sort(([a, b], [c, d]) => Math.hypot(a - x, b - y) - Math.hypot(c - x, d - y)).slice(0, 1);
-      if (build.length === 0) this.painter.scout(cx, cy);
+      build = missing(grow(seen, SOON)).sort(([a, b], [c, d]) => Math.hypot(a - x, b - y) - Math.hypot(c - x, d - y)).slice(0, 1);
+      if (build.length === 0 && !this.painter.scout(cx, cy)) this.attendants.scout(cx, cy);
     }
     for (const [i, j] of build) this.cells.set(`${i},${j}`, this.raise(i, j));
 
@@ -128,6 +127,7 @@ export class StuntWorld implements World {
         solidKicker(solids, ramp);
       }
     }
+    this.attendants.raise(new Plot(jumps), lamps, i, j, random);
     this.life.settle(i, j);
     const upload = (b: MeshBuilder) => (b.indexCount > 0 ? b.upload(this.gl) : null);
     const shade = upload(shades);
@@ -152,6 +152,7 @@ export class StuntWorld implements World {
     this.lot.draw(seen, this.order.map((c) => c.paint), grainScale, smoke, setUniforms);
   }
 
+  movingLights(_time: number, night: number) { return this.life.lights(night); }
   height(x: number, y: number) { return this.field.height(x, y); }
   surfaceAt(): Surface { return 'road'; }
   crowd() { return 0; }
