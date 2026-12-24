@@ -15,7 +15,7 @@ const SCREENS = {
   tablet: { width: 820, height: 1180, tower: { x: 653, top: 66, horizon: 388 }, car: { x: 443, y: 690, width: 525 } },
   phone: { width: 390, height: 844, tower: { x: 343, top: 66, horizon: 258 }, car: { x: 211, y: 402, width: 250 } },
   'low phone': { width: 375, height: 667, tower: { x: 328, top: 66, horizon: 248 }, car: { x: 202, y: 354, width: 206 } },
-  'phone on its side': { width: 844, height: 390, tower: { x: 237, top: 45, horizon: 158 }, car: { x: 299, y: 306, width: 237 } },
+  'phone on its side': { width: 844, height: 390, tower: { x: 242, top: 45, horizon: 158 }, car: { x: 306, y: 306, width: 237 } },
 };
 
 describe('the picture on the title', () => {

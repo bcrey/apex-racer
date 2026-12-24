@@ -755,7 +755,8 @@
     --foot: 20px;
     --tab: 46px;
     --form: 296px;
-    --beside: max(20px, env(safe-area-inset-right));
+    /* The card lies over the edge of the picture: any sliver left beside it would only be noise */
+    --beside: max(var(--frame), env(safe-area-inset-right));
     --start: calc(var(--from) + 24px);
     --type: min(calc((100vw - var(--start) - var(--form) - var(--beside) - 18px) / 5.86), 25vh);
     --line: calc(var(--tab) + 11px + var(--type) * 0.7);
@@ -795,6 +796,8 @@
   .v3-ribbon[data-gap] { width: calc(var(--size) * 2); }
   .v3-ribbon em { display: none; }
   .v3-ticket[data-tone='warn'] > .v3-paper { padding-right: 16px; font-size: 17px; }
+  /* The tab keeps its three bars and lets go of its word, or the switch would lie over the card */
+  .v3-tab { gap: 0; padding-inline: 14px; font-size: 0; }
 }
 @media (max-height: 372px) {
   .v3-entry-note { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
