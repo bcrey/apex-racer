@@ -103,6 +103,8 @@ export class GraphicsV3 {
     input: { gas: false, brake: false, steer: 0 }, slide: 0, pace: 0, surface: 'road', airborne: false,
   };
   private cheering = 0;
+  /** True while the handbrake holds the tail out. */
+  private sideways = false;
   /** How far the car has rolled along the line on the title. */
   private strolled = TITLE_START;
   private width = 1;
@@ -150,7 +152,8 @@ export class GraphicsV3 {
 
   /** Follows one physics step. */
   step({ car, z, info, input, racing, remotes }: V3Step) {
-    const { world, smoke, chips } = this.renderer;
+    const { world, rubber, smoke, chips } = this.renderer;
+    rubber.step();
     const ground = (x: number, y: number) => world.height(x, y);
     const surface = world.surfaceAt(car.x, car.y, info.isOnTrack);
     const pace = Math.hypot(car.vx, car.vy);
@@ -166,7 +169,19 @@ export class GraphicsV3 {
       this.rig.pop(0.4 + this.drivetrain.popStrength * 0.6);
       this.effects.flame(motion, this.drivetrain.popStrength);
     }
-    if (this.drift.step(info, this.rig.slip, airborne)) this.cheer();
+    if (info.isDrifting && !airborne && !this.sideways && pace > 7) {
+      // It lets go: the camera is flung out with the car, and digs in after it
+      this.director.shove(-info.rightX * input.steer * 3.4, -info.rightY * input.steer * 3.4, 0.016);
+    }
+    this.sideways = info.isDrifting && !airborne;
+    if (this.drift.step(info, this.rig.slip, airborne)) {
+      // Caught it
+      this.rig.catch();
+      this.rig.pop(1);
+      this.effects.flame(motion, 1);
+      this.effects.flourish(motion);
+      this.cheer();
+    }
     this.cheering = Math.max(0, this.cheering - 1);
     this.last = { input, slide, pace, surface, airborne };
 
@@ -207,7 +222,7 @@ export class GraphicsV3 {
     const ride = this.rig.pose(frame.alpha);
     const view = this.director.update({ ...car, z: ride.z }, {
       ms: frame.frameMs, time: frame.time / 1000, width: this.width, height: this.height, viewportScale,
-      intro: frame.intro, kerb: this.rig.shake, slip: this.rig.slip, drift: this.drift.quality, bravo: this.drift.bravo, circuit: this.level === 'circuit', calm: frame.calm,
+      intro: frame.intro, push: this.rig.push, kerb: this.rig.shake, slip: this.rig.slip, drift: this.drift.quality, bravo: this.drift.bravo, circuit: this.level === 'circuit', calm: frame.calm,
     });
 
     const cars: CarPose[] = [];

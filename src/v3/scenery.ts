@@ -87,11 +87,11 @@ void main() {
   vec4 fine = texture(uGrain, g);
   float grain = fine.r - 0.5;
 
-  // Anything standing between the camera and the car thins out to a screen of dots
+  // Anything standing between the camera and the car opens up round it, and the opening has a printed rim of dots
   vec3 ray = uEye - vWorld;
   vec2 under = vWorld.xy - ray.xy * (vWorld.z / ray.z);
-  float cover = uFade.z > 0.0 ? smoothstep(uFade.z, uFade.z * 0.45, length(under - uFade.xy)) * step(14.0, vWorld.z) : 0.0;
-  if (cover > 0.0 && length(fract(mat2(0.7071, 0.7071, -0.7071, 0.7071) * gl_FragCoord.xy / uScreen) - 0.5) > mix(0.74, 0.21, cover)) discard;
+  float cover = uFade.z > 0.0 ? smoothstep(uFade.z, uFade.z * 0.5, length(under - uFade.xy)) * step(14.0, vWorld.z) : 0.0;
+  if (cover > 0.0 && length(fract(mat2(0.7071, 0.7071, -0.7071, 0.7071) * gl_FragCoord.xy / uScreen) - 0.5) > mix(0.74, -0.06, cover)) discard;
 
   vec3 view = normalize(ray);
   float sun = sunlight(vWorld + n * 1.2, 1.4);

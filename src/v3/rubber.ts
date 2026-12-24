@@ -6,8 +6,10 @@ import { INK, mixRgb, rgb } from './look';
 import { PRECISION } from './shaders';
 import { createRandom } from './textures';
 
-/** Bytes per corner: x, y, distance along the mark, then side, strength, surface with half the width, and a seed. */
-const STRIDE = 16;
+/** Bytes per corner: x, y, distance along the mark, then side, strength, surface with half the width, a seed, and a stamp. */
+const STRIDE = 20;
+/** The stamp counts physics steps, and starts over after this many. */
+const STEPS = 65536;
 const CORNERS_PER_PIECE = 4;
 
 /** What was driven over, and the groove that everyone before you has worn. */
@@ -18,7 +20,12 @@ const VERTEX = `
 ${PRECISION}
 layout(location = 0) in vec3 aAt;       // x, y, distance along
 layout(location = 1) in vec4 aMark;     // side, strength, surface + 4 * half the width, seed
+layout(location = 2) in float aStamp;   // the step it was laid in, and the share of it that is that new
 uniform mat4 uCamera;
+uniform float uNow;
+uniform float uBack;                    // how far the car is drawn behind the last step
+out float vEnd;
+flat out float vLaid;
 out vec2 vAt;
 out float vAlong;
 out float vSide;
@@ -35,6 +42,9 @@ void main() {
   vKind = packed & 3;
   vHalf = float(packed >> 2);
   vSeed = aMark.w / 255.0;
+  // The car is drawn a little behind the last step, so what that step laid down is not all there yet
+  vEnd = float(gl_VertexID & 2) * 0.5;
+  vLaid = floor(aStamp) == uNow ? 1.0 - uBack * fract(aStamp) : 2.0;
   gl_Position = uCamera * vec4(aAt.xy, 0.0, 1.0);
 }
 `;
@@ -52,9 +62,12 @@ in float vStrength;
 flat in int vKind;
 flat in float vHalf;
 flat in float vSeed;
+in float vEnd;
+flat in float vLaid;
 uniform float uWorn;    // 1 for the marks of races past, bleached by the sun
 out vec4 outColor;
 void main() {
+  if (vEnd > vLaid) discard;
   float fine = texture(uGrain, vAt * 0.011).r;
   if (vKind == ${MARK.groove}) {
     // Long dry-brush streaks that run with the traffic: a wide stain, a darker
@@ -111,6 +124,7 @@ class Ribbons {
       attributes: [
         { location: 0, size: 3, type: gl.FLOAT, offset: 0 },
         { location: 1, size: 4, type: gl.UNSIGNED_BYTE, offset: 12 },
+        { location: 2, size: 1, type: gl.FLOAT, offset: 16 },
       ],
     }], index);
   }
@@ -120,7 +134,7 @@ class Ribbons {
     this.dirtyFrom = -1;
   }
 
-  add(a: Corner, b: Corner, c: Corner, d: Corner, from: number, to: number, s0: number, s1: number, kind: MarkKind, seed: number, half = 0) {
+  add(a: Corner, b: Corner, c: Corner, d: Corner, from: number, to: number, s0: number, s1: number, kind: MarkKind, seed: number, half = 0, stamp = -1) {
     const put = (corner: number, p: Corner, along: number, side: number, strength: number) => {
       const at = (this.next * CORNERS_PER_PIECE + corner) * STRIDE;
       this.f32[at / 4] = p.x;
@@ -130,6 +144,7 @@ class Ribbons {
       this.u8[at + 13] = Math.min(255, Math.max(0, strength * 255));
       this.u8[at + 14] = kind + 4 * Math.min(63, Math.round(half));
       this.u8[at + 15] = seed;
+      this.f32[at / 4 + 4] = stamp;
     };
     put(0, a, from, 0, s0);
     put(1, b, from, 255, s0);
@@ -162,8 +177,8 @@ class Ribbons {
   }
 }
 
-/** The end of a mark that is still being drawn. */
-type Tip = { x: number; y: number; left: Corner; right: Corner; along: number; strength: number; kind: MarkKind; seed: number };
+/** The end of a mark that is still being drawn, and where the wheel was a step ago. */
+type Tip = { x: number; y: number; lastX: number; lastY: number; left: Corner; right: Corner; along: number; strength: number; kind: MarkKind; seed: number };
 
 const LAID = 7000;
 const WORN = 6000;
@@ -175,6 +190,7 @@ export class Rubber {
   private readonly laid: Ribbons;
   private readonly worn: Ribbons;
   private readonly tips = new Map<string, Tip>();
+  private now = 0;
 
   constructor(private readonly gl: GL) {
     this.program = new Program(gl, 'rubber', VERTEX, FRAGMENT);
@@ -186,6 +202,11 @@ export class Rubber {
   }
 
   get allPrograms() { return [this.program]; }
+
+  /** Call at the start of every physics step. */
+  step() {
+    this.now = (this.now + 1) % STEPS;
+  }
 
   /** Wipes the marks of the last race. */
   clear() {
@@ -204,11 +225,14 @@ export class Rubber {
       return;
     }
     if (!tip || tip.kind !== kind) {
-      this.tips.set(wheel, { x, y, left: { x, y }, right: { x, y }, along: 0, strength: 0, kind, seed: Math.floor(Math.random() * 255) });
+      this.tips.set(wheel, { x, y, lastX: x, lastY: y, left: { x, y }, right: { x, y }, along: 0, strength: 0, kind, seed: Math.floor(Math.random() * 255) });
       return;
     }
     const dx = x - tip.x, dy = y - tip.y;
     const length = Math.hypot(dx, dy);
+    const fresh = Math.hypot(x - tip.lastX, y - tip.lastY);
+    tip.lastX = x;
+    tip.lastY = y;
     if (length < PIECE) return;
     // A jump this long is a car being moved, not driven
     if (length > 120) {
@@ -222,7 +246,7 @@ export class Rubber {
     }
     const left = { x: x - nx, y: y - ny }, right = { x: x + nx, y: y + ny };
     const along = tip.along + length;
-    this.laid.add(tip.left, tip.right, left, right, tip.along, along, tip.strength, strength, kind, tip.seed);
+    this.laid.add(tip.left, tip.right, left, right, tip.along, along, tip.strength, strength, kind, tip.seed, 0, this.now + Math.min(0.99, fresh / length));
     Object.assign(tip, { x, y, left, right, along, strength });
   }
 
@@ -266,19 +290,18 @@ export class Rubber {
     }
   }
 
-  /** Expects the ground to be drawn already. */
-  draw(worn: boolean, setUniforms: (program: Program) => void) {
+  /** Expects the ground to be drawn already. `alpha` is how far between physics steps the frame falls. */
+  draw(alpha: number, setUniforms: (program: Program) => void) {
     const { gl } = this;
     setUniforms(this.program.use());
+    this.program.f('uNow', this.now).f('uBack', 1 - alpha);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.DST_COLOR, gl.ZERO);
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(-2, -2);
     gl.depthMask(false);
-    if (worn) {
-      this.program.f('uWorn', 1);
-      this.worn.draw();
-    }
+    this.program.f('uWorn', 1);
+    this.worn.draw();
     this.program.f('uWorn', 0);
     this.laid.draw();
     gl.depthMask(true);

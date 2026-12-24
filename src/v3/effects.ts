@@ -63,7 +63,7 @@ export class CarEffects {
     const brake = m.input?.brake ?? false;
     const slide = Math.abs(lateral);
     const handbrake = brake && steer !== 0 && Math.abs(speed) > 2.5;
-    const spinning = gas && !brake ? clamp01(1 - pace / 7.5) : 0;
+    const spinning = gas && !brake ? clamp01(1.15 - pace / 10.5) : 0;
     const locked = brake && !handbrake ? clamp01((pace - 5) / 9) : 0;
 
     if (surface === 'road') {
@@ -154,6 +154,21 @@ export class CarEffects {
         x: x - m.vx * (1 - late) + jitter(9), y: y - m.vy * (1 - late) + jitter(9), z: z + 3, vx: m.vx * throwOn + jitter(1.2), vy: m.vy * throwOn + jitter(1.2),
         size: 0.85 + burn * 0.45, dense: 0.35 + burn * 0.65, life: 0.6 + burn * 0.6, late, rise: 0.22,
       });
+    }
+  }
+
+  /** The tyres bite again after a great slide: one last cloud off both of them. */
+  flourish(m: Motion) {
+    const cos = Math.cos(m.angle), sin = Math.sin(m.angle);
+    for (const side of [-1, 1]) {
+      const x = m.x + AXLE_REAR * cos - side * TRACK_REAR * sin, y = m.y + AXLE_REAR * sin + side * TRACK_REAR * cos;
+      for (let i = 0; i < 5; i++) {
+        const back = i / 5;
+        this.stage.smoke.puff({
+          x: x - m.vx * back + jitter(4), y: y - m.vy * back + jitter(4), z: 2, vx: m.vx * 0.3 - side * sin * 1.3 + jitter(0.8), vy: m.vy * 0.3 + side * cos * 1.3 + jitter(0.8),
+          size: 0.9 + Math.random() * 0.4, dense: 0.8, life: 0.8 + Math.random() * 0.3, rise: 0.2,
+        });
+      }
     }
   }
 

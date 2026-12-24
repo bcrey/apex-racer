@@ -182,7 +182,7 @@ export class V3Renderer {
     const grainScale = this.grainScale(frame.camera.zoom);
     const uniforms = (program: Program) => this.sceneUniforms(program);
     const shadowUniforms = (program: Program) => this.shadowUniforms(program);
-    const stage = { time: frame.time, cheer: frame.cheer, grainScale, fade: frame.focus && !world.open ? [frame.focus.x, frame.focus.y, 46] : [0, 0, -1], screen: 6 * this.pixelRatio };
+    const stage = { time: frame.time, cheer: frame.cheer, grainScale, fade: frame.focus && !world.open ? [frame.focus.x, frame.focus.y, 58] : [0, 0, -1], screen: 6 * this.pixelRatio };
 
     // Shadows. The map is laid out in world directions, which mirrors nothing,
     // so faces keep their usual winding there
@@ -219,7 +219,7 @@ export class V3Renderer {
     gl.disable(gl.CULL_FACE);
     gl.bindVertexArray(this.empty);
     world.drawGround(seen, grainScale, this.smoke.texture, uniforms);
-    this.rubber.draw(true, uniforms);
+    this.rubber.draw(alpha, uniforms);
     this.chips.draw(alpha, uniforms);
     this.car.drawGhosts(frame.cars, uniforms);
     gl.bindVertexArray(this.empty);
