@@ -109,6 +109,16 @@ function windsock(land: Scenery, x: number, y: number, height = 60) {
   });
 }
 
+/** A ship's lantern, for whoever is still here after dark. */
+function lantern(land: Scenery, x: number, y: number) {
+  land.loose('box', { x, y, half: 3, height: 9 }, () => {
+    const b = land.at(x, y);
+    b.ink(INK.navy).lathe([[3, 0], [3, 1.6], [2, 1.8]], 7);
+    b.ink(INK.paper, SURFACE.lamp).lathe([[2.2, 1.8], [2.6, 4], [2.2, 6.2]], 7);
+    b.ink(INK.vermilion).lathe([[3, 6], [1.2, 8.4], [0, 8.8]], 7);
+  });
+}
+
 /** A table in the shade. The sun is low, so its parasol stands well to one side. */
 function jury(land: Scenery, x: number, y: number, inks: readonly [string, string], random: Random) {
   table(land, x, y, random, 3);
@@ -117,16 +127,19 @@ function jury(land: Scenery, x: number, y: number, inks: readonly [string, strin
 
 // ----------------------------------------------------- who belongs to what
 
-type Group = (land: Scenery, post: Post, random: Random) => void;
+type Spot = readonly [number, number];
+/** Puts everyone in their places, and says where their lantern goes. */
+type Group = (land: Scenery, post: Post, random: Random) => Spot;
 
 /** Points round a post: so far ahead, and so far to the right of that. */
-const round = ({ x, y, angle }: Post) => (u: number, v: number) => [x + u * Math.cos(angle) - v * Math.sin(angle), y + u * Math.sin(angle) + v * Math.cos(angle)] as const;
+const round = ({ x, y, angle }: Post) => (u: number, v: number): Spot => [x + u * Math.cos(angle) - v * Math.sin(angle), y + u * Math.sin(angle) + v * Math.cos(angle)];
 
 const travellers: Group = (land, post, random) => {
   const at = round(post);
   person(land, ...at(8, -8), 0, post.angle - 0.2, random, 'points', { dress: false, hat: 'straw' });
   person(land, ...at(2, 8), 0, post.angle + 0.1, random, 'peers', { dress: true, hat: 'straw' });
   for (const [u, v, turn, ink] of [[-10, -8, 0.4, INK.teal], [-12, 5, 1.9, INK.vermilion], [-18, -2, 1.1, INK.earth]] as const) suitcase(land, ...at(u, v), post.angle + turn, ink);
+  return at(-2, -2);
 };
 
 /** Drums, crates, and somebody who has seen you coming. */
@@ -138,6 +151,7 @@ const workshop = (inks: readonly string[]): Group => (land, post, random) => {
   crate(land, ...at(-13, 7), post.angle + 0.5, 10.4, 9);
   person(land, ...at(20, -3), 0, post.angle, random, 'waves', { dress: false, hat: 'cap', shirt: inks[0] });
   person(land, ...at(8, 22), 0, post.angle - 0.5, random, 'proud', { dress: false, shirt: INK.cream, trousers: INK.navy });
+  return at(8, 6);
 };
 
 const GROUPS: Record<Card, Group> = {
@@ -153,6 +167,7 @@ const GROUPS: Record<Card, Group> = {
     shade(land, post.x - 34, post.y - 14, random, [INK.teal, INK.cream], 1.25);
     person(land, ...at(4, -20), 0, post.angle + 0.6, random, 'cheers', { hat: 'straw' });
     crate(land, ...at(-16, 15), post.angle + 0.3, 0, 12);
+    return at(16, 17);
   },
 
   sun(land, post, random) {
@@ -160,6 +175,7 @@ const GROUPS: Record<Card, Group> = {
     shade(land, ...at(-4, 0), random, [INK.vermilion, INK.cream], 1.35);
     for (const [u, v, turn] of [[4, -24, 0.3], [6, 22, -0.2], [-30, 6, 0.1]] as const) sunbather(land, ...at(u, v), post.angle + turn, random);
     person(land, ...at(30, -4), 0, post.angle, random, 'peers', { hat: 'straw' });
+    return at(-22, -14);
   },
 
   /** The jury, in the shade. */
@@ -168,6 +184,7 @@ const GROUPS: Record<Card, Group> = {
     jury(land, ...at(0, -6), [INK.navy, INK.cream], random);
     person(land, ...at(20, 16), 0, post.angle, random, 'flags', { dress: false, hat: 'cap', shirt: INK.cream, hatInk: INK.navy });
     person(land, ...at(18, -28), 0, post.angle + 0.3, random, 'watches', { hat: 'straw' });
+    return at(31, -7);
   },
 
   /** It has not moved since they set up the camera. */
@@ -176,12 +193,14 @@ const GROUPS: Record<Card, Group> = {
     person(land, ...at(0, 0), 0, post.angle, random, 'films', { dress: false, hat: 'cap' });
     person(land, ...at(-6, 18), 0, post.angle - 0.4, random, 'proud', { hat: 'straw' });
     crate(land, ...at(-14, -10), post.angle + 0.5);
+    return at(9, -15);
   },
 
   circus(land, post, random) {
     const at = round(post);
     for (let row = 0; row < 4; row++) for (let k = 0; k <= row; k++) skittle(land, ...at(24 - row * 22, (k - row / 2) * 25));
     person(land, ...at(34, 44), 0, post.angle + Math.PI, random, 'proud', { dress: false, hat: 'cap', shirt: INK.vermilion, hatInk: INK.navy });
+    return at(22, 34);
   },
 
   /** The last coat, with a brush as long as he is. */
@@ -196,6 +215,7 @@ const GROUPS: Record<Card, Group> = {
     });
     for (const [u, v, ink] of [[-4, 16, INK.vermilion], [6, 21, INK.cream], [-6, 25, INK.navy]] as const) pot(land, ...at(u, v), ink);
     person(land, ...at(-14, -20), 0, post.angle + 0.2, random, 'peers', { dress: false, hat: 'straw' });
+    return at(16, -15);
   },
 
   /** They have money on it. */
@@ -204,6 +224,7 @@ const GROUPS: Record<Card, Group> = {
     person(land, ...at(12, 0), 0, post.angle, random, 'flags', { dress: false, hat: 'cap', shirt: INK.navy });
     person(land, ...at(0, 18), 0, post.angle, random, 'cheers', { dress: true });
     person(land, ...at(-4, -16), 0, post.angle, random, 'peers', { hat: 'straw' });
+    return at(4, 6);
   },
 };
 
@@ -238,21 +259,26 @@ export class Attendants {
 
   constructor(private readonly painter: LotPainter) {}
 
-  /** Puts up whatever stands in one cell. */
-  raise(land: Scenery, lamps: Light[], i: number, j: number, random: Random) {
+  /** Puts up whatever stands in one cell. `lanterns` go out when they are run over, `lamps` hang too high for that. */
+  raise(land: Scenery, lamps: Light[], lanterns: Light[], i: number, j: number, random: Random) {
     const inside = ({ x, y }: { x: number; y: number }) => Math.floor(x / STUNT_CELL) === i && Math.floor(y / STUNT_CELL) === j;
     const half = STUNT_CELL / 2, cell: Area = { x: i * STUNT_CELL + half, y: j * STUNT_CELL + half, angle: 0, long: half, wide: half };
+    const gather = (group: Group, post: Post) => {
+      const [x, y] = group(land, post, random);
+      lantern(land, x, y);
+      lanterns.push({ x, y, reach: 150, height: 30, color: [1.15, 0.78, 0.4] });
+    };
     if (inside(STAGE)) stage(land, lamps, random);
     for (const picture of this.painter.gallery.around(cell.x, cell.y, STUNT_CELL)) {
       // Everybody stands right at the edge, so most pictures need no asking
       if (picture.keep.includes(STAGE) || !groundOf(picture).some((area) => touching(area, cell, ROOM + 14))) continue;
       const post = this.beside(picture);
-      if (post && inside(post)) GROUPS[picture.card](land, post, random);
+      if (post && inside(post)) gather(GROUPS[picture.card], post);
       if (picture.card === 'target') for (const spot of this.straw(picture)) if (inside(spot)) bale(land, spot, random);
     }
     for (const ramp of rampsInCell(i, j)) {
       const post = this.corner(ramp);
-      if (post) workshop([INK[crewOf(ramp).ground], INK.mustard])(land, post, random);
+      if (post) gather(workshop([INK[crewOf(ramp).ground], INK.mustard]), post);
     }
   }
 

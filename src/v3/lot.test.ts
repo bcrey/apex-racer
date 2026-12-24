@@ -52,7 +52,7 @@ test('whoever stands about on the lot is clear of the jumps, of the way down fro
     override loose(_kind: string, shape: LooseShape) { found.push(shape); }
   }
   const attendants = new Attendants(painter);
-  for (const [i, j] of cells) attendants.raise(new Census(), [], i, j, createRandom(i * 31 + j));
+  for (const [i, j] of cells) attendants.raise(new Census(), [], [], i, j, createRandom(i * 31 + j));
   assert.ok(found.length > 300, `only ${found.length} things on the lot`);
   const flight = ({ x, y, angle }: Ramp): Area => ({ x: x + Math.cos(angle) * 215, y: y + Math.sin(angle) * 215, angle, long: 565, wide: 90 });
   for (const { x, y } of found) {

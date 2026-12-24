@@ -12,6 +12,7 @@ import type { Light } from './lights';
 import { Lot, type PaintedCell } from './lot';
 import { LotLife } from './lotLife';
 import { LotPainter } from './lotPaint';
+import { gapTo } from './lotPlan';
 import { Attendants, Plot } from './lotThings';
 import { MeshBuilder, type StaticMesh } from './mesh';
 import type { SignSheet } from './signs';
@@ -29,6 +30,8 @@ type Cell = {
   solid: StaticMesh | null;
   paint: PaintedCell;
   lamps: Light[];
+  /** Those that stand on the ground, as long as they burn. */
+  lanterns: Light[];
 };
 
 /** How far a jump, or its shadow, can reach out of its own cell. */
@@ -77,8 +80,8 @@ export class StuntWorld implements World {
       this.order = [...this.cells.values()].sort((a, b) => a.j - b.j || a.i - b.i);
       this.patches = [...this.order.flatMap((c) => [c.mesh ?? [], c.shade ?? []].flat()), this.life.mesh];
       this.solids = this.order.flatMap((c) => c.solid ?? []);
-      this.lamps = this.order.flatMap((c) => c.lamps);
     }
+    if (this.snuff(cars) || changed) this.lamps = this.order.flatMap((c) => [...c.lamps, ...c.lanterns]);
     if (!changed && this.plan && holds(this.plan, seen)) return null;
     // In whole steps, so the plan nearly always keeps its size
     const step = 320, room = grow(seen, 400);
@@ -86,6 +89,16 @@ export class StuntWorld implements World {
     const [wide, high] = [room.right - room.left, room.bottom - room.top].map((v) => Math.ceil(v / step + 1) * step);
     this.plan = { left, top, right: left + wide, bottom: top + high };
     return this.plan;
+  }
+
+  /** Puts out every lantern that is being run over. True if there was one. */
+  private snuff(cars: readonly CarPose[]) {
+    let out = false;
+    for (const cell of this.order) {
+      const lit = cell.lanterns.filter((l) => !cars.some(({ x, y, z, angle }) => z < 9 && gapTo({ x, y, angle, long: 24, wide: 14 }, l.x, l.y) < 3));
+      if (lit.length < cell.lanterns.length) [cell.lanterns, out] = [lit, true];
+    }
+    return out;
   }
 
   /** Builds what is about to show and frees what is long gone. True if anything changed. */
@@ -115,7 +128,7 @@ export class StuntWorld implements World {
   private raise(i: number, j: number): Cell {
     const random = createRandom(i * 7919 + j * 104729 + 11);
     const jumps = new MeshBuilder(), shades = new MeshBuilder(), solids = new MeshBuilder();
-    const lamps: Light[] = [];
+    const lamps: Light[] = [], lanterns: Light[] = [];
     for (const ramp of rampsInCell(i, j)) {
       const card = this.painter.gallery.around(ramp.x, ramp.y, 0).find((picture) => picture.ramp?.id === ramp.id)?.card;
       if (ramp.kind === 'bump') {
@@ -127,11 +140,11 @@ export class StuntWorld implements World {
         solidKicker(solids, ramp);
       }
     }
-    this.attendants.raise(new Plot(jumps), lamps, i, j, random);
+    this.attendants.raise(new Plot(jumps), lamps, lanterns, i, j, random);
     this.life.settle(i, j);
     const upload = (b: MeshBuilder) => (b.indexCount > 0 ? b.upload(this.gl) : null);
     const shade = upload(shades);
-    return { i, j, mesh: upload(jumps), shade: shade && { ...shade, count: 0 }, solid: upload(solids), paint: this.lot.upload(this.painter.paint(i, j)), lamps };
+    return { i, j, mesh: upload(jumps), shade: shade && { ...shade, count: 0 }, solid: upload(solids), paint: this.lot.upload(this.painter.paint(i, j)), lamps, lanterns };
   }
 
   private free({ mesh, shade, solid, paint }: Cell) {
