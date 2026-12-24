@@ -21,7 +21,8 @@ const FASTER = 8.5;
 /** Ground out of sight that it needs to come in and to leave. */
 const RUN_IN = 330;
 /** The least there is between the middle of the aircraft and a car, and how far past the car the middle of its shadow falls. */
-const BERTH = SPAN + 44, PAST = 60;
+export const BERTH = SPAN + 80;
+const PAST = 60;
 
 const clamp = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v));
 

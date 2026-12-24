@@ -131,7 +131,7 @@ export class LotPainter {
     if (landing) {
       for (const side of [-1, 1]) {
         b.bar(LANDING.far, side * 62, LANDING.long, 22, ink(landing));
-        for (let n = 0; n < 2; n++) b.put('skid', LANDING.far + 30 - n * 70, side * 10.5 + (n - 0.5) * 24, 74 + n * 20, 2.8, 'rubber', { turn: (n - 0.5) * 0.05, wear: 0.4, b: chance(Math.round(ramp.x), Math.round(ramp.y), n + side) });
+        for (let n = 0; n < 2; n++) b.put('skid', LANDING.far + 12 - n * 24, side * 10.5 + (n - 0.5) * 24, LANDING.long - 14, 2.8, 'rubber', { turn: (n - 0.5) * 0.05, wear: 0.4, b: chance(Math.round(ramp.x), Math.round(ramp.y), n + side) });
       }
     }
     marks.push(...b.marks);
