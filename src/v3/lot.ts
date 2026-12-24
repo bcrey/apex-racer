@@ -5,7 +5,6 @@
 // from lotPaint.ts.
 import { MARKS, type Mark } from './brush';
 import type { Rect } from './camera';
-import type { CarPose } from './car';
 import { createBuffer, createVertexArray, Program, type GL } from './gl';
 import { INK, rgb } from './look';
 import { CORNER, FIELD, GROUNDS, RUNWAY, RUNWAYS } from './lotPlan';
@@ -16,8 +15,6 @@ const vector = (...v: readonly number[]) => `vec${v.length}(${v.map((n) => n.toF
 const color = (name: keyof typeof INK) => vector(...rgb(INK[name]));
 const table = (name: string, rows: readonly (readonly number[])[]) => `const vec${rows[0].length} ${name}[${rows.length}] = vec${rows[0].length}[](${rows.map((row) => vector(...row)).join(', ')});`;
 
-/** Cars off the ground whose shadows are softened. */
-const MOST_FLYING = 4;
 /** Room for the halo of a lamp at night. */
 const HALO = 48;
 
@@ -29,8 +26,6 @@ uniform float uGrainScale;
 uniform mat4 uCamera;
 uniform sampler2D uSmoke;
 uniform float uSmokeOn;
-uniform vec4 uFlying[${MOST_FLYING}];   // x, y, height, angle
-uniform int uFlyingCount;
 ${KEEP_CLEAR}
 
 ${table('BASE', GROUNDS.map((g) => g.base))}
@@ -114,39 +109,9 @@ float jointAt(Slab s, float grain, float patchy) {
   return smoothstep(wide + 0.6, wide - 0.4, s.edge + grain * 1.2);
 }
 
-/**
- * Sun on the ground. A car in the air throws a shadow that loses its edge and
- * shrinks to its dark middle the higher it goes; everything else stays sharp.
- * It also darkens the spot right below it, which is where it will come down.
- */
+/** Sun on the ground. */
 float daylight(vec3 p, float grain, float patchy) {
-  float soft = 0.0;
-  float under = 1.0;
-  for (int i = 0; i < uFlyingCount; i++) {
-    vec4 car = uFlying[i];
-    float wide = car.z * 0.062;
-    float d = distance(p.xy, car.xy - uShear * car.z);
-    soft = max(soft, wide * smoothstep(58.0 + wide * 2.0, 34.0 + wide, d));
-    // Larger and paler from the top of a jump, dark and the size of the car just before it lands
-    float high = smoothstep(2.0, 150.0, car.z), size = 1.0 + 0.4 * high, edge = mix(2.0, 5.0, high);
-    vec2 q = abs(turned(p.xy - car.xy, -car.w)) - (vec2(27.0, 15.0) - 8.0) * size;
-    float gap = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 8.0 * size;
-    under = min(under, 1.0 - mix(0.96, 0.66, high) * smoothstep(edge, -edge, gap + grain * (4.0 + edge)));
-  }
-  float sun;
-  if (soft < 0.4) {
-    sun = smoothstep(0.30, 0.70, sunlight(p, 0.9) + grain * 0.5);
-  } else {
-    vec3 at = vec3((p.xy - uShadowRect.xy) * uShadowRect.zw, 1.0 - (p.z + 1.1 + 32.0) / 512.0);
-    float s = 0.0;
-    for (int i = 0; i < 14; i++) {
-      float r = sqrt((float(i) + 0.5) / 14.0), a = float(i) * 2.39996;
-      s += texture(uShadowMap, at + vec3(vec2(cos(a), sin(a)) * r * (soft + 0.6) * uShadowRect.zw, 0.0));
-    }
-    s /= 14.0;
-    float edge = 0.18 + min(0.16, soft * 0.012);
-    sun = smoothstep(0.42 - edge, 0.42 + edge, s + grain * (0.5 + min(0.5, soft * 0.05)));
-  }
+  float sun = smoothstep(0.30, 0.70, sunlight(p, 0.9) + grain * 0.5);
   if (uSmokeOn > 0.0) {
     // Smoke hanging between here and the sun: low dust lies on its own shadow, tall smoke throws it further
     float thick = 0.0;
@@ -159,8 +124,7 @@ float daylight(vec3 p, float grain, float patchy) {
     }
     sun *= 1.0 - 0.8 * smoothstep(0.30, 0.62, thick + grain * 0.36 + (patchy - 0.5) * 0.3);
   }
-  // The moon's shadows are thin, but not the one that shows where a car will come down
-  return mix(moonlit(sun), sun, smoothstep(0.0, 1.2, soft)) * under;
+  return moonlit(sun);
 }
 `;
 
@@ -357,8 +321,6 @@ export type PaintedCell = { vao: WebGLVertexArrayObject; buffer: WebGLBuffer; co
 export class Lot {
   private readonly ground: Program;
   private readonly marks: Program;
-  private readonly flying = new Float32Array(MOST_FLYING * 4);
-  private flyingCount = 0;
 
   constructor(private readonly gl: GL, private readonly stencils: WebGLTexture) {
     this.ground = new Program(gl, 'lot', GROUND_VERTEX, GROUND_FRAGMENT);
@@ -394,15 +356,6 @@ export class Lot {
     this.gl.deleteBuffer(buffer);
   }
 
-  /** Notes which cars are off the ground this frame. */
-  watch(cars: readonly CarPose[]) {
-    this.flyingCount = 0;
-    for (const car of cars) {
-      if (car.z < 1.5 || car.ghost || this.flyingCount >= MOST_FLYING) continue;
-      this.flying.set([car.x, car.y, car.z, car.angle], 4 * this.flyingCount++);
-    }
-  }
-
   /** Expects an empty vertex array to be bound. */
   draw(seen: Rect, cells: Iterable<PaintedCell>, grainScale: number, smoke: WebGLTexture | null, setUniforms: (program: Program) => void) {
     const { gl } = this;
@@ -414,8 +367,7 @@ export class Lot {
     }
     const ready = (program: Program) => {
       setUniforms(program.use());
-      program.i('uSmoke', 6).f('uSmokeOn', smoke ? 1 : 0).f('uGrainScale', grainScale).i('uFlyingCount', this.flyingCount);
-      gl.uniform4fv(program.location('uFlying[0]'), this.flying);
+      program.i('uSmoke', 6).f('uSmokeOn', smoke ? 1 : 0).f('uGrainScale', grainScale);
     };
     ready(this.ground);
     this.ground.f4('uRect', [seen.left, seen.top, seen.right, seen.bottom]);

@@ -1,9 +1,12 @@
 // Paints the car. The drawings below are laid onto the bodywork like decals:
-// one seen from above, one from the side, one each for nose and tail. They
-// hold masks, not colours, so one sheet serves every driver's livery.
+// one seen from above, one from the side and one from behind. They hold masks,
+// not colours, so one sheet serves every driver's livery.
 //
 // Sheet 1: red = band colour, green = black (rubber, vents, shut lines), blue = glass.
-// Sheet 2: red = headlamp, green = tail lamp, blue = cream.
+// Sheet 2: green = tail lamp, blue = cream.
+//
+// The headlamps sit where the top turns into the nose, so no drawing can hold
+// them: car.ts works them out on the bodywork itself. The mouth is a real hole.
 
 export const SHEET_SIZE = 1024;
 /** Sheet pixels per world unit. */
@@ -11,11 +14,10 @@ export const SHEET_SCALE = 18;
 /** Where each view starts on the sheet, and the car coordinate at its corner. */
 export const SHEET_TOP = { x: 0, y: 0, left: -26, top: -14 };
 export const SHEET_SIDE = { x: 0, y: 512, left: -26, top: 17 };
-export const SHEET_NOSE = { x: 0, y: 824, left: -14, top: 11 };
-export const SHEET_TAIL = { x: 512, y: 824, left: -14, top: 11 };
+export const SHEET_TAIL = { x: 0, y: 824, left: -14, top: 11 };
 
 type Ctx = CanvasRenderingContext2D;
-type Mask = 'band' | 'ink' | 'glass' | 'lamp' | 'tail' | 'cream' | 'clear';
+type Mask = 'band' | 'ink' | 'glass' | 'tail' | 'cream' | 'clear';
 
 function createSheet() {
   const canvas = document.createElement('canvas');
@@ -56,7 +58,6 @@ class Painter {
       case 'band': return ['#f00', '#000'];
       case 'ink': return ['#0f0', '#000'];
       case 'glass': return ['#00f', '#000'];
-      case 'lamp': return ['#000', '#f00'];
       case 'tail': return ['#000', '#0f0'];
       case 'cream': return ['#000', '#00f'];
       default: return ['#000', '#000'];
@@ -167,17 +168,6 @@ function paintTop(p: Painter) {
   // A dark edge round the opening over each front wheel
   p.both((s) => p.line('ink', 0.55, (c) => c.roundRect(9.8, s > 0 ? 8.9 : -12.2, 6.8, 3.3, 1.3)));
 
-  // Headlamps set into the front wings
-  p.both((s) => {
-    const almond = (c: Ctx, grow: number) => {
-      c.moveTo(22.6 + grow, s * (6.7 - grow * 0.4));
-      c.quadraticCurveTo(21.6, s * (10.3 + grow), 17.0 - grow, s * (10.4 + grow));
-      c.quadraticCurveTo(18.0, s * (7.2 - grow), 22.6 + grow, s * (6.7 - grow * 0.4));
-    };
-    p.fill('ink', (c) => almond(c, 0.34));
-    p.fill('lamp', (c) => almond(c, 0));
-    p.line('ink', 0.2, (c) => { c.moveTo(20.3, s * 6.9); c.lineTo(19.4, s * 10.2); });
-  });
   // Tail lamps wrap over the edge of the ducktail so they show from above
   p.fill('ink', (c) => c.rect(-26, -10.9, 3.9, 21.8));
   p.both((s) => p.fill('tail', (c) => c.roundRect(-26, s > 0 ? 4.6 : -10.3, 3.55, 5.7, 0.5)));
@@ -185,9 +175,9 @@ function paintTop(p: Painter) {
 
 function paintSide(p: Painter) {
   p.view(SHEET_SIDE, true, 936, 306);
-  // Band along the sill, kicking up over the rear wheel
+  // Band along the sill from arch to arch, rising towards the rear wheel
   p.fill('band', (c) => {
-    c.moveTo(25, 2.6); c.lineTo(8, 3.0); c.lineTo(-7, 3.6); c.lineTo(-7, 5.0); c.lineTo(8, 4.0); c.lineTo(25, 3.4);
+    c.moveTo(6.9, 2.95); c.lineTo(-5.4, 3.55); c.lineTo(-6.0, 5.0); c.lineTo(6.5, 4.05);
   });
   // Door glass
   p.fill('ink', (c) => {
@@ -201,19 +191,13 @@ function paintSide(p: Painter) {
   });
   // Door shut lines and handle
   p.line('ink', 0.17, (c) => {
-    c.moveTo(6.6, 9.0); c.lineTo(6.9, 4.6); c.quadraticCurveTo(6.6, 3.0, 5.2, 2.6);
+    c.moveTo(5.4, 9.0); c.lineTo(5.5, 4.6); c.quadraticCurveTo(5.3, 3.0, 4.2, 2.6);
     c.lineTo(-3.0, 2.6); c.quadraticCurveTo(-4.3, 4.5, -4.5, 9.0);
   });
   p.line('ink', 0.4, (c) => { c.moveTo(-2.9, 8.2); c.lineTo(-1.6, 8.2); });
-  p.fill('ink', (c) => c.ellipse(-3.7, 6.9, 3.0, 1.35, 0, 0, Math.PI * 2));
 }
 
-function paintEnds(p: Painter) {
-  p.view(SHEET_NOSE, true, 504, 198);
-  p.fill('ink', (c) => c.roundRect(-6.0, 2.3, 12, 2.4, 0.9));
-  p.both((s) => p.fill('lamp', (c) => c.ellipse(s * 3.3, 3.5, 1.05, 1.05, 0, 0, Math.PI * 2)));
-  p.both((s) => p.fill('lamp', (c) => c.ellipse(s * 8.2, 5.6, 1.7, 0.9, s * -0.3, 0, Math.PI * 2)));
-
+function paintTail(p: Painter) {
   p.view(SHEET_TAIL, true, 504, 198);
   p.fill('ink', (c) => c.roundRect(-10.4, 3.4, 20.8, 6.9, 0.8));
   p.both((s) => {
@@ -231,7 +215,7 @@ export function paintLivery() {
   const painter = new Painter(one.ctx, two.ctx);
   paintTop(painter);
   paintSide(painter);
-  paintEnds(painter);
+  paintTail(painter);
   one.ctx.restore();
   two.ctx.restore();
   return [one.canvas, two.canvas] as const;

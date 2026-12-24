@@ -1,6 +1,6 @@
 // The V3 renderer: owns the WebGL context and draws one frame of the world.
 import { Camera, type CameraView, type Rect } from './camera';
-import { CarModel, type CarPose } from './car';
+import { AXLE_FRONT, AXLE_REAR, CarModel, TRACK_FRONT, TRACK_REAR, type CarPose } from './car';
 import { CapoWorld } from './capoWorld';
 import { Chips } from './chips';
 import { Contact } from './contact';
@@ -49,6 +49,7 @@ const pause = (ms = 0) => new Promise<void>((resolve) => setTimeout(resolve, ms)
 const LAMP_FOOT = [5, 5] as const;
 /** How wide the picture is torn open over a car under a roof, and how long that takes. */
 const TEAR = 52, TEAR_SECONDS = 0.18;
+const WHEELS = [[AXLE_FRONT, -TRACK_FRONT], [AXLE_FRONT, TRACK_FRONT], [AXLE_REAR, -TRACK_REAR], [AXLE_REAR, TRACK_REAR]] as const;
 /** Nothing around the circuit is taller than this. */
 const TALLEST = 330;
 
@@ -233,7 +234,8 @@ export class V3Renderer {
     const shaded = frame.near ?? seen;
     this.placeShadow(shaded);
     const near = (car: CarPose) => car.x > seen.left - 60 && car.x < seen.right + 60 && car.y > seen.top - 60 && car.y < seen.bottom + 60;
-    const cars = world.parked ? [...frame.cars, ...world.parked.filter(near)] : frame.cars;
+    const cars: CarPose[] = frame.cars.map((car) => ({ ...car, aloft: this.aloft(car) }));
+    if (world.parked) cars.push(...world.parked.filter(near));
     const grainScale = this.grainScale(camera.scale);
     const uniforms = (program: Program) => this.sceneUniforms(program);
     const shadowUniforms = (program: Program) => this.shadowUniforms(program);
@@ -286,6 +288,14 @@ export class V3Renderer {
     gl.bindVertexArray(this.empty);
     world.drawAir?.(frame.time, this.mood.night, uniforms);
     gl.bindVertexArray(null);
+  }
+
+  /** How far a car is above whatever is right below it, the ground or a jump: all four wheels have to clear that, however it lies. */
+  private aloft({ x, y, z, angle, lie, ghost }: CarPose) {
+    if (ghost || z < 1) return 0;
+    const cos = Math.cos(angle), sin = Math.sin(angle), nose = Math.sin(lie.pitch), side = Math.sin(lie.roll) * Math.cos(lie.pitch);
+    const gap = z - Math.max(...WHEELS.map(([ahead, aside]) => this.world.height(x + ahead * cos - aside * sin, y + ahead * sin + aside * cos) - ahead * nose + aside * side));
+    return gap < 1 ? 0 : gap;
   }
 
   /** The lamps that still stand: one that is knocked over goes out. */

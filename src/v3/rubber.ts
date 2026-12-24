@@ -177,8 +177,8 @@ class Ribbons {
   }
 }
 
-/** The end of a mark that is still being drawn, and where the wheel was a step ago. */
-type Tip = { x: number; y: number; lastX: number; lastY: number; left: Corner; right: Corner; along: number; strength: number; kind: MarkKind; seed: number };
+/** The end of a mark that is still being drawn, and where the wheel has got to since, how wide it is and how hard it presses. */
+type Tip = { x: number; y: number; wheel: { x: number; y: number; half: number; strength: number }; left: Corner; right: Corner; along: number; strength: number; kind: MarkKind; seed: number };
 
 const LAID = 7000;
 const WORN = 6000;
@@ -225,20 +225,27 @@ export class Rubber {
       return;
     }
     if (!tip || tip.kind !== kind) {
-      this.tips.set(wheel, { x, y, lastX: x, lastY: y, left: { x, y }, right: { x, y }, along: 0, strength: 0, kind, seed: Math.floor(Math.random() * 255) });
+      this.tips.set(wheel, { x, y, wheel: { x, y, half, strength }, left: { x, y }, right: { x, y }, along: 0, strength: 0, kind, seed: Math.floor(Math.random() * 255) });
       return;
     }
-    const dx = x - tip.x, dy = y - tip.y;
-    const length = Math.hypot(dx, dy);
-    const fresh = Math.hypot(x - tip.lastX, y - tip.lastY);
-    tip.lastX = x;
-    tip.lastY = y;
+    const length = Math.hypot(x - tip.x, y - tip.y);
+    const fresh = Math.hypot(x - tip.wheel.x, y - tip.wheel.y);
+    tip.wheel = { x, y, half, strength };
     if (length < PIECE) return;
     // A jump this long is a car being moved, not driven
-    if (length > 120) {
-      this.tips.delete(wheel);
-      return;
-    }
+    if (length > 120) this.tips.delete(wheel);
+    else this.lay(tip, fresh);
+  }
+
+  /** For a car that stays where it is: draws every mark right up to its wheel. */
+  finish() {
+    for (const tip of this.tips.values()) if (Math.hypot(tip.wheel.x - tip.x, tip.wheel.y - tip.y) > 0.5) this.lay(tip, 0);
+  }
+
+  /** Draws a mark on to where its wheel is now. The last stretch, this long, is from the latest step. */
+  private lay(tip: Tip, fresh: number) {
+    const { x, y, half, strength } = tip.wheel;
+    const dx = x - tip.x, dy = y - tip.y, length = Math.hypot(dx, dy);
     const nx = (-dy / length) * half, ny = (dx / length) * half;
     if (tip.along === 0) {
       tip.left = { x: tip.x - nx, y: tip.y - ny };
@@ -246,7 +253,7 @@ export class Rubber {
     }
     const left = { x: x - nx, y: y - ny }, right = { x: x + nx, y: y + ny };
     const along = tip.along + length;
-    this.laid.add(tip.left, tip.right, left, right, tip.along, along, tip.strength, strength, kind, tip.seed, 0, this.now + Math.min(0.99, fresh / length));
+    this.laid.add(tip.left, tip.right, left, right, tip.along, along, tip.strength, strength, tip.kind, tip.seed, 0, this.now + Math.min(0.99, fresh / length));
     Object.assign(tip, { x, y, left, right, along, strength });
   }
 

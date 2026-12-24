@@ -1,7 +1,8 @@
 // Shade that no shadow map knows about. At night lamps put the moon's shadows
 // out, and without a dark patch where it meets the ground a car would float.
+// In the air the patch stays on the ground below, where the car will come down.
 // Lamps also shine through roofs, so what lies under one is darkened here.
-import { bodyMatrix, type CarPose } from './car';
+import { AXLE_FRONT, AXLE_REAR, bodyMatrix, TRACK_REAR, type CarPose } from './car';
 import { Program, type GL } from './gl';
 import type { Fixture } from './loose';
 import { PRECISION } from './shaders';
@@ -29,12 +30,18 @@ uniform sampler2D uGrain;
 uniform vec2 uHalf;
 uniform vec2 uFall;     // how far the moon draws it out, along and across
 uniform float uDark;
+uniform bool uCar;      // the outline of a car from above, or a plain box
 in vec2 vAt;
 in vec2 vGround;
 out vec4 outColor;
+float box(vec2 p, vec2 size, float round_) {
+  vec2 q = abs(p) - size + round_;
+  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - round_;
+}
 float gap(vec2 p) {
-  vec2 q = abs(p) - (uHalf - 8.0);
-  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 8.0;
+  if (!uCar) return box(p, uHalf, 8.0);
+  float wings = min(box(p - vec2(14.0, 0.0), vec2(8.8, 12.8), 6.0), box(p + vec2(13.4, 0.0), vec2(9.8, 13.6), 6.0));
+  return min(min(box(p, vec2(23.8, 9.6), 5.0), wings), box(p + vec2(21.9, 0.0), vec2(2.8, 11.8), 0.6));
 }
 void main() {
   float d = min(gap(vAt), min(gap(vAt - uFall * 0.5), gap(vAt - uFall)));
@@ -47,8 +54,16 @@ void main() {
 const CAR = [25, 14.2] as const;
 /** Height of the part of the car that this is the shadow of. */
 const LOW = 10;
-/** This far off the ground there is nothing left of it. */
-const GONE = 11;
+/** Wheels further apart in height than this do not stand on the same slope. */
+const STEP = 18;
+
+/** How the ground right below a car lies. */
+function bed({ x, y, angle }: CarPose, ground: (x: number, y: number) => number) {
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  const at = (ahead: number, aside: number) => ground(x + ahead * cos - aside * sin, y + ahead * sin + aside * cos);
+  const slope = (a: number, b: number, far: number) => (Math.abs(a - b) > STEP ? 0 : Math.atan((a - b) / far));
+  return { pitch: slope(at(AXLE_FRONT, 0), at(AXLE_REAR, 0), AXLE_FRONT - AXLE_REAR), roll: -slope(at(0, TRACK_REAR), at(0, -TRACK_REAR), 2 * TRACK_REAR) };
+}
 
 export class Contact {
   private readonly program: Program;
@@ -77,7 +92,7 @@ export class Contact {
     gl.depthMask(false);
     const patch = (turn: Float32Array, at: ArrayLike<number>, half: readonly [number, number], fall: readonly [number, number], dark: number) => {
       gl.uniformMatrix3fv(program.location('uTurn'), false, turn);
-      program.f3('uAt', at).f2('uHalf', ...half).f2('uFall', ...fall).f('uDark', dark);
+      program.f3('uAt', at).f2('uHalf', ...half).f2('uFall', ...fall).f('uDark', dark).i('uCar', half === CAR ? 1 : 0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     };
     if (roof) {
@@ -86,12 +101,12 @@ export class Contact {
       patch(bodyMatrix(roof.angle, 0, 0), [roof.x, roof.y, roof.z ?? 0], roof.half, [past * Math.sin(roof.angle), past * Math.cos(roof.angle)], night * tear);
     }
     for (const pose of poses) {
-      const dark = night * Math.min(1, 1.3 - (pose.z - ground(pose.x, pose.y)) / GONE);
-      if (pose.ghost || dark <= 0) continue;
-      const cos = Math.cos(pose.angle), sin = Math.sin(pose.angle);
+      if (pose.ghost) continue;
+      const { x, y, z, angle, aloft = 0 } = pose, lie = aloft ? bed(pose, ground) : pose.lie;
+      const cos = Math.cos(angle), sin = Math.sin(angle);
       patch(
-        bodyMatrix(pose.angle, pose.lie.pitch, pose.lie.roll), [pose.x, pose.y, pose.z], CAR,
-        [-(shear[0] * cos + shear[1] * sin) * LOW, (shear[0] * sin - shear[1] * cos) * LOW], dark,
+        bodyMatrix(angle, lie.pitch, lie.roll), [x, y, z - aloft], CAR,
+        [-(shear[0] * cos + shear[1] * sin) * LOW, (shear[0] * sin - shear[1] * cos) * LOW], night,
       );
     }
     gl.depthMask(true);

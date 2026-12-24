@@ -2,8 +2,9 @@
 //
 // Each function returns a signed distance (negative inside). The body is cut
 // from curve tables, the way a car is drawn: a side profile, a plan shape and
-// a cross-section, blended together with fillets. build-car.mjs turns this into
-// the triangles the game draws.
+// a cross-section, blended together with fillets. Openings are cut out of it
+// afterwards, as clean as with a knife. build-car.mjs turns all this into the
+// triangles the game draws.
 //
 // Units are game units: the car is 48 long and sits on z = 0.
 // x points out of the nose, y to the driver's right, z up.
@@ -100,9 +101,6 @@ function cabin(x, y, z) {
   return Math.max(d, 6 - z);
 }
 
-const wheelCut = (x, y, z, axle, radius) => Math.max(Math.hypot(x - axle, z - WHEEL_Z) - radius, 6.9 - y);
-/** Open slot in the top of the front arch: lets air out, and lets you watch the wheel steer. */
-const archVent = (x, y, z) => roundBox(x - (AXLE_FRONT - 1.0), y - 10.55, z - 10, 3.3, 1.55, 5, 1.2);
 /** The proud lip round each wheel arch. */
 const archLip = (x, y, z, axle, radius, outer) => {
   const r = Math.hypot(x - axle, z - WHEEL_Z);
@@ -110,34 +108,75 @@ const archLip = (x, y, z, axle, radius, outer) => {
   return Math.max(carve(ring, y - outer, 0.7), 10.2 - y, 1.9 - z);
 };
 
-export function body(x, yy, z) {
+/** The bodywork in one piece, before anything is cut out of it. */
+export function shell(x, yy, z) {
   const y = Math.abs(yy);
   let d = blend(hull(x, y, z), hips(x, y, z), 2.6);
   d = blend(d, cabin(x, y, z), 0.9);
-  d = blend(d, archLip(x, y, z, AXLE_FRONT, 6.05, 12.85), 1.0);
-  d = blend(d, archLip(x, y, z, AXLE_REAR, 6.2, 13.25), 1.0);
+  d = blend(d, archLip(x, y, z, AXLE_FRONT, 5.95, 12.85), 1.0);
+  d = blend(d, archLip(x, y, z, AXLE_REAR, 6.05, 13.25), 1.0);
   // Keep the floor flat under the hips
   d = carve(d, floorLine(x) - z, 0.8);
   // Tail panel: slice the back off square, slightly dished
-  d = carve(d, -23.1 - 0.10 * (z - 6) + 0.012 * y * y - x, 0.5);
+  return carve(d, -23.1 - 0.10 * (z - 6) + 0.012 * y * y - x, 0.5);
+}
+
+const ring = (u, v, ru, rv = ru, steps = 80) => Array.from({ length: steps }, (_, i) => {
+  const a = (i / steps) * Math.PI * 2;
+  return [u + ru * Math.cos(a), v + rv * Math.sin(a)];
+});
+/** A rectangle with round corners, leaning by `slant` towards +u as v goes up. */
+const rounded = (u, v, hu, hv, r, slant = 0) => [[1, 1], [-1, 1], [-1, -1], [1, -1]].flatMap(([su, sv], corner) => Array.from({ length: 13 }, (_, i) => {
+  const a = ((corner + i / 12) * Math.PI) / 2;
+  const at = sv * (hv - r) + r * Math.sin(a);
+  return [u + su * (hu - r) + r * Math.cos(a) + at * slant, v + at];
+}));
+
+/**
+ * What is cut out of the shell: an outline, pushed through along one axis from a
+ * depth `from` to somewhere outside. Whatever the knife leaves is bare black.
+ */
+export const CUTS = [
+  { axis: 'y', outline: ring(AXLE_FRONT, WHEEL_Z, 5.22), from: 6.9, to: 16, both: true },
+  { axis: 'y', outline: ring(AXLE_REAR, WHEEL_Z, 5.32), from: 6.9, to: 16, both: true },
+  // A slot in the top of the front arch: lets air out, and lets you watch the wheel steer
+  { axis: 'z', outline: rounded(AXLE_FRONT - 1.0, 10.55, 3.3, 1.55, 1.2), from: 6, to: 16, both: true },
   // Air intakes behind the doors, feeding the engine
-  const intake = ellipsoid(x + 3.6, y - 11.4, z - 6.9, 3.6, 1.5, 1.7);
-  d = carve(d, -intake, 0.35);
-  // Mouth of the nose
-  const mouth = roundBox(x - 24.4, y, z - 3.5, 1.7, 5.6, 0.95, 0.6);
-  d = carve(d, -mouth, 0.3);
-  d = carve(d, -archVent(x, y, z), 0.3);
-  d = carve(d, -wheelCut(x, y, z, AXLE_FRONT, 5.45), 0.25);
-  d = carve(d, -wheelCut(x, y, z, AXLE_REAR, 5.55), 0.25);
+  { axis: 'y', outline: rounded(-3.9, 6.95, 2.9, 1.3, 1.15, -0.3), from: 8.4, to: 16, both: true },
+  // Mouth of the nose, with a lamp at each end
+  { axis: 'x', outline: rounded(0, 3.5, 5.6, 0.95, 0.7), from: 22.5, to: 28, both: false },
+];
+
+/** Distance to an outline, negative inside it. */
+function insideOutline(outline, u, v) {
+  let best = Infinity, inside = false;
+  for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
+    const [au, av] = outline[j], [bu, bv] = outline[i];
+    const eu = bu - au, ev = bv - av, t = Math.min(1, Math.max(0, ((u - au) * eu + (v - av) * ev) / (eu * eu + ev * ev)));
+    best = Math.min(best, Math.hypot(u - au - eu * t, v - av - ev * t));
+    if (av > v !== bv > v && u < au + ((v - av) / ev) * eu) inside = !inside;
+  }
+  return inside ? -best : best;
+}
+
+/** What the knife takes away. */
+export function cut(x, yy, z) {
+  const y = Math.abs(yy);
+  let d = Infinity;
+  for (const { axis, outline, from } of CUTS) {
+    const [u, v, w] = axis === 'x' ? [yy, z, x] : axis === 'y' ? [x, z, y] : [x, y, z];
+    // Cheap to rule out: most of the car is nowhere near a cut
+    if (from - w > d) continue;
+    d = Math.min(d, Math.max(insideOutline(outline, u, v), from - w));
+  }
   return d;
 }
 
-/** True on the inside of an arch or vent, which is never painted. */
-export function isWell(x, yy, z) {
-  const y = Math.abs(yy);
-  const near = Math.min(Math.abs(wheelCut(x, y, z, AXLE_FRONT, 5.45)), Math.abs(wheelCut(x, y, z, AXLE_REAR, 5.55)));
-  return near < 0.16 || (Math.abs(archVent(x, y, z)) < 0.12 && z > 7);
-}
+/**
+ * Closes the housings off from below, or the road would show past a wheel that
+ * hangs. No wider than this: a wheel that steers must not turn into it.
+ */
+export const LINERS = [[AXLE_FRONT, 9.1], [AXLE_REAR, 9.1]].flatMap(([x, y]) => [1, -1].map((side) => ({ x: [x - 5, x + 5], y: [6.9 * side, y * side], z: 2.4 })));
 
 /** Rear wing: a slim swept plane on two pylons, held between end plates. */
 export function wing(x, yy, z) {

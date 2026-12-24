@@ -73,7 +73,6 @@ export class StuntWorld implements World {
   }
 
   prepare(seen: Rect, cars: readonly CarPose[], time: number): Rect | null {
-    this.lot.watch(cars);
     const changed = this.stream(seen);
     this.life.move(seen, grow(seen, KEEP), cars, time);
     if (changed) {

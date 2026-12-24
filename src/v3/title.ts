@@ -29,8 +29,8 @@ const TOWER = { x: 948, y: 2176, top: 206 };
 const ROW = 2664;
 const TRAVEL = 0.14;
 const SLIP = 0.64;
-/** The body leans far enough to be seen from above. From the roadside this share of it says the same. */
-const LEAN = 0.5;
+/** The body leans far enough to be seen from above. From the roadside this share of it says the same, and it sits this much closer to its wheels. */
+const LEAN = 0.32, SETTLED = 0.5;
 const RADIUS = 84;
 /** Speed in units a step, how finely the way in is drawn, and its length: straight, throwing the tail out, holding it. */
 const SPEED = 15;
@@ -126,13 +126,12 @@ export class TitlePicture {
       const contact = rig.step(motion);
       rubber.step();
       effects.step(motion, 'road', contact);
-      // The pen draws up to the step before: one more brings the marks right under the tyres
-      if (i === STEPS - 1) effects.step({ ...motion, x: x + Math.cos(way) * STRIDE, y: y + Math.sin(way) * STRIDE }, 'road', contact);
     });
+    rubber.finish();
     // Ink that has dried: nothing of it is still being drawn
     rubber.step();
     const leaning = rig.pose(1);
-    this.pose = { ...leaning, x, y, angle: heading, roll: leaning.roll * LEAN };
+    this.pose = { ...leaning, x, y, angle: heading, roll: leaning.roll * LEAN, heave: leaning.heave - SETTLED, blur: 0 };
     // The marks are real, but the smoke from here on is thrown by a car that holds still
     smoke.clear();
     chips.clear();

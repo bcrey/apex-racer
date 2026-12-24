@@ -1,7 +1,7 @@
 // The hero car: mesh, wheels and paint shader. Poses come from carRig.ts.
 import { CAR_MESH_BASE64, CAR_MESH_SCALE } from './carMeshData';
 import { createBuffer, createVertexArray, Program, textureFromCanvas, type GL } from './gl';
-import { paintLivery, SHEET_NOSE, SHEET_SCALE, SHEET_SIDE, SHEET_SIZE, SHEET_TAIL, SHEET_TOP } from './livery';
+import { paintLivery, SHEET_SCALE, SHEET_SIDE, SHEET_SIZE, SHEET_TAIL, SHEET_TOP } from './livery';
 import { liveryFor, rgb } from './look';
 import { APICE } from './type/apice';
 import { LIGHTING, PRECISION, SHADOW_FLOOR, SHADOW_FRAGMENT, SHADOW_POSITION, SHADOW_RANGE } from './shaders';
@@ -39,6 +39,11 @@ export type CarPose = {
   blur: number;
   /** Suspension droop per wheel when the car is off the ground. */
   droop: number;
+  /**
+   * How far it is above whatever is right below it, once it is in the air. Its shadow falls from down there: one shadow,
+   * the shape of the car, that shows where it will come down and meets the wheels when it does.
+   */
+  aloft?: number;
   brake: number;
   lamps: number;
   color: string;
@@ -71,6 +76,15 @@ float cover(vec3 car) {
     open += texture(uShadowMap, vec3((p.xy - uShear * p.z - uShadowRect.xy) * uShadowRect.zw, 1.0 - (p.z + 1.1 + ${SHADOW_FLOOR.toFixed(1)}) / ${SHADOW_RANGE.toFixed(1)}));
   }
   return 1.0 - open * 0.2;
+}
+`;
+/** Its own shade is where its shadow falls from. High up only what is taller still can put it in the shade. */
+const CARLIGHT = `
+uniform float uAloft;
+float carlight(vec3 p, float rough) {
+  float own = smoothstep(40.0, 10.0, uAloft);
+  float sun = own < 1.0 ? sunlight(p, rough) : 1.0;
+  return own > 0.0 ? mix(sun, sunlight(p - vec3(0.0, 0.0, uAloft), rough), own) : sun;
 }
 `;
 const LIFT = `color *= mix(vec3(1.0), vec3(1.55, 1.55, 1.2), vCover * (1.0 - sun) * (1.0 - uNight));`;
@@ -130,12 +144,34 @@ const ghostInk = (across: string) => `
 
 const CREAM = 'const vec3 CREAM = vec3(0.985, 0.945, 0.845);';
 
+/**
+ * A headlamp: a drop of glass let into the crown of the wing, round in front
+ * and drawn out to a point behind, with two lamps in it. The wing turns from
+ * top to nose right there, so it is laid on slantwise, from ahead and above.
+ * Gives the distance to the edge of the glass, and to the rim of either lamp.
+ */
+const HEADLAMP = `
+vec2 headlamp(vec3 p) {
+  const float ROUND = 1.72, POINT = 0.3, LONG = 4.9;
+  const float SLOPE = (ROUND - POINT) / LONG;
+  vec2 q = vec2(abs(p.y), (p.x - p.z) * 0.7071) - vec2(9.3, 10.9);
+  q = vec2(dot(q, vec2(0.963, 0.271)), dot(q, vec2(0.271, -0.963)));
+  float lampRim = min(abs(length(q) - 1.12), abs(length(q - vec2(0.0, 2.25)) - 0.68));
+  q.x = abs(q.x);
+  vec2 side = vec2(sqrt(1.0 - SLOPE * SLOPE), SLOPE);
+  float along = dot(q, vec2(-side.y, side.x));
+  float edge = along < 0.0 ? length(q) - ROUND : along > side.x * LONG ? length(q - vec2(0.0, LONG)) - POINT : dot(q, side) - ROUND;
+  return vec2(edge, lampRim);
+}
+`;
+
 /** Where the driver's initials go on the roof: corner and size, in car units. */
 const NAME_BOX = { x: -6.3, y: -2.6, length: 9.4, height: 5.2 };
 
 const BODY_FRAGMENT = `
 ${PRECISION}
 ${LIGHTING}
+${CARLIGHT}
 in vec3 vWorld;
 in vec3 vNormal;
 in vec3 vLocal;
@@ -158,6 +194,7 @@ out vec4 outColor;
 
 const vec3 BLACK = vec3(0.125, 0.105, 0.165);
 ${CREAM}
+${HEADLAMP}
 
 void main() {
   vec3 n = normalize(vNormal);
@@ -171,23 +208,33 @@ void main() {
   if (vMaterial == ${MATERIAL.body}) {
     vec2 top = ${sheetUv(SHEET_TOP, 'vLocal.x', 'vLocal.y', false)};
     vec2 side = ${sheetUv(SHEET_SIDE, 'vLocal.x', 'vLocal.z', true)};
-    vec2 nose = ${sheetUv(SHEET_NOSE, 'vLocal.y', 'vLocal.z', true)};
     vec2 tail = ${sheetUv(SHEET_TAIL, 'vLocal.y', 'vLocal.z', true)};
     bool above = local.z > 0.40;
-    bool flank = abs(local.y) > abs(local.x);
-    vec2 uv = above ? top : flank ? side : local.x > 0.0 ? nose : tail;
+    // The ends start at the corners: the lip of an arch faces forwards too, but belongs to the side
+    bool flank = abs(local.y) > abs(local.x) || abs(vLocal.x) < 21.0;
+    vec2 uv = above ? top : flank ? side : tail;
     // Gradients of the drawing in use, so its blur does not jump at the joins
-    vec2 gx = above ? dFdx(top) : flank ? dFdx(side) : dFdx(nose);
-    vec2 gy = above ? dFdy(top) : flank ? dFdy(side) : dFdy(nose);
+    vec2 gx = above ? dFdx(top) : flank ? dFdx(side) : dFdx(tail);
+    vec2 gy = above ? dFdy(top) : flank ? dFdy(side) : dFdy(tail);
     m1 = textureGrad(uSheet1, uv, gx, gy).rgb;
     m2 = textureGrad(uSheet2, uv, gx, gy).rgb;
+    // Nothing is drawn on the nose, and the side windows are in the cabin, not in the wings that stand in front of it
+    if (!above && (flank ? vLocal.z > 8.6 && abs(vLocal.y) > 8.6 : local.x > 0.0)) m1 = m2 = vec3(0.0);
+    vec2 lamp = headlamp(vLocal);
+    float fine = fwidth(lamp.x);
+    if (vLocal.x > 15.0 && local.x + local.z > 0.25) {
+      float glass = smoothstep(fine, -fine, lamp.x), rim = smoothstep(0.07 + fine, 0.07 - fine, lamp.y) * min(1.0, 0.24 / fine);
+      m1 *= 1.0 - smoothstep(0.32 + fine, 0.32 - fine, lamp.x);
+      m1.g = max(m1.g, max(smoothstep(0.32 + fine, 0.32 - fine, lamp.x) * (1.0 - glass), rim * glass));
+      m2 = mix(m2, vec3(1.0, 0.0, 0.0), glass * (1.0 - rim));
+    }
     vec2 at = (vLocal.xy - vec2(${NAME_BOX.x.toFixed(2)}, ${NAME_BOX.y.toFixed(2)})) / vec2(${NAME_BOX.length.toFixed(2)}, ${NAME_BOX.height.toFixed(2)});
     if (above && vLocal.z > 11.5 && at.x > 0.0 && at.x < 1.0) name = texture(uName, clamp(at, 0.0, 1.0)).a;
   }
 
   // Paint is smooth: the crayon only shows where one tone meets the next
   float grain = (texture(uGrain, vLocal.xy * 0.052 + vLocal.z * vec2(0.031, 0.023)).r - 0.5) * 0.5;
-  float sun = moonlit(smoothstep(0.25, 0.75, sunlight(vWorld + n * 0.9, 0.5) + grain * 0.4));
+  float sun = moonlit(smoothstep(0.25, 0.75, carlight(vWorld + n * 0.9, 0.5) + grain * 0.4));
 
   vec3 base = uPaint;
   float gloss = 1.0;
@@ -300,6 +347,7 @@ void main() {
 const WHEEL_FRAGMENT = `
 ${PRECISION}
 ${LIGHTING}
+${CARLIGHT}
 in vec3 vWorld;
 in vec3 vNormal;
 in vec3 vLocal;
@@ -314,7 +362,7 @@ ${CREAM}
 void main() {
   vec3 n = normalize(vNormal);
   float grain = texture(uGrain, vLocal.xz * 0.05 + vLocal.y * 0.03).r - 0.5;
-  float sun = moonlit(sunlight(vWorld + n * 0.8, 1.2));
+  float sun = moonlit(carlight(vWorld + n * 0.8, 1.2));
   float r = length(vLocal.xz);
   float a = atan(vLocal.z, vLocal.x) + vSpin;
   vec3 base = vec3(0.17, 0.145, 0.205);
@@ -328,7 +376,8 @@ void main() {
     // Five spokes over a dark barrel; the hub stays solid
     float spoke = cos(a * 5.0);
     float width = mix(0.28, -0.25, smoothstep(0.7, 2.9, r));
-    float on = mix(smoothstep(width - 0.12, width + 0.12, spoke), 0.62, uBlur);
+    float soft = max(0.03, fwidth(spoke));
+    float on = mix(smoothstep(width - soft, width + soft, spoke), 0.62, uBlur);
     on = max(on, 1.0 - smoothstep(0.85, 1.05, r));
     on = max(on, smoothstep(2.55, 2.7, r));
     base = mix(vec3(0.10, 0.09, 0.14), uRim, on);
@@ -492,7 +541,7 @@ export class CarModel {
     return texture;
   }
 
-  private placeBody(program: Program, pose: CarPose) {
+  private placeBody(program: Program, pose: CarPose, lower = 0) {
     const m = bodyMatrix(pose.angle, pose.lie.pitch + pose.pitch, pose.lie.roll + pose.roll);
     const lift = Math.max(-pose.pitch * LIFT_IN_DIVE, pose.pitch * LIFT_IN_SQUAT) + Math.abs(pose.roll) * LIFT_IN_LEAN;
     const ahead = -pose.pitch * SURGE, aside = pose.roll * SWAY;
@@ -500,17 +549,17 @@ export class CarModel {
     const at = [
       pose.x - m[6] * ROLL_CENTRE + m[0] * ahead + m[3] * aside,
       pose.y - m[7] * ROLL_CENTRE + m[1] * ahead + m[4] * aside,
-      pose.z + pose.heave + lift + ROLL_CENTRE - m[8] * ROLL_CENTRE,
+      pose.z - lower + pose.heave + lift + ROLL_CENTRE - m[8] * ROLL_CENTRE,
     ];
     const s = CAR_MESH_SCALE;
     this.gl.uniformMatrix3fv(program.location('uBody'), false, m.map((v) => v * s));
     program.f3('uBodyAt', at);
   }
 
-  private placeWheels(program: Program, pose: CarPose) {
+  private placeWheels(program: Program, pose: CarPose, lower = 0) {
     const m = bodyMatrix(pose.angle, pose.lie.pitch, pose.lie.roll);
     this.gl.uniformMatrix3fv(program.location('uCar'), false, m);
-    program.f3('uCarAt', [pose.x, pose.y, pose.z]);
+    program.f3('uCarAt', [pose.x, pose.y, pose.z - lower]);
     const z = WHEEL_RADIUS - pose.droop;
     // Inside and outside wheels turn by slightly different amounts
     const inner = pose.steer * 1.12, outer = pose.steer * 0.9;
@@ -533,14 +582,14 @@ export class CarModel {
     setUniforms(bodyShadow.use());
     for (const pose of poses) {
       if (pose.ghost) continue;
-      this.placeBody(bodyShadow, pose);
+      this.placeBody(bodyShadow, pose, pose.aloft);
       gl.drawElements(gl.TRIANGLES, this.bodyCount, gl.UNSIGNED_SHORT, 0);
     }
     gl.bindVertexArray(this.wheel);
     setUniforms(wheelShadow.use());
     for (const pose of poses) {
       if (pose.ghost) continue;
-      this.placeWheels(wheelShadow, pose);
+      this.placeWheels(wheelShadow, pose, pose.aloft);
       gl.drawElementsInstanced(gl.TRIANGLES, this.wheelCount, gl.UNSIGNED_SHORT, 0, 4);
     }
   }
@@ -574,7 +623,7 @@ export class CarModel {
     setUniforms(wheel.use());
     for (const pose of poses) {
       this.placeWheels(wheel, pose);
-      wheel.f2('uSpin', pose.spinFront, pose.spinRear).f('uBlur', pose.blur).f3('uRim', RIM).f('uGhost', pose.ghost ?? 0);
+      wheel.f2('uSpin', pose.spinFront, pose.spinRear).f('uBlur', pose.blur).f3('uRim', RIM).f('uGhost', pose.ghost ?? 0).f('uAloft', pose.aloft ?? 0);
       gl.drawElementsInstanced(gl.TRIANGLES, this.wheelCount, gl.UNSIGNED_SHORT, 0, 4);
     }
 
@@ -591,7 +640,7 @@ export class CarModel {
       gl.activeTexture(gl.TEXTURE6);
       gl.bindTexture(gl.TEXTURE_2D, name);
       body.f3('uPaint', rgb(livery.body)).f3('uBand', rgb(livery.band)).f3('uNumber', rgb(livery.ink))
-        .f('uBrake', pose.brake).f('uLamps', pose.lamps).f('uGhost', pose.ghost ?? 0);
+        .f('uBrake', pose.brake).f('uLamps', pose.lamps).f('uGhost', pose.ghost ?? 0).f('uAloft', pose.aloft ?? 0);
       gl.drawElements(gl.TRIANGLES, this.bodyCount, gl.UNSIGNED_SHORT, 0);
     }
     gl.bindVertexArray(null);

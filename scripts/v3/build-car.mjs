@@ -1,7 +1,7 @@
 // Turns carShape.mjs into triangles: samples the shape on a grid, places one
 // vertex per surface cell where the surface really is (dual contouring, so
-// edges stay crisp), then thins the mesh out with Blender's decimator and
-// writes it in the compact form the game loads.
+// edges stay crisp), thins the mesh out with Blender's decimator, cuts the
+// openings out of what is left and writes it in the compact form the game loads.
 //
 //   node scripts/v3/build-car.mjs        (needs Blender on the PATH)
 import { execFileSync } from 'node:child_process';
@@ -97,27 +97,59 @@ function polygonise(f, [min, max], h) {
   return { verts, quads };
 }
 
-function decimate(name, mesh, triangles, symmetric) {
+/** A cut as a closed solid. Both ends and every side face outwards. */
+function solidCut({ axis, outline, from, to }, side) {
+  const place = ([u, v], w) => (axis === 'x' ? [w, u, v] : axis === 'y' ? [u, w * side, v] : [u, v * side, w]);
+  const n = outline.length;
+  const verts = [...outline.map((p) => place(p, from)), ...outline.map((p) => place(p, to))];
+  const quads = outline.map((_, i) => [i, (i + 1) % n, n + ((i + 1) % n), n + i]);
+  quads.push(outline.map((_, i) => n - 1 - i), outline.map((_, i) => n + i));
+  // The axes swap hands: x and z keep the outline's turn, y mirrors it, and so does the other side of the car
+  const mirrored = (axis === 'y') !== (side < 0);
+  return { verts, quads: mirrored ? quads.map((q) => [...q].reverse()) : quads };
+}
+
+function decimate(name, mesh, triangles, symmetric, cuts = []) {
   const input = path.join(tmp, `${name}.json`);
   const output = path.join(tmp, `${name}.out.json`);
-  writeFileSync(input, JSON.stringify(mesh));
+  writeFileSync(input, JSON.stringify({ ...mesh, cuts }));
   const py = `
-import bpy, json
+import bpy, bmesh, json
 bpy.ops.wm.read_factory_settings(use_empty=True)
 data = json.load(open(${JSON.stringify(input)}))
-me = bpy.data.meshes.new("part"); me.from_pydata(data["verts"], [], data["quads"]); me.update()
-ob = bpy.data.objects.new("part", me); bpy.context.collection.objects.link(ob)
+def solid(name, verts, faces):
+    me = bpy.data.meshes.new(name); me.from_pydata(verts, [], faces); me.update()
+    me.materials.append(bpy.data.materials.new(name))
+    ob = bpy.data.objects.new(name, me); bpy.context.collection.objects.link(ob)
+    return ob
+ob = solid("part", data["verts"], data["quads"])
+me = ob.data
 bpy.context.view_layer.objects.active = ob
 tris = sum(len(p.vertices) - 2 for p in me.polygons)
 mod = ob.modifiers.new("thin", "DECIMATE"); mod.ratio = min(1.0, ${triangles} / tris)
 mod.use_symmetry = ${symmetric ? 'True' : 'False'}; mod.symmetry_axis = "Y"; mod.use_collapse_triangulate = True
 bpy.ops.object.modifier_apply(modifier="thin")
+for i, c in enumerate(data["cuts"]):
+    knife = solid("cut%d" % i, c["verts"], c["quads"])
+    mod = ob.modifiers.new("cut", "BOOLEAN"); mod.operation = "DIFFERENCE"; mod.solver = "EXACT"; mod.object = knife; mod.material_mode = "TRANSFER"
+    bpy.ops.object.modifier_apply(modifier="cut")
+bm = bmesh.new(); bm.from_mesh(ob.data)
+if data["cuts"]:
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.004)
+bmesh.ops.triangulate(bm, faces=bm.faces, quad_method="BEAUTY", ngon_method="BEAUTY")
+bm.to_mesh(ob.data); bm.free()
 me = ob.data
-json.dump({"verts": [list(v.co) for v in me.vertices], "tris": [list(p.vertices) for p in me.polygons if len(p.vertices) == 3]}, open(${JSON.stringify(output)}, "w"))
+bare = [i for i, m in enumerate(me.materials) if m and m.name.startswith("cut")]
+open_edges = {}
+for p in me.polygons:
+    for k in p.edge_keys: open_edges[k] = open_edges.get(k, 0) + 1
+print("CLOSED", sum(1 for n in open_edges.values() if n != 2), "edges do not join two faces")
+json.dump({"verts": [list(v.co) for v in me.vertices], "tris": [list(p.vertices) for p in me.polygons], "cut": [p.material_index in bare for p in me.polygons]}, open(${JSON.stringify(output)}, "w"))
 `;
   const script = path.join(tmp, `${name}.py`);
   writeFileSync(script, py);
-  execFileSync('blender', ['-b', '--factory-startup', '-P', script], { stdio: 'pipe' });
+  const said = execFileSync('blender', ['-b', '--factory-startup', '-P', script], { stdio: 'pipe', encoding: 'utf8' });
+  console.log(name.padEnd(8), /CLOSED (.*)/.exec(said)?.[1] ?? said);
   return JSON.parse(readFileSync(output, 'utf8'));
 }
 
@@ -125,7 +157,7 @@ json.dump({"verts": [list(v.co) for v in me.vertices], "tris": [list(p.vertices)
 export const MATERIAL = { body: 0, wing: 1, trim: 2, mirror: 3, pipe: 4, plate: 5, well: 6 };
 
 const parts = [
-  { name: 'body', f: shape.body, box: [[-25, -14.4, 0.8], [26, 14.4, 15.4]], h: 0.36, tris: 10400, symmetric: true, inner: shape.isWell },
+  { name: 'body', f: shape.shell, box: [[-25, -14.4, 0.8], [26, 14.4, 15.4]], h: 0.36, tris: 9000, symmetric: true, cuts: shape.CUTS.flatMap((c) => (c.both ? [1, -1] : [1]).map((side) => solidCut(c, side))) },
   { name: 'wing', f: shape.wing, box: [[-27, -13, 8.4], [-16, 13, 17.4]], h: 0.2, tris: 760, symmetric: true },
   { name: 'plate', f: shape.plates, box: [[-26, -12.6, 11.6], [-18, 12.6, 17]], h: 0.2, tris: 280, symmetric: true },
   { name: 'trim', f: shape.trim, box: [[-25, -13, 0.6], [26, 13, 5.2]], h: 0.24, tris: 640, symmetric: true },
@@ -136,12 +168,14 @@ const parts = [
 const positions = [], normals = [], meta = [], indices = [];
 for (const part of parts) {
   const raw = polygonise(part.f, part.box, part.h);
-  const mesh = decimate(part.name, raw, part.tris, part.symmetric);
+  const mesh = decimate(part.name, raw, part.tris, part.symmetric, part.cuts);
   const index = new Map();
-  for (const tri of mesh.tris) {
+  for (const [face, tri] of mesh.tris.entries()) {
     const p = tri.map((i) => mesh.verts[i]);
     const c = [0, 1, 2].map((k) => (p[0][k] + p[1][k] + p[2][k]) / 3);
-    const material = part.inner?.(...c) ? MATERIAL.well : MATERIAL[part.name];
+    const material = mesh.cut[face] ? MATERIAL.well : MATERIAL[part.name];
+    // What the knife left faces the other way: into the opening
+    const f = mesh.cut[face] ? (...q) => -shape.cut(...q) : part.f;
     const corners = tri.map((vi, k) => {
       // Sample the surface direction a little way into this face, so faces
       // either side of a hard edge get their own normal and the edge stays hard
@@ -149,9 +183,9 @@ for (const part of parts) {
       const len = Math.hypot(c[0] - q[0], c[1] - q[1], c[2] - q[2]) || 1;
       const step = Math.min(0.35, len * 0.5) / len;
       const at = q.map((v, a) => v + (c[a] - v) * step);
-      const d = part.f(...at);
-      const g0 = gradient(part.f, ...at, 0.08);
-      const n = gradient(part.f, at[0] - g0[0] * d, at[1] - g0[1] * d, at[2] - g0[2] * d, 0.08);
+      const d = f(...at);
+      const g0 = gradient(f, ...at, 0.08);
+      const n = gradient(f, at[0] - g0[0] * d, at[1] - g0[1] * d, at[2] - g0[2] * d, 0.08);
       const key = `${vi}|${material}|${n.map((v) => Math.round(v * 5)).join(',')}`;
       let id = index.get(key);
       if (id === undefined) {
@@ -166,15 +200,25 @@ for (const part of parts) {
     const n = [0, 1, 2].map((k) => normals[corners[0] * 3 + k] + normals[corners[1] * 3 + k] + normals[corners[2] * 3 + k]);
     const u = [0, 1, 2].map((k) => p[1][k] - p[0][k]);
     const w = [0, 1, 2].map((k) => p[2][k] - p[0][k]);
-    const face = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
-    const outward = face[0] * n[0] + face[1] * n[1] + face[2] * n[2] > 0;
+    const flat = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+    const outward = flat[0] * n[0] + flat[1] * n[1] + flat[2] * n[2] > 0;
     indices.push(...(outward ? corners : [corners[0], corners[2], corners[1]]));
   }
   console.log(part.name.padEnd(8), 'triangles', mesh.tris.length);
 }
 
+for (const { x, y, z } of shape.LINERS) {
+  const id = positions.length / 3;
+  for (const [a, b] of [[x[0], y[0]], [x[1], y[0]], [x[1], y[1]], [x[0], y[1]]]) {
+    positions.push(a, b, z); normals.push(0, 0, 1); meta.push(MATERIAL.well, 255);
+  }
+  const quad = [0, 1, 2, 0, 2, 3];
+  indices.push(...(y[1] > y[0] ? quad : quad.reverse()).map((i) => id + i));
+}
+
 // Baked ambient occlusion: how much sky each point sees past the rest of the car
-const solid = (x, y, z) => Math.min(shape.body(x, y, z), shape.wing(x, y, z), shape.trim(x, y, z), shape.mirrors(x, y, z));
+const body = (x, y, z) => Math.max(shape.shell(x, y, z), -shape.cut(x, y, z));
+const solid = (x, y, z) => Math.min(body(x, y, z), shape.wing(x, y, z), shape.trim(x, y, z), shape.mirrors(x, y, z));
 const rays = [];
 for (let i = 0; i < 64; i++) {
   const z = 1 - (i + 0.5) / 34;
