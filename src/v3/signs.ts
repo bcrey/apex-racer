@@ -501,12 +501,6 @@ function gantry(c: Ctx) {
   letter(c, 'CAPO APICE', 550, 82, { cap: 64, ink: cream, align: 'center', fill: 710 });
 }
 
-function finishBanner(c: Ctx) {
-  shape(c, cream, (p) => p.rect(0, 0, 600, 100));
-  for (const y of [0, 80]) chequer(c, 0, y, 60, 2, 10);
-  letter(c, 'ARRIVO', 300, 73, { cap: 46, ink: vermilion, align: 'center', fill: 360 });
-}
-
 /** Along the grandstand roof: "sea stand". */
 function grandstand(c: Ctx) {
   shape(c, navy, (p) => p.rect(0, 0, 800, 100));
@@ -546,41 +540,6 @@ const bedSheet = (words: string, width: number, ground: Ink, ink: Ink): Layout =
   [...words].forEach((char, i) => place(c, 28 + starts[i], 79 + Math.sin(i * 2.3) * 5, 1 + Math.sin(i * 5.1) * 0.08, (l) => letter(l, char, 0, 0, { cap: 60, ink }), Math.sin(i * 1.7) * 0.07));
 };
 
-const flags = {
-  /** The driving club: an apex, clipped. */
-  flagApice(c) {
-    shape(c, cream, (p) => p.rect(0, 0, 150, 100));
-    shape(c, vermilion, (p) => {
-      p.moveTo(8, 100); p.lineTo(62, 0); p.lineTo(94, 0); p.lineTo(148, 100); p.lineTo(108, 100); p.lineTo(78, 40); p.lineTo(48, 100);
-    });
-    dot(c, navy, 78, 82, 13);
-  },
-  flagChequer(c) { chequer(c, 0, 0, 6, 4, 25); },
-  flagMare(c) {
-    shape(c, teal, (p) => p.rect(0, 0, 150, 100));
-    line(c, cream, 9, (p) => {
-      for (const y of [28, 52, 76]) waves(p, -10, y, 5, 34, 20);
-    });
-  },
-  flagSole(c) {
-    shape(c, mustard, (p) => p.rect(0, 0, 150, 100));
-    shape(c, vermilion, (p) => p.arc(75, 100, 44, Math.PI, 0));
-    line(c, vermilion, 9, (p) => {
-      for (let i = 1; i < 8; i++) {
-        const a = Math.PI + (i / 8) * Math.PI;
-        p.moveTo(75 + Math.cos(a) * 56, 100 + Math.sin(a) * 56);
-        p.lineTo(75 + Math.cos(a) * 82, 100 + Math.sin(a) * 82);
-      }
-    }, 'butt');
-  },
-} satisfies Record<string, Layout>;
-
-/** A disc for a race number, on nothing. */
-function roundel(c: Ctx) {
-  dot(c, cream, 50, 50, 48);
-  line(c, navy, 3, (p) => p.arc(50, 50, 42.5, 0, Math.PI * 2));
-}
-
 // ------------------------------------------------------- paint on the ground
 // White on nothing. The ground shader picks the colour and wears the edges.
 
@@ -588,27 +547,7 @@ const WHITE = '#fff';
 /** Capitals cut to the sheet: their tops and bottoms touch its edges. */
 const painted = (word: string, track = 0): Layout => (c) => { letter(c, word, 2, 97.5, { cap: 95, ink: WHITE, track }); };
 
-const arrows = {
-  /** Straight on. */
-  paintArrow(c) {
-    shape(c, WHITE, (p) => {
-      p.moveTo(50, 2); p.lineTo(88, 48); p.lineTo(62, 48); p.lineTo(62, 98); p.lineTo(38, 98); p.lineTo(38, 48); p.lineTo(12, 48);
-    });
-  },
-  /** Bends right; flip it for a left-hander. */
-  paintTurn(c) {
-    line(c, WHITE, 23, (p) => { p.moveTo(26, 98); p.lineTo(26, 72); p.arc(60, 72, 34, Math.PI, Math.PI * 1.5); p.lineTo(66, 38); }, 'butt');
-    shape(c, WHITE, (p) => { p.moveTo(62, 4); p.lineTo(98, 38); p.lineTo(62, 72); });
-  },
-  /** Three chevrons pointing up. */
-  paintChevrons(c) {
-    for (const y of [4, 36, 68]) {
-      shape(c, WHITE, (p) => { p.moveTo(6, y + 28); p.lineTo(50, y); p.lineTo(94, y + 28); p.lineTo(72, y + 28); p.lineTo(50, y + 14); p.lineTo(28, y + 28); });
-    }
-  },
-} satisfies Record<string, Layout>;
-
-const WORDS = { paintApice: 'CAPO APICE', paintOrso: 'ORSO', paintRondine: 'RONDINE', paintLido: 'LIDO' } as const;
+const WORDS = { paintApice: 'CAPO APICE', paintRondine: 'RONDINE' } as const;
 
 // -------------------------------------------------------------------- sheet
 
@@ -616,8 +555,8 @@ type BoxId = `box${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10}`;
 type PostId = `post${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14}`;
 export type SignId =
   | SponsorId | `${SponsorId}Hoarding`
-  | 'gantry' | 'arrivo' | 'tribuna' | 'roundel' | 'ciaoMamma' | 'daiGas' | BoxId | PostId | `count${1 | 2 | 3}`
-  | keyof typeof flags | keyof typeof arrows | keyof typeof WORDS;
+  | 'gantry' | 'tribuna' | 'ciaoMamma' | 'daiGas' | BoxId | PostId | `count${1 | 2 | 3}`
+  | keyof typeof WORDS;
 
 /** Where a sign is on the sheet (v0 is its top edge), and its width over its height. */
 export type Sign = { u0: number; v0: number; u1: number; v1: number; aspect: number };
@@ -639,7 +578,6 @@ function listSigns(measure: Ctx): Entry[] {
   return [
     { id: 'gantry', aspect: 11, pixels: 184, draw: gantry },
     { id: 'tribuna', aspect: 8, pixels: 148, draw: grandstand },
-    { id: 'arrivo', aspect: 6, pixels: 128, draw: finishBanner },
     { id: 'ciaoMamma', aspect: 6.6, pixels: 96, draw: bedSheet('CIAO MAMMA', 660, cream, vermilion) },
     { id: 'daiGas', aspect: 4.6, pixels: 96, draw: bedSheet('DAI GAS!', 460, mustard, navy) },
     ...SPONSORS.flatMap((id): Entry[] => [
@@ -649,9 +587,6 @@ function listSigns(measure: Ctx): Entry[] {
     ...(Object.keys(WORDS) as (keyof typeof WORDS)[]).map((id): Entry => ({
       id, aspect: (setWord(measure, WORDS[id], { cap: 95, ink: WHITE }).width + 4) / 100, pixels: 128, open: true, draw: painted(WORDS[id]),
     })),
-    ...(Object.keys(arrows) as (keyof typeof arrows)[]).map((id): Entry => ({ id, aspect: 1, pixels: 128, open: true, draw: arrows[id] })),
-    { id: 'roundel', aspect: 1, pixels: 128, open: true, draw: roundel },
-    ...(Object.keys(flags) as (keyof typeof flags)[]).map((id): Entry => ({ id, aspect: 1.5, pixels: 96, draw: flags[id] })),
     ...numbered('box', 10, 96, garageNumber),
     ...numbered('post', 14, 64, marshalPost),
     ...numbered('count', 3, 112, countdown),

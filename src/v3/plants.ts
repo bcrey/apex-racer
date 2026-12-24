@@ -62,11 +62,21 @@ function growPalm(land: Scenery, x: number, y: number, random: Random, size: num
 
 /** Lemon tree: a dark ball hung with lamps of yellow. */
 export function lemon(land: Scenery, x: number, y: number, random: Random, size = 1) {
-  land.loose('tree', { x, y, half: 4 * size, height: 26 * size }, () => growLemon(land, x, y, random, size));
+  land.loose('tree', { x, y, half: 4 * size, height: 26 * size }, () => growLemon(land, x, y, 0, random, size));
 }
 
-function growLemon(land: Scenery, x: number, y: number, random: Random, size: number) {
-  const b = land.at(x, y);
+/** A small one in a clay pot, as they stand on every square and terrace in Italy. */
+export function pottedLemon(land: Scenery, x: number, y: number, random: Random) {
+  land.loose('tree', { x, y, half: 5, height: 24 }, () => {
+    const b = land.at(x, y);
+    b.ink(INK.clay).lathe([[4, 0], [5.4, 6.4], [6.2, 6.6], [6.2, 8.4], [5, 8.4], [5, 7.4]], 10, [0.4, 0.8, 0.9, 1, 1, 0.5]);
+    b.ink(INK.bark).lathe([[5, 7.4], [0, 7.6]], 10, 0.6);
+    growLemon(land, x, y, 6, random, 0.62);
+  });
+}
+
+function growLemon(land: Scenery, x: number, y: number, foot: number, random: Random, size: number) {
+  const b = land.at(x, y, foot);
   const r = between(random, 15, 19) * size, z = 17 * size + r * 0.55;
   b.ink(INK.bark).box(0, 0, 0, 3.2, 3.2, z);
   const crown = { x: 0, y: 0, z: z - r * 0.4, mix: 0.4 };

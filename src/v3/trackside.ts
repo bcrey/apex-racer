@@ -2,7 +2,7 @@
 // tents, and people everywhere there is something to see.
 import { house, stripedAwning, strut } from './buildings';
 import { INK, mixRgb, rgb, type Rgb } from './look';
-import { PARASOL_SPAN, SURFACE, type MeshBuilder, type Scenery } from './mesh';
+import { PARASOL_SPAN, SURFACE, type Scenery } from './mesh';
 import { person, SKIN } from './people';
 import { basket } from './plants';
 import type { SignRect } from './props';

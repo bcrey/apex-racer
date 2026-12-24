@@ -9,7 +9,7 @@ import { alongCorner, CORNERS, spaced, type EdgePoint } from './course';
 import { INK, mixRgb, rgb, type Rgb } from './look';
 import { kerb, KERBS } from './kerbs';
 import { SURFACE } from './mesh';
-import { agave, basket, hedge, lemon, palm, stook, vineRow } from './plants';
+import { agave, basket, hedge, lemon, palm, pottedLemon, stook, vineRow } from './plants';
 import { angler, onlookers, person, picnic, table } from './people';
 import { armco, board, bush, cypress, flag, grandstand, lampPost, olive, pine, rock, tyreWall } from './props';
 import { SPONSORS, type SignId } from './signs';
@@ -410,8 +410,9 @@ function turnOneAndTwo(site: Site) {
   crowd(site, 1436, 298, 1616, 478, -Math.PI / 4, 24, 20, true);
   crowd(site, 1735, 640, 1735, 790, EAST, 7, 12, true);
   for (const [x, y, inks] of [[1452, 352, [INK.vermilion, INK.cream]], [1576, 480, [INK.mustard, INK.cream]], [1662, 584, [INK.teal, INK.cream]]] as const) { shade(land, x, y, random, inks, 1.15, { sun: true }); site.claim(x, y, 20); }
-  for (let y = 446; y < 690; y += 48) { cypress(land, 1408 + random() * 5, y, random); site.claim(1408, y, 20); }
-  for (const [x, y] of [[1492, 470], [1560, 640], [1650, 720], [1482, 690]]) { picnic(land, x, y, random); site.claim(x, y, 30); }
+  // The camera looks along this row: any closer together and it sees a hedge
+  for (let y = 446; y < 690; y += 80) { cypress(land, 1408 + random() * 5, y, random, 0.84 + random() * 0.1); site.claim(1408, y, 20); }
+  for (const [x, y] of [[1492, 470], [1560, 640], [1650, 720], [1482, 690]]) { picnic(land, x, y, random); glow(site, x, y, 76, 0.7); site.claim(x, y, 30); }
   site.scatter(26, [1390, 320, 1760, 850], { radius: 13, height: 12, avoid: ['path', 'paved'], verge: 40 }, (x, y) => bush(land, x, y, random, 0.75, random() < 0.6 ? INK.coral : INK.cream));
 
   pines(site, 44, [1240, -760, 2520, 420], { avoid: ['sand', 'path', 'soil'], verge: 150 });
@@ -581,7 +582,7 @@ function village(site: Site) {
   // The square at the bottom of it
   fountain(land, 797, 2172, 0.9);
   for (const [x, y] of [[806, 2214], [842, 2222]]) { shade(land, x, y, random, shops[x > 820 ? 1 : 2], 0.9); table(land, x - 13, y + 4, random); }
-  for (const [x, y] of [[776, 2122], [806, 2118], [776, 2226]]) lemon(land, x, y, random, 0.62);
+  for (const [x, y] of [[776, 2122], [806, 2118], [776, 2226]]) pottedLemon(land, x, y, random);
   for (const [x, y] of [[826, 2114], [836, 2208], [900, 2210], [1000, 2222], [1044, 2222], [1052, 2110], [893, 2119]]) pot(land, x, y, random);
   onlookers(land, 886, 2226, 1000, 2230, SOUTH, 9, random, 6);
   streetLamp(site, 812, 2146);
@@ -713,13 +714,13 @@ function corniche(site: Site) {
   yacht(land, 2520, 3420, 1.9, random, { sailing: true, hull: INK.cream });
   yacht(land, 2590, 3640, 1.7, random, { sailing: true, hull: INK.vermilion, size: 0.85 });
   // Cypresses on the inside: their shadows lie across the road like the rungs of a ladder
-  for (let y = 3226; y < 3600; y += 46) { cypress(land, 1771, y, random, 0.95 + random() * 0.12); site.claim(1771, y, 14); }
+  for (let y = 3226; y < 3600; y += 78) { cypress(land, 1771, y, random, 0.84 + random() * 0.1); site.claim(1771, y, 14); }
   // Turn 9, the last hard stop, with the sea on two sides
   boards(site, outside(9, 434, 200, 0), 140);
   floodlights(site, outside(9, 427, 140, 160), 330, 70);
   flagsAlong(site, outside(9, 430, 0, 220), 92, 420);
   crowdAlong(site, outside(9, 436, 0, 230), 470, 900, 36, 12);
-  for (const x of [1802, 1904, 2018]) { shade(land, x, 4456, random, [INK.vermilion, INK.cream], 1.1, { sun: true }); site.claim(x, 4456, 20); }
+  for (const x of [1802, 1920, 2018]) { shade(land, x, 4456, random, [INK.vermilion, INK.cream], 1.1, { sun: true }); site.claim(x, 4456, 20); }
 }
 
 function spacedLine(list: readonly Pair[]): EdgePoint[] {
@@ -750,7 +751,7 @@ function villa(site: Site) {
   pool.ink(INK.cream, SURFACE.stone).lathe([[3, 2], [2, 11], [7, 13], [0, 14]], 10);
   for (const k of [-1, 1]) {
     hedge(land, 1580 + k * 34, 3744, 1580 + k * 130, 3744, random);
-    for (let i = 0; i < 4; i++) lemon(land, 1580 + k * (44 + i * 26), 3702, random, 0.62);
+    for (let i = 0; i < 4; i++) pottedLemon(land, 1580 + k * (44 + i * 26), 3702, random);
   }
   // The avenue
   for (let x = 1236; x <= 1450; x += 31) for (const y of [3540, 3596]) { cypress(land, x, y, random, 0.95); site.claim(x, y, 14); }
@@ -811,6 +812,7 @@ function point(site: Site) {
   railFence(land, [[-656, 3744], [-500, 3900]]);
   crowd(site, -658, 3752, -510, 3900, -Math.PI / 4, 14, 14, true);
   picnic(land, -596, 3936, random);
+  glow(site, -596, 3936, 76, 0.7);
   site.claim(-596, 3936, 30);
   site.scatter(40, [-1420, 3300, -300, 4300], { radius: 15, height: 14, verge: 60 }, (x, y) => (random() < 0.55 ? agave(land, x, y, random, 1.1) : bush(land, x, y, random, 0.9)));
   return beacon;
