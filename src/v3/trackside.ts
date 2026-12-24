@@ -150,7 +150,8 @@ export function marshalPost(land: Scenery, x: number, y: number, number: SignRec
     person(land, x + 19, y + 5, 0, Math.PI / 2, random, 'waves', { dress: false, shirt: INK.cream, trousers: INK.cream, hat: 'cap', hatInk: INK.vermilion, size: m });
     const f = land.at(x + 19 + 7.4 * m, y + 5.6);
     f.ink(INK.cream).box(0, 0, 20, 0.9, 0.9, 19);
-    const ink = pick(random, [INK.mustard, INK.mustard, INK.teal, INK.vermilion]);
+    // Never red: that one stops the race
+    const ink = pick(random, [INK.mustard, INK.mustard, INK.teal, INK.mustard]);
     for (let i = 0; i < 4; i++) {
       const [p, q] = [(i / 4) * 15, ((i + 1) / 4) * 15];
       const quad = [[p, 0, 28], [q, 0, 28], [q, 0, 38], [p, 0, 38]], uv = [[i / 4, 0], [(i + 1) / 4, 0], [(i + 1) / 4, 1], [i / 4, 1]];

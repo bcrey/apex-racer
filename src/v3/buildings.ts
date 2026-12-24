@@ -180,7 +180,9 @@ export function house(land: Scenery, x: number, y: number, angle: number, random
       }
     }
     top = tiledRoof(b, l, w, high, tiles, roof);
-    b.ink(wall, SURFACE.stone).box(l * between(random, -0.3, 0.3), w * between(random, -0.22, 0.05), high + 6, 6, 7, top - high + 6, darker(tiles, 0.9));
+    const [cx, cy] = [l * between(random, -0.3, 0.3), w * between(random, -0.22, 0.05)];
+    b.ink(wall, SURFACE.stone).box(cx, cy, high + 6, 6, 7, top - high + 2);
+    b.ink(darker(tiles, 0.9)).box(cx, cy, top + 8, 8.4, 9.4, 2);
   }
   return z + top;
 }
@@ -335,10 +337,14 @@ export function chapel(land: Scenery, x: number, y: number, angle: number, rando
   panel(b, 'south', f + 0.6, -width / 2, width / 2, high - 6, high - 1);
   b.ink(INK.teal);
   panel(b, 'south', f + 0.8, -8, 8, 0, 25, 0.7);
-  b.ink(INK.navy, SURFACE.window);
-  const ring: number[][] = [];
-  for (let i = 0; i < 12; i++) ring.push([-Math.cos((i / 12) * Math.PI * 2) * 7, f + 0.8, 41 + Math.sin(-(i / 12) * Math.PI * 2) * 7]);
-  b.face(ring.reverse(), 0.6, ring.map(() => [0.95, 0]));
+  const ring = (r: number, out: number) => Array.from({ length: 12 }, (_, i) => [Math.cos((i / 12) * Math.PI * 2) * -r, f + out, 41 + Math.sin((i / 12) * Math.PI * 2) * r]);
+  b.ink(INK.cream).face(ring(8.6, 0.7));
+  b.ink(INK.navy, SURFACE.window).face(ring(7, 0.9), 0.6, ring(7, 0.9).map(() => [0.95, 0]));
+  b.ink(INK.cream);
+  for (let i = 0; i < 3; i++) {
+    const [c, s] = [Math.cos((i / 3) * Math.PI), Math.sin((i / 3) * Math.PI)];
+    b.face([[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([k, o]) => [c * 7 * k - s * 0.55 * o, f + 1.1, 41 + s * 7 * k + c * 0.55 * o]));
+  }
 }
 
 /** The light on the point: banded tower, gallery and lantern, with the keeper's house. */
