@@ -2,6 +2,7 @@
 // rides the swell on its own time.
 import { strut } from './buildings';
 import { INK, mixRgb, rgb, type Rgb } from './look';
+import type { LooseShape } from './loose';
 import { SURFACE, type MeshBuilder, type Scenery, type Surface } from './mesh';
 
 type Random = () => number;
@@ -214,19 +215,26 @@ export function mooring(land: Scenery, x0: number, y0: number, z0: number, x1: n
 export function tackle(land: Scenery, x: number, y: number, random: Random, kinds: readonly ('net' | 'boxes' | 'pots' | 'rope')[]) {
   kinds.forEach((kind, i) => {
     const [px, py] = [x + (i - (kinds.length - 1) / 2) * 25 + between(random, -3, 3), y + between(random, -4, 4)];
-    const b = land.at(px, py, 0, between(random, -0.5, 0.5));
-    if (kind === 'net') heap(b, 0, 0, 0, 12, 8, 3.4, random);
+    const angle = between(random, -0.5, 0.5), [c, d] = [Math.cos(angle), Math.sin(angle)];
+    /** Something that lies there on its own, at bx, by from the middle. */
+    const put = (thing: 'box' | 'tyre', bx: number, by: number, z: number, half: LooseShape['half'], height: number, build: (b: MeshBuilder) => void) => {
+      const [wx, wy] = [px + bx * c - by * d, py + bx * d + by * c];
+      land.loose(thing, { x: wx, y: wy, z, angle, half, height }, () => build(land.at(wx, wy, z, angle)));
+    };
+    if (kind === 'net') heap(land.at(px, py, 0, angle), 0, 0, 0, 12, 8, 3.4, random);
     else if (kind === 'rope') {
-      for (const [r, z] of [[6, 0], [5.2, 1.7], [5.6, 3.4]]) b.ink(z === 1.7 ? INK.earth : INK.sand).lathe([[r, z], [r + 0.5, z + 0.9], [r, z + 1.7], [2.4, z + 1.7]], 10, [0.6, 1, 1, 0.5]);
+      put('tyre', 0, 0, 0, 6, 5, (b) => {
+        for (const [r, z] of [[6, 0], [5.2, 1.7], [5.6, 3.4]]) b.ink(z === 1.7 ? INK.earth : INK.sand).lathe([[r, z], [r + 0.5, z + 0.9], [r, z + 1.7], [2.4, z + 1.7]], 10, [0.6, 1, 1, 0.5]);
+      });
     } else if (kind === 'boxes') {
       // Shallow trays, some with fish in them and some stacked
-      for (const [bx, by, high] of [[-7, 0, 1], [4, 1.5, 2], [5, -8, 1]]) for (let k = 0; k < high; k++) {
-        b.ink(k ? INK.turquoise : INK.cream).box(bx + k, by, k * 4, 10, 7, 4, k + 1 === high ? mixRgb(rgb(INK.turquoise), rgb(INK.cream), 0.6) : INK.sand);
-        if (k + 1 === high) for (const s of [-2.6, 0, 2.6]) b.ink(INK.stain).face([[bx + k + s - 0.7, by - 2.2, k * 4 + 4.2], [bx + k + s + 0.7, by - 2.2, k * 4 + 4.2], [bx + k + s + 0.7, by + 2.2, k * 4 + 4.2], [bx + k + s - 0.7, by + 2.2, k * 4 + 4.2]]);
-      }
+      for (const [bx, by, high] of [[-7, 0, 1], [4, 1.5, 2], [5, -8, 1]]) for (let k = 0; k < high; k++) put('box', bx + k, by, k * 4, [5, 3.5], 4, (b) => {
+        b.ink(k ? INK.turquoise : INK.cream).box(0, 0, 0, 10, 7, 4, k + 1 === high ? mixRgb(rgb(INK.turquoise), rgb(INK.cream), 0.6) : INK.sand);
+        if (k + 1 === high) for (const s of [-2.6, 0, 2.6]) b.ink(INK.stain).face([[s - 0.7, -2.2, 4.2], [s + 0.7, -2.2, 4.2], [s + 0.7, 2.2, 4.2], [s - 0.7, 2.2, 4.2]]);
+      });
     } else {
       // Wicker pots, round shouldered
-      for (const [bx, by] of [[-5, 1], [4, 3], [1, -5.5]]) b.ink(mixRgb(rgb(INK.earth), rgb(INK.bark), random() * 0.5)).lathe([[4.4, 0], [4.8, 2.4], [3.4, 6], [1.6, 7], [1.3, 5.6]], 8, [0.5, 0.9, 1, 0.9, 0.3], bx, by);
+      for (const [bx, by] of [[-5, 1], [4, 3], [1, -5.5]]) put('box', bx, by, 0, 4.6, 7, (b) => b.ink(mixRgb(rgb(INK.earth), rgb(INK.bark), random() * 0.5)).lathe([[0, 0], [4.4, 0], [4.8, 2.4], [3.4, 6], [1.6, 7], [1.3, 5.6]], 8, [0.4, 0.5, 0.9, 1, 0.9, 0.3]));
     }
   });
 }
@@ -289,6 +297,10 @@ export function buoy(land: Scenery, x: number, y: number, random: Random, ink: I
 
 /** A wooden cradle holds this one up on the hard. */
 export function boatAshore(land: Scenery, x: number, y: number, angle: number, random: Random) {
+  land.loose('heavy', { x, y, angle, half: [25, 9], height: 14 }, () => cradled(land, x, y, angle, random));
+}
+
+function cradled(land: Scenery, x: number, y: number, angle: number, random: Random) {
   const b = land.at(x, y, 4, angle);
   const [ink, stripe] = pick(random, [[INK.teal, INK.cream], [INK.vermilion, INK.cream], [INK.cream, INK.navy], [INK.mustard, INK.navy]] as const);
   // Same hull, but nothing here rides the swell: phase 0 still sways, so it is left standing on dry ground

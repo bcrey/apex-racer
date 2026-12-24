@@ -130,6 +130,10 @@ function park(land: Scenery, x: number, y: number, angle: number, kind: VehicleK
 }
 /** A two-wheeled cart, waiting between its shafts or behind a donkey, and what it is loaded with. */
 export function cart(land: Scenery, x: number, y: number, angle: number, load: 'hay' | 'grapes', random: Random, donkey = true) {
+  land.loose('heavy', { x, y, angle, half: [donkey ? 48 : 34, 12], height: 20 }, () => loadCart(land, x, y, angle, load, random, donkey));
+}
+
+function loadCart(land: Scenery, x: number, y: number, angle: number, load: 'hay' | 'grapes', random: Random, donkey: boolean) {
   const b = land.at(x, y, 0, angle);
   const wood = mixRgb(rgb(INK.bark), rgb(INK.clay), 0.4);
   b.ink(wood).box(0, 0, 9, 36, 19, 2, mixRgb(rgb(INK.sand), rgb(INK.bark), 0.3));

@@ -294,8 +294,6 @@ export class Smoke {
     const width = Math.max(64, Math.round(camera.width * DETAIL)), height = Math.max(64, Math.round(camera.height * DETAIL));
     if (!this.target || this.target.width !== width || this.target.height !== height) {
       disposeTarget(gl, this.target);
-      // Not in the place of the grain, which the puffs are cut with
-      gl.activeTexture(gl.TEXTURE4);
       this.target = createColorTarget(gl, width, height, true);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.target.framebuffer);

@@ -46,6 +46,10 @@ const STOREYS: readonly (readonly (readonly [number, number, number, number])[])
 
 /** Umbrella pine: a bare trunk bent by the wind, branches reaching up out of it like a candlestick, and a wide flat crown in storeys. */
 export function pine(land: Scenery, x: number, y: number, random: Random, size = 1) {
+  land.loose('tree', { x, y, half: 5 * size, height: 78 * size }, () => growPine(land, x, y, random, size));
+}
+
+function growPine(land: Scenery, x: number, y: number, random: Random, size: number) {
   const height = between(random, 84, 112) * size, reach = between(random, 44, 62) * size;
   const bent = between(random, 10, 24) * size, aside = between(random, -6, 6) * size;
   const [lx, ly] = [WIND.x * bent - WIND.y * aside, WIND.y * bent + WIND.x * aside];
@@ -163,6 +167,10 @@ function growOlive(land: Scenery, x: number, y: number, random: Random, size: nu
 
 /** Low scrub, or oleander when given a flower colour. */
 export function bush(land: Scenery, x: number, y: number, random: Random, size = 1, flower?: string) {
+  land.loose('tree', { x, y, half: 5 * size, height: 12 * size }, () => growBush(land, x, y, random, size, flower));
+}
+
+function growBush(land: Scenery, x: number, y: number, random: Random, size: number, flower?: string) {
   const b = land.at(x, y);
   const green = mixRgb(rgb(INK.scrub), rgb(INK.pine), random() * 0.8);
   const count = 3 + Math.floor(random() * 3);
@@ -181,11 +189,11 @@ export function bush(land: Scenery, x: number, y: number, random: Random, size =
 
 /** A boulder or a run of them. */
 export function rock(land: Scenery, x: number, y: number, random: Random, size = 1) {
-  const b = land.at(x, y, -2, random() * 6.28);
+  const turn = random() * 6.28;
   const tone = mixRgb(rgb(INK.concrete), rgb(pick(random, [INK.rose, INK.sand, INK.joint])), between(random, 0.2, 0.6));
-  b.ink(tone, SURFACE.stone);
   const r = between(random, 9, 20) * size;
-  b.blob(0, 0, r * 0.25, r, r * between(random, 0.6, 0.95), r * between(random, 0.5, 0.8), { rough: 0.13, seed: Math.floor(random() * 1e6), coarse: true, under: 0.8 });
+  land.loose('heavy', { x, y, half: r * 0.8, height: r * 0.8 }, () => land.at(x, y, -2, turn).ink(tone, SURFACE.stone)
+    .blob(0, 0, r * 0.25, r, r * between(random, 0.6, 0.95), r * between(random, 0.5, 0.8), { rough: 0.13, seed: Math.floor(random() * 1e6), coarse: true, under: 0.8 }));
 }
 
 // --- Trackside -------------------------------------------------------------
@@ -235,6 +243,10 @@ export type SignRect = { u0: number; v0: number; u1: number; v1: number };
 
 /** An advertising board, 5 to 1, facing `angle` and leaning back a little. */
 export function board(land: Scenery, x: number, y: number, angle: number, sign: SignRect | null, plain: string, length = 124, height = 25, raised = 3) {
+  land.loose('panel', { x, y, angle: angle - Math.PI / 2, half: [length / 2, 4], height: raised + height }, () => putUp(land, x, y, angle, sign, plain, length, height, raised));
+}
+
+function putUp(land: Scenery, x: number, y: number, angle: number, sign: SignRect | null, plain: string, length: number, height: number, raised: number) {
   const b = land.at(x, y, 0, angle - Math.PI / 2);
   const lean = height * 0.24;
   const [w, z0, z1] = [length / 2, raised, raised + height];
@@ -247,8 +259,14 @@ export function board(land: Scenery, x: number, y: number, angle: number, sign: 
   for (let k = -1; k <= 1; k++) b.box(k * w * 0.8, -lean - 6, 0, 2, 9, raised + height * 0.6);
 }
 
-/** Flag on a pole. `wave` picks where in the wind it is. */
-export function flag(land: Scenery, x: number, y: number, z: number, height: number, inks: readonly string[], length = 26, random: Random = Math.random) {
+/** Flag on a pole, on the ground or on a roof. */
+export function flag(land: Scenery, x: number, y: number, z: number, height: number, inks: readonly string[], length = 26) {
+  const build = () => hoist(land, x, y, z, height, inks, length);
+  if (z) build();
+  else land.loose('pole', { x, y, half: 1.5, height }, build);
+}
+
+function hoist(land: Scenery, x: number, y: number, z: number, height: number, inks: readonly string[], length: number) {
   const b = land.at(x, y, z);
   b.ink(INK.cream).box(0, 0, 0, 1.4, 1.4, height);
   const parts = 6, drop = length * 0.62;
@@ -263,7 +281,6 @@ export function flag(land: Scenery, x: number, y: number, z: number, height: num
       b.face([...quad].reverse(), 1, [...uv].reverse());
     }
   }
-  void random;
 }
 
 /** Runs of seats taken by people who came together and dressed for it. */
@@ -351,25 +368,6 @@ export function grandstand(land: Scenery, x: number, y: number, angle: number, r
     }
   }
   return { back, high };
-}
-
-/** Beach umbrella or marshal's shade. */
-export function parasol(land: Scenery, x: number, y: number, random: Random, inks: readonly [string, string], size = 1) {
-  // Comes to rest on its foot and its rim
-  land.loose('pole', { x, y, half: 7 * size, height: 28 * size, rest: 0.89 }, () => openParasol(land, x, y, random, inks, size));
-}
-
-function openParasol(land: Scenery, x: number, y: number, random: Random, inks: readonly [string, string], size: number) {
-  const b = land.at(x, y, 0, random() * 6, size);
-  b.ink(INK.cream).box(0, 0, 0, 1.4, 1.4, 27);
-  const r = 17, parts = 10;
-  for (let i = 0; i < parts; i++) {
-    const [a, c] = [(i / parts) * Math.PI * 2, ((i + 1) / parts) * Math.PI * 2];
-    b.ink(inks[i % 2]);
-    const p = [Math.cos(a) * r, Math.sin(a) * r, 21], q = [Math.cos(c) * r, Math.sin(c) * r, 21];
-    b.face([p, q, [0, 0, 29]]);
-    b.face([q, p, [0, 0, 27.6]], 0.3);
-  }
 }
 
 /** Lamp post leaning over the road. Returns where its light falls. */

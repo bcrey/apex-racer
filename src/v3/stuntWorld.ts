@@ -95,8 +95,9 @@ export class StuntWorld implements World {
     if (build.length > ELSEWHERE) build = missing(soon);
     else if (build.length === 0) {
       // One at a time, closest first, well before anyone can see them
-      const [x, y] = [(seen.left + seen.right) / 2 / STUNT_CELL - 0.5, (seen.top + seen.bottom) / 2 / STUNT_CELL - 0.5];
+      const [cx, cy] = [(seen.left + seen.right) / 2, (seen.top + seen.bottom) / 2], [x, y] = [cx / STUNT_CELL - 0.5, cy / STUNT_CELL - 0.5];
       build = missing(soon).sort(([a, b], [c, d]) => Math.hypot(a - x, b - y) - Math.hypot(c - x, d - y)).slice(0, 1);
+      if (build.length === 0) this.painter.scout(cx, cy);
     }
     for (const [i, j] of build) this.cells.set(`${i},${j}`, this.raise(i, j));
 
@@ -148,9 +149,7 @@ export class StuntWorld implements World {
   get size() { return { cells: this.cells.size, triangles: this.patches.reduce((sum, p) => sum + p.count / 3, 0), marks: this.order.reduce((sum, c) => sum + c.paint.count, 0), ...this.life.size }; }
 
   drawGround(seen: Rect, grainScale: number, smoke: WebGLTexture | null, setUniforms: (program: Program) => void) {
-    const close = grow(seen, STUNT_CELL * 0.6);
-    const painted = this.order.filter(({ i, j }) => i * STUNT_CELL < close.right && (i + 1) * STUNT_CELL > close.left && j * STUNT_CELL < close.bottom && (j + 1) * STUNT_CELL > close.top);
-    this.lot.draw(seen, painted.map((c) => c.paint), grainScale, smoke, setUniforms);
+    this.lot.draw(seen, this.order.map((c) => c.paint), grainScale, smoke, setUniforms);
   }
 
   height(x: number, y: number) { return this.field.height(x, y); }

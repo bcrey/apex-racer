@@ -541,11 +541,13 @@ function fields(site: Site) {
   for (let x = -136; x < 96; x += 15) for (let y = 1920; y < 2240; y += 13) {
     const [px, py] = [x + (random() - 0.5) * 6, y + (random() - 0.5) * 5];
     if (!site.plan.inside('soil', px, py)) continue;
-    const b = land.at(px, py);
-    b.ink(INK.pine).box(0, 0, 0, 1.2, 1.2, 12);
-    b.ink(mixRgb(rgb(INK.pine), rgb(INK.meadow), random())).face([[-6, -2, 6], [6, -2, 6], [6, 2, 7], [-6, 2, 7]]);
-    b.ink(INK.mustard).lathe([[4.6, 12.4], [1.7, 14]], 7);
-    b.ink(INK.bark).lathe([[1.9, 14], [0, 14.6]], 6);
+    land.loose('pole', { x: px, y: py, half: 1.5, height: 14 }, () => {
+      const b = land.at(px, py);
+      b.ink(INK.pine).box(0, 0, 0, 1.2, 1.2, 12);
+      b.ink(mixRgb(rgb(INK.pine), rgb(INK.meadow), random())).face([[-6, -2, 6], [6, -2, 6], [6, 2, 7], [-6, 2, 7]]);
+      b.ink(INK.mustard).lathe([[4.6, 12.4], [1.7, 14]], 7);
+      b.ink(INK.bark).lathe([[1.9, 14], [0, 14.6]], 6);
+    });
   }
   site.scatter(12, [-240, 1840, 300, 2700], { radius: 24, height: 45, avoid: ['soil', 'path', 'straw', 'sand'], verge: 60 }, (x, y) => olive(land, x, y, random));
 }
@@ -555,10 +557,13 @@ function balesAlong(site: Site, line: readonly EdgePoint[]) {
   const { land, random } = site;
   let i = 0;
   for (const p of spaced(line, 18.5)) {
-    const b = land.at(p.x, p.y, 0, Math.atan2(p.ny, p.nx) + SOUTH + (random() - 0.5) * 0.1);
+    const angle = Math.atan2(p.ny, p.nx) + SOUTH + (random() - 0.5) * 0.1;
     const ink = mixRgb(rgb(INK.straw), rgb(INK.mustard), 0.25 + random() * 0.3);
-    b.ink(ink).box(0, 0, 0, 17.5, 10, 8, mixRgb(ink, rgb(INK.sand), 0.45));
-    if (i++ % 2) b.box(9, 0, 8, 17.5, 10, 8, mixRgb(ink, rgb(INK.sand), 0.45));
+    for (let k = 0; k < 1 + (i % 2); k++) {
+      const [x, y, z] = [p.x + Math.cos(angle) * 9 * k, p.y + Math.sin(angle) * 9 * k, k * 8];
+      land.loose('box', { x, y, z, angle, half: [8.75, 5], height: 8 }, () => land.at(x, y, z, angle).ink(ink).box(0, 0, 0, 17.5, 10, 8, mixRgb(ink, rgb(INK.sand), 0.45)));
+    }
+    i++;
   }
 }
 

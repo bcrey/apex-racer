@@ -587,9 +587,9 @@ export class CarModel {
     body.i('uSheet1', 4).i('uSheet2', 5).i('uName', 6);
     for (const pose of poses) {
       this.placeBody(body, pose);
-      const livery = liveryFor(pose.color);
+      const livery = liveryFor(pose.color), name = this.nameTexture(pose.initials ?? '');
       gl.activeTexture(gl.TEXTURE6);
-      gl.bindTexture(gl.TEXTURE_2D, this.nameTexture(pose.initials ?? ''));
+      gl.bindTexture(gl.TEXTURE_2D, name);
       body.f3('uPaint', rgb(livery.body)).f3('uBand', rgb(livery.band)).f3('uNumber', rgb(livery.ink))
         .f('uBrake', pose.brake).f('uLamps', pose.lamps).f('uGhost', pose.ghost ?? 0);
       gl.drawElements(gl.TRIANGLES, this.bodyCount, gl.UNSIGNED_SHORT, 0);

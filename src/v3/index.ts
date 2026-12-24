@@ -271,6 +271,7 @@ export class GraphicsV3 {
     }
     this.renderer.render({
       time: frame.time / 1000, camera: view, cars, night: this.night, cheer: clamp01(this.cheering / 60),
+      start: this.level === 'circuit' && frame.intro > 0 ? 4 - Math.ceil(frame.intro * 3) : 0,
       focus: car.destroyed ? undefined : { x: car.x, y: car.y }, lights, alpha: frame.alpha,
     });
 
