@@ -905,14 +905,19 @@ export default function App() {
   };
 
   // Each look has a HUD of its own, but the switch stays under the finger that
-  // pressed it: a panel that scrolls is scrolled to match
+  // pressed it: a panel that scrolls is scrolled to match, as far as the switch
+  // stays in sight
   useLayoutEffect(() => {
     const pressed = switchPressed.current;
     const next = findLookSwitch();
     switchPressed.current = null;
     if (!pressed || !next) return;
     const panel = next.closest('.overflow-y-auto, .v3-scroll');
-    if (panel) panel.scrollTop += next.getBoundingClientRect().top - pressed.top;
+    const box = next.getBoundingClientRect();
+    if (panel && box.top !== pressed.top) {
+      const frame = panel.getBoundingClientRect();
+      panel.scrollTop += box.top - Math.max(frame.top + 12, Math.min(pressed.top, frame.bottom - box.height - 12));
+    }
     if (pressed.focused && !next.contains(document.activeElement)) next.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true });
   }, [graphicsMode]);
 
