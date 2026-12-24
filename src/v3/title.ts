@@ -106,7 +106,7 @@ export class TitlePicture {
     this.marks = marks;
     this.size = [width, height];
     this.shot = compose(marks, width, height);
-    this.backdrop.set(marks.letters);
+    this.backdrop.set(marks.letters, window.devicePixelRatio || 1);
     const { rubber, smoke, chips } = this.renderer;
     rubber.clear();
     const { x, y } = this.shot;
@@ -136,6 +136,10 @@ export class TitlePicture {
     smoke.clear();
     chips.clear();
     smoke.size = marks.puff;
+    // It never climbs over the name
+    const camera = new Camera(), foot = Math.max(0, ...marks.letters.map((letter) => letter.foot + letter.size * 0.06));
+    camera.set(this.shot.view, width, height);
+    smoke.lid = (x, y) => camera.heightAt(x, y, foot);
     for (let i = 0; i < 190; i++) this.pour();
   }
 
@@ -187,6 +191,7 @@ export class TitlePicture {
     this.renderer.rubber.clear();
     this.renderer.smoke.clear();
     this.renderer.smoke.size = 1;
+    this.renderer.smoke.lid = null;
     this.renderer.chips.clear();
   }
 }

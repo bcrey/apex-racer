@@ -10,11 +10,12 @@ const SPIRE = [948, 2176, 206] as const;
 /** What the stylesheet asks for on real screens. */
 const SCREENS = {
   desktop: { width: 1440, height: 900, tower: { x: 639, top: 61, horizon: 378 }, car: { x: 589, y: 691, width: 532 } },
-  television: { width: 1920, height: 1080, tower: { x: 848, top: 57, horizon: 492 }, car: { x: 845, y: 845, width: 600 } },
-  laptop: { width: 1280, height: 625, tower: { x: 569, top: 54, horizon: 307 }, car: { x: 507, y: 497, width: 324 } },
-  tablet: { width: 820, height: 1180, tower: { x: 638, top: 62, horizon: 367 }, car: { x: 443, y: 690, width: 525 } },
-  phone: { width: 390, height: 844, tower: { x: 357, top: 62, horizon: 272 }, car: { x: 211, y: 392, width: 233 } },
-  'phone on its side': { width: 844, height: 390, tower: { x: 237, top: 45, horizon: 158 }, car: { x: 290, y: 306, width: 237 } },
+  television: { width: 1920, height: 1080, tower: { x: 849, top: 58, horizon: 491 }, car: { x: 858, y: 844, width: 601 } },
+  laptop: { width: 1280, height: 625, tower: { x: 575, top: 53, horizon: 309 }, car: { x: 499, y: 499, width: 323 } },
+  tablet: { width: 820, height: 1180, tower: { x: 653, top: 66, horizon: 388 }, car: { x: 443, y: 690, width: 525 } },
+  phone: { width: 390, height: 844, tower: { x: 343, top: 66, horizon: 258 }, car: { x: 211, y: 402, width: 250 } },
+  'low phone': { width: 375, height: 667, tower: { x: 328, top: 66, horizon: 248 }, car: { x: 202, y: 354, width: 206 } },
+  'phone on its side': { width: 844, height: 390, tower: { x: 237, top: 45, horizon: 158 }, car: { x: 299, y: 306, width: 237 } },
 };
 
 describe('the picture on the title', () => {
@@ -27,6 +28,13 @@ describe('the picture on the title', () => {
       const spire = camera.project(...SPIRE), middle = camera.project(x, y, 0);
       assert.ok(Math.abs(spire.x - tower.x) < 1 && Math.abs(spire.y - tower.top) < 1, `spire at ${spire.x}, ${spire.y}`);
       assert.ok(Math.abs(middle.x - car.x) < 1 && Math.abs(middle.y - car.y) < 1, `car at ${middle.x}, ${middle.y}`);
+    });
+
+    it(`knows how high something may stand before it hides a line: ${name}`, () => {
+      for (const [px, py] of [[SPIRE[0], SPIRE[1]], [x - 120, y - 30], [x, y]]) {
+        const z = camera.heightAt(px, py, tower.top);
+        assert.ok(z > 0 && Math.abs(camera.project(px, py, z).y - tower.top) < 0.5, `${z} high at ${px}, ${py}`);
+      }
     });
 
     it(`keeps the car on the road: ${name}`, () => {

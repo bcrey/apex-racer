@@ -102,6 +102,12 @@ export class Camera {
     };
   }
 
+  /** How high something standing at `x, y` can be before it reaches `py`, in CSS pixels from the top of the screen. */
+  heightAt(x: number, y: number, py: number) {
+    const m = this.matrix, k = 1 - (2 * py) / this.height;
+    return (k * (m[3] * x + m[7] * y + m[15]) - (m[1] * x + m[5] * y + m[13])) / (m[9] - k * m[11]);
+  }
+
   /** The point at height `z` seen at a place on screen (CSS pixels). At the horizon and above it, the farthest there is. */
   unproject(px: number, py: number, z = 0) {
     const nx = ((px / this.width) * 2 - 1) * (this.width / this.height) / this.focal;

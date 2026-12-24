@@ -186,6 +186,9 @@ export type PuffSeed = {
 /** The breeze, in world units per step. Flags and leaves lean the same way. */
 export const WIND = { x: 0.30, y: 0.06 };
 
+/** Grows fast at first, then slowly. `t` is the share of its life that is over. */
+const radiusAt = ({ from, to }: Puff, t: number) => from + (to - from) * (1 - (1 - Math.max(0, t)) ** 2.4);
+
 export class Smoke {
   private readonly puffs: Puff[] = [];
   private readonly data = new Float32Array(MOST * FLOATS);
@@ -199,6 +202,8 @@ export class Smoke {
   private next = 0;
   /** How large puffs are drawn: less than 1 for a picture from close by, where they would hide everything. */
   size = 1;
+  /** How high it may climb at a spot, for a picture with something above it that has to be read: from there on it spreads out instead. */
+  lid: ((x: number, y: number) => number) | null = null;
 
   constructor(private readonly gl: GL) {
     this.buffer = createBuffer(gl, gl.ARRAY_BUFFER, this.data.byteLength, gl.DYNAMIC_DRAW);
@@ -249,6 +254,11 @@ export class Smoke {
       p.x += p.vx;
       p.y += p.vy;
       p.z += p.vz;
+      const over = this.lid ? p.z + radiusAt(p, p.age / p.life) * this.size - this.lid(p.x, p.y) : 0;
+      if (over > 0) {
+        p.vz = Math.min(p.vz, 0);
+        p.z -= over * 0.2;
+      }
       this.puffs[kept++] = p;
     }
     this.puffs.length = kept;
@@ -265,8 +275,7 @@ export class Smoke {
       const t = age / p.life;
       const back = 1 - alpha;
       const x = p.x - p.vx * back, y = p.y - p.vy * back, z = p.z - p.vz * back;
-      // Grows fast at first, then slowly
-      const radius = p.from + (p.to - p.from) * (1 - (1 - t) ** 2.4);
+      const radius = radiusAt(p, t);
       const drawn = Math.max(0, 1 - age / 22);
       const at = camera.project(x, y, z);
       const reach = (radius * this.size + Math.hypot(p.trailX, p.trailY) * drawn) * at.scale + 10;

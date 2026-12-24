@@ -12,8 +12,6 @@ export type SetLetter = { text: string; x: number; foot: number; size: number };
 export type SetGull = { x: number; y: number; span: number };
 
 const GULLS = 3;
-/** Pixels of the letters' picture for each CSS pixel: coarse, so the crayon has an edge to eat into. */
-const DETAIL = 1.25;
 /** Room round the letters, and how far their shadow falls: a share of their size. */
 const ROOM = 16;
 const SHADOW = 0.035;
@@ -33,6 +31,7 @@ ${PRECISION}
 uniform sampler2D uGrain;
 uniform sampler2D uType;     // the letters, and their shadow
 uniform vec4 uTypeRect;      // left, top, 1 / size
+uniform float uWander;       // how unsteady the hand was that drew them, in CSS pixels
 uniform vec2 uSize;          // the picture, in CSS pixels
 uniform float uRatio;        // device pixels for each of those
 uniform float uHorizon;      // from the top
@@ -70,9 +69,11 @@ void main() {
 
   vec2 at = (px - uTypeRect.xy) * uTypeRect.zw;
   if (all(greaterThan(at, vec2(0.0))) && all(lessThan(at, vec2(1.0)))) {
-    vec2 type = texture(uType, at).rg + (fine.r - 0.5) * 0.30;
-    color = mix(color, mix(mix(${ink('navy')}, ${ink('deep')}, 0.30), vec3(0.045, 0.060, 0.160), uNight), smoothstep(0.42, 0.58, type.g));
-    color = mix(color, mix(${ink('cream')}, ${ink('mustard')}, uNight), smoothstep(0.42, 0.58, type.r));
+    // Drawn on the stone by hand: the edges wander by a hair, and the crayon of the shadow by a little more
+    vec2 wander = (vec2(fine.r, texture(uGrain, px.yx * 0.0019 + 0.37).r) - 0.5) * uWander * uTypeRect.zw;
+    float thrown = texture(uType, at + wander * 1.8).g, letter = texture(uType, at + wander).r;
+    color = mix(color, mix(mix(${ink('navy')}, ${ink('deep')}, 0.30), vec3(0.045, 0.060, 0.160), uNight), smoothstep(0.3, 0.7, thrown));
+    color = mix(color, mix(${ink('cream')}, ${ink('mustard')}, uNight), smoothstep(0.3, 0.7, letter));
   }
   // Gulls, two strokes of the brush each: white, shaded below, with ink on the tips of the wings
   for (int i = 0; i < ${GULLS}; i++) {
@@ -99,20 +100,22 @@ export class Backdrop {
   private readonly program: Program;
   private type: WebGLTexture | null = null;
   private readonly rect = [0, 0, 1, 1];
+  private wander = 0;
   private readonly flock = new Float32Array(GULLS * 4);
 
   constructor(private readonly gl: GL) {
     this.program = new Program(gl, 'backdrop', VERTEX, FRAGMENT);
   }
 
-  /** Sets the name. The letters come already spaced: this only prints them. */
-  set(letters: readonly SetLetter[]) {
+  /** Sets the name. The letters come already spaced: this only prints them, as sharp as a screen with this `ratio` shows them. */
+  set(letters: readonly SetLetter[], ratio: number) {
     const { gl } = this;
     if (this.type) gl.deleteTexture(this.type);
     this.type = null;
     if (letters.length === 0) return;
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d')!;
+    const detail = Math.min(3, Math.max(1.5, ratio));
     const box = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
     for (const { text, x, foot, size } of letters) {
       ctx.font = `700 ${size}px ${APICE}`;
@@ -121,20 +124,21 @@ export class Backdrop {
       box.top = Math.min(box.top, foot - size * 0.8 - ROOM);
       box.bottom = Math.max(box.bottom, foot + size * 0.1 + ROOM);
     }
-    canvas.width = Math.ceil((box.right - box.left) * DETAIL);
-    canvas.height = Math.ceil((box.bottom - box.top) * DETAIL);
+    canvas.width = Math.ceil((box.right - box.left) * detail);
+    canvas.height = Math.ceil((box.bottom - box.top) * detail);
     ctx.globalCompositeOperation = 'lighter';
     // Red for the letters and green for the shadow they throw
     for (const [color, throw_] of [['#0f0', SHADOW], ['#f00', 0]] as const) {
       ctx.fillStyle = color;
       for (const { text, x, foot, size } of letters) {
-        ctx.setTransform(DETAIL, 0, 0, DETAIL, -box.left * DETAIL, -box.top * DETAIL);
+        ctx.setTransform(detail, 0, 0, detail, -box.left * detail, -box.top * detail);
         ctx.font = `700 ${size}px ${APICE}`;
         ctx.fillText(text, x + throw_ * size, foot + throw_ * size * 0.68);
       }
     }
     this.type = textureFromCanvas(gl, canvas);
-    this.rect.splice(0, 4, box.left, box.top, DETAIL / canvas.width, DETAIL / canvas.height);
+    this.wander = Math.min(1.3, letters[0].size * 0.0048);
+    this.rect.splice(0, 4, box.left, box.top, detail / canvas.width, detail / canvas.height);
   }
 
   /** `horizon` is where the land ends, in CSS pixels from the top, and `time` is in seconds. Expects an empty vertex array to be bound. */
@@ -154,7 +158,7 @@ export class Backdrop {
     gl.activeTexture(gl.TEXTURE4);
     gl.bindTexture(gl.TEXTURE_2D, this.type);
     this.program.i('uType', 4).f4('uTypeRect', this.type ? this.rect : [0, 0, 0, 0]).f2('uSize', width, height)
-      .f('uRatio', gl.drawingBufferWidth / width).f('uHorizon', horizon);
+      .f('uRatio', gl.drawingBufferWidth / width).f('uHorizon', horizon).f('uWander', this.wander);
     gl.uniform4fv(this.program.location('uGulls'), this.flock);
     gl.depthFunc(gl.LEQUAL);
     gl.depthMask(false);
