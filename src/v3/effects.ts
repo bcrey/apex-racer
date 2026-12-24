@@ -286,6 +286,22 @@ export class CarEffects {
   knock({ kind, x, y, z, height, hard, vx, vy }: Knock) {
     if (kind === 'person') return;
     const { smoke, chips } = this.stage;
+    if (kind === 'fixed') {
+      // Metal on stone: sparks off the wall, and a little of the wall
+      for (let i = 0; i < 3 + hard * 26; i++) {
+        chips.add({
+          x: x + jitter(6), y: y + jitter(6), z: z + 3 + Math.random() * 7, vx: vx * (0.25 + Math.random() * 0.6) + jitter(4), vy: vy * (0.25 + Math.random() * 0.6) + jitter(4), vz: 0.6 + Math.random() * 2.6,
+          size: 0.55 + Math.random() * 0.4, stretch: 4.5, ink: chipInk.spark(), glow: 1, life: 10 + Math.random() * 18, heavy: 0.14, bounce: 0.5,
+        });
+      }
+      for (let i = 0; i < hard * 9; i++) {
+        chips.add({ x: x + jitter(8), y: y + jitter(8), z: z + 3 + Math.random() * 8, vx: vx * 0.2 + jitter(2.4), vy: vy * 0.2 + jitter(2.4), vz: 1 + Math.random() * 2, size: 0.8 + Math.random() * 0.9, stretch: 1.2, ink: chipInk.stone(), life: 40 + Math.random() * 40 });
+      }
+      if (hard > 0.3) for (let i = 0; i < hard * 4; i++) {
+        smoke.puff({ x: x + jitter(10), y: y + jitter(10), z: z + 3, vx: vx * 0.1 + jitter(1.4), vy: vy * 0.1 + jitter(1.4), size: 0.36 + hard * 0.3, dense: 0.2 + hard * 0.2, dust: 1, life: 0.4 + hard * 0.3, rise: 0.08 });
+      }
+      return;
+    }
     for (let i = 0; i < 1 + hard * (kind === 'tyre' ? 2 : 5); i++) {
       smoke.puff({ x: x + jitter(14), y: y + jitter(14), z: z + 1, vx: vx * 0.2 + jitter(1.6), vy: vy * 0.2 + jitter(1.6), size: 0.32 + hard * 0.3, dense: 0.16 + hard * 0.22, dust: 1, life: 0.35 + hard * 0.3, rise: 0.08 });
     }

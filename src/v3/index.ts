@@ -11,7 +11,7 @@ import { DriftJudge, GREAT } from './drift';
 import { createDrivetrain, stepDrivetrain } from './drivetrain';
 import { CarEffects } from './effects';
 import type { Light } from './lights';
-import type { LooseKind } from './loose';
+import type { Knock } from './loose';
 import { drawPaper, drawShout, drawTag, type PaperBit, type Shout } from './overlay';
 import { Pace } from './pace';
 import { CarRig, type Motion } from './rig';
@@ -79,7 +79,7 @@ const CHEER_STEPS = 170;
 const SHOUT_APART = 300;
 
 /** How much of a hit is felt in the car. */
-const WEIGHT: Record<LooseKind, number> = { tyre: 0.45, box: 0.5, pole: 0.35, panel: 0.5, heavy: 1, tree: 0.9, person: 0 };
+const WEIGHT: Record<Knock['kind'], number> = { tyre: 0.45, box: 0.5, pole: 0.35, panel: 0.5, heavy: 1, tree: 0.9, person: 0, fixed: 1 };
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const approach = (from: number, to: number, most: number) => from + Math.sign(to - from) * Math.min(Math.abs(to - from), most);
