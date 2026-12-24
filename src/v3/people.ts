@@ -1,6 +1,7 @@
 // The people who came to watch. In a race they are a dozen pixels tall and seen
 // mostly from above, so every pose is drawn for its outline: elbows, hats,
 // parasols, a child up on somebody's shoulders.
+import { strut } from './buildings';
 import { INK } from './look';
 import { SURFACE, type MeshBuilder, type Scenery } from './mesh';
 
@@ -264,6 +265,17 @@ export function onlookers(land: Scenery, x0: number, y0: number, x1: number, y1:
       at += party.wide / 2;
     });
   }
+}
+
+/** Somebody with a rod, legs over the edge of a quay. */
+export function angler(land: Scenery, x: number, y: number, facing: number, random: Random) {
+  person(land, x, y, 3.4, facing, random, 'sits', { hat: 'straw' }, 5);
+  const b = land.at(x, y, 0, facing);
+  b.ink(INK.earth);
+  strut(b, [7, 0, 13], [36, 3, 33], 0.45);
+  b.ink(INK.cream);
+  strut(b, [36, 3, 33], [40, 3, 0], 0.22);
+  b.ink(INK.teal).lathe([[2.6, 0], [3.1, 5]], 7, [0.6, 1], -4, 11);
 }
 
 /** A blanket on the grass with a basket and a few people round it. */

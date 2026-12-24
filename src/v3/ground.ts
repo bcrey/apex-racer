@@ -117,6 +117,32 @@ float road(vec2 p, out vec2 along, out vec2 round, out float bend) {
   return sqrt(best);
 }
 
+/** Distance to the shore from somewhere nearby. */
+float landAt(vec2 p) { return (texture(uFields1, (p - uFieldRect.xy) * uFieldRect.zw).r - uCode.y) / uCode.x; }
+
+/** Small stones set in fans that overlap like scales, the way an Italian square is paved. */
+vec3 cobbles(vec2 p, float g) {
+  const float R = 27.0;
+  const float STONE = 4.5;
+  float row = floor(p.y / R) + 1.0;
+  vec2 q;
+  for (int i = 0; i < 2; i++) {
+    q = vec2((fract(p.x / (2.0 * R) + 0.5 * mod(row, 2.0)) - 0.5) * 2.0 * R, p.y - row * R);
+    if (dot(q, q) < R * R) break;
+    row -= 1.0;
+  }
+  float ring = length(q) / STONE;
+  float n = floor(ring);
+  float turn = atan(q.x, -q.y) * (n + 0.5) * 0.92 + n * 0.37;
+  vec2 stone = vec2(floor(turn), n + row * 7.0);
+  float tone = fract(sin(dot(stone, vec2(12.9898, 78.233))) * 43758.5453);
+  // Far away the joints would only flicker
+  float fine = smoothstep(0.42, 0.16, fwidth(p.x) / STONE);
+  float joint = max(smoothstep(0.34, 0.46, abs(fract(ring) - 0.5)), smoothstep(0.36, 0.47, abs(fract(turn) - 0.5))) * fine;
+  vec3 ink = mix(${color('concrete')}, ${color('stain')}, 0.30 + 0.55 * step(0.45, tone) + 0.15 * step(0.8, g));
+  return mix(ink, ${color('joint')} * 0.88, joint * 0.75);
+}
+
 void main() {
   vec2 p = vWorld.xy;
   vec2 at = (p - uFieldRect.xy) * uFieldRect.zw;
@@ -165,13 +191,15 @@ void main() {
     grit = mix(grit, ${color('earth')}, smoothstep(0.62, 0.82, rake + grain * 0.5) * 0.55 * raked);
     ink = mix(ink, grit, smoothstep(1.2, -1.2, sand));
   }
-  // Concrete, cast in slabs. A quay runs right to the water, however the waves wander
-  float paved = f1.a - 14.0 * smoothstep(-16.0, -6.0, f1.r);
+  // Concrete, cast in slabs, or cobbles where the paving is somebody's path as well
+  float paved = f1.a;
   if (paved < 2.0) {
     vec2 slab = abs(fract(p / 64.0) - 0.5);
     float joint = smoothstep(0.482, 0.492, max(slab.x, slab.y));
     vec3 slabInk = mix(${color('concrete')}, ${color('stain')}, stamp(0.16 + 0.3 * smoothstep(0.45, 0.8, blotch), fine.r) * 0.55);
-    ink = mix(ink, mix(slabInk, ${color('joint')}, joint * 0.6), smoothstep(0.6, -0.6, paved));
+    slabInk = mix(slabInk, ${color('joint')}, joint * 0.6);
+    if (f1.b < 1.0) slabInk = mix(slabInk, cobbles(p, fine.r), smoothstep(0.6, -0.6, f1.b));
+    ink = mix(ink, slabInk, smoothstep(0.6, -0.6, paved));
   }
 
   // One hard edge, not the four faint ones the shadow filter gives
@@ -184,23 +212,44 @@ void main() {
   }
   vec3 glow = vec3(0.0);
 
-  // Sea
-  float shore = f1.r + (patchy - 0.5) * 10.0 + grain * 1.5;
-  if (shore > -14.0) {
-    float swell = sin(uTime * 0.7 + patchy * 9.0) * 3.0;
+  // Sea. It runs up beaches and rocks in waves, but lies still against a quay: there the land is
+  // paved to its very edge, and drops off in a wall that shows its face wherever it looks south
+  float quay = smoothstep(5.0, 2.5, abs(f1.a - f1.r));
+  float wild = 1.0 - quay;
+  float foot = f1.r;
+  if (quay > 0.0 && f1.r > -1.0 && f1.r < 40.0) foot = min(foot, landAt(p - vec2(0.0, 9.0)));
+  float coast = f1.r + (patchy - 0.5) * 10.0 + grain * 1.5;
+  float shore = mix(coast, foot, quay);
+  if (shore > -14.0 || f1.r > -1.0) {
+    float swell = sin(uTime * 0.7 + patchy * 9.0) * 3.0 * wild;
     float ripple = texture(uGrain, p * vec2(0.0024, 0.0092) + vec2(uTime * 0.004, 0.0)).b;
     float ripple2 = texture(uGrain, p * vec2(0.0031, 0.0117) - vec2(uTime * 0.003, 0.0)).b;
-    vec3 water = mix(${color('turquoise')}, ${color('sea')}, stamp(smoothstep(24.0, 100.0, shore), mix(ripple, fine.r, 0.35)));
-    water = mix(water, ${color('deep')}, stamp(smoothstep(110.0, 330.0, shore) * 0.94, mix(ripple2, fine.r, 0.3)));
+    vec3 water = mix(${color('turquoise')}, ${color('sea')}, stamp(smoothstep(24.0, 100.0, coast + 62.0 * smoothstep(90.0, 0.0, f1.a - f1.r)), mix(ripple, fine.r, 0.35)));
+    water = mix(water, ${color('deep')}, stamp(smoothstep(110.0, 330.0, coast) * 0.94, mix(ripple2, fine.r, 0.3)));
     // Crests, drawn as short pale strokes
-    float crest = smoothstep(0.955, 0.975, ripple * 0.6 + ripple2 * 0.4 + 0.12 * step(shore, 60.0));
+    float crest = smoothstep(0.955, 0.975, ripple * 0.6 + ripple2 * 0.4 + 0.12 * step(coast, 60.0) * wild);
     water = mix(water, mix(${color('turquoise')}, ${color('cream')}, 0.62), crest * 0.8);
     // Two lines of foam that breathe in and out
     float foam = smoothstep(2.6, 1.4, abs(shore - 5.0 - swell) + grain * 2.0);
-    foam = max(foam, smoothstep(1.6, 0.8, abs(shore - 17.0 - swell * 1.6) + grain * 2.4) * 0.8);
+    foam = max(foam, smoothstep(1.6, 0.8, abs(shore - 17.0 - swell * 1.6) + grain * 2.4) * 0.8) * wild;
+    if (quay > 0.0) {
+      // The wall stands on its head in the water, under a thin pale line
+      water = mix(water, ${color('deep')}, quay * stamp(smoothstep(15.0, 1.0, foot) * 0.9, mix(ripple, fine.r, 0.3)));
+      foam = max(foam, quay * smoothstep(1.0, 0.5, abs(foot - 1.1)) * smoothstep(0.24, 0.40, ripple2 + grain * 0.2));
+      // Two courses of stone, green where the water has been
+      float face = quay * smoothstep(-0.5, 0.5, f1.r) * smoothstep(0.5, -0.5, foot);
+      float course = step(4.4, f1.r);
+      float joint = max(smoothstep(0.9, 0.4, abs(f1.r - 4.4)), smoothstep(0.450, 0.475, abs(fract(p.x / 19.0 + course * 0.43) - 0.5)));
+      vec3 stone = mix(${color('stain')}, ${color('concrete')}, stamp(0.4, fine.r)) * mix(1.0, 0.72, joint);
+      stone = mix(stone, ${color('pineDark')}, smoothstep(5.6, 6.8, f1.r + grain * 2.0) * 0.72);
+      ink = mix(ink, stone, face);
+      sun *= 1.0 - 0.9 * face;
+      // and its shadow lies on the water
+      if (f1.r > 0.0 && f1.r < 40.0) sun *= mix(1.0, smoothstep(-0.6, 0.6, landAt(p + uShear * 13.0)), quay * smoothstep(0.0, 1.0, foot));
+    }
     water = mix(water, ${color('cream')}, foam);
     // Wet sand or rock where the last wave reached
-    ink = mix(ink, ink * vec3(0.78, 0.74, 0.78), smoothstep(-0.7, 0.7, shore - swell + 9.0 + grain * 3.0));
+    ink = mix(ink, ink * vec3(0.78, 0.74, 0.78), smoothstep(-0.7, 0.7, shore - swell + 9.0 + grain * 3.0) * wild);
     ink = mix(ink, water, smoothstep(-0.6, 0.6, shore - swell * 0.4));
     float wet = smoothstep(0.0, 1.0, shore);
     sun = mix(sun, 1.0 - (1.0 - sun) * 0.6, wet);
@@ -290,8 +339,8 @@ export class Ground {
         box.bottom = Math.max(box.bottom, p.y);
       });
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, shape.points.length, 1, 0, gl.RGBA, gl.FLOAT, data);
-      // The sea gets deeper a long way out; nothing else is measured from afar
-      const reach = shape.layer === 'land' ? 1e5 : 60 + (shape.width ?? 0);
+      // The sea gets deeper a long way out, and is deep along a quay; nothing else is measured from afar
+      const reach = shape.layer === 'land' ? 1e5 : shape.layer === 'paved' ? 160 : 60 + (shape.width ?? 0);
       const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
       program.i('uCount', shape.points.length).f('uWidth', shape.width ?? 0).f4('uRegion', [
         clamp01((box.left - reach - map.left) / (map.right - map.left)), clamp01((box.top - reach - map.top) / (map.bottom - map.top)),

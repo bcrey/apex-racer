@@ -24,6 +24,22 @@ export const PLASTER: readonly Rgb[] = [
 const TILES: readonly Rgb[] = [rgb(INK.clay), mixRgb(rgb(INK.clay), rgb(INK.coral), 0.4), mixRgb(rgb(INK.clay), rgb(INK.earth), 0.45), darker(INK.clay, 0.92)];
 const SHUTTERS = [INK.teal, INK.scrub, INK.navy, INK.vermilion, INK.pine, INK.turquoise];
 
+/** A thin strut from one point to another, square in section. */
+export function strut(b: MeshBuilder, p: readonly number[], q: readonly number[], r: number) {
+  const d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
+  const l = Math.hypot(d[0], d[1], d[2]) || 1;
+  // Two directions across it
+  const flat = Math.hypot(d[0], d[1]);
+  const s = flat > 1e-3 ? [-d[1] / flat, d[0] / flat, 0] : [1, 0, 0];
+  const t = [(d[1] * s[2] - d[2] * s[1]) / l, (d[2] * s[0] - d[0] * s[2]) / l, (d[0] * s[1] - d[1] * s[0]) / l];
+  const corner = (o: readonly number[], a: number, c: number) => [0, 1, 2].map((k) => o[k] + (s[k] * a + t[k] * c) * r);
+  const ring = [[1, 1], [-1, 1], [-1, -1], [1, -1]] as const;
+  ring.forEach(([a, c], i) => {
+    const [e, f] = ring[(i + 1) % 4];
+    b.face([corner(p, a, c), corner(p, e, f), corner(q, e, f), corner(q, a, c)]);
+  });
+}
+
 type Side = 'south' | 'north' | 'east' | 'west';
 
 /** An upright rectangle on one side of a box: from a0 to a1 along it, `out` in front of `at`. */
@@ -33,6 +49,10 @@ function panel(b: MeshBuilder, side: Side, at: number, a0: number, a1: number, z
   else if (side === 'east') b.face([[at, a0, z0], [at, a1, z0], [at, a1, z1], [at, a0, z1]], open, uv);
   else b.face([[-at, a1, z0], [-at, a0, z0], [-at, a0, z1], [-at, a1, z1]], open, uv);
 }
+
+type Turn = readonly [number, number];
+/** A point drawn on one side of a box, `h` to the right as you stand looking at it. */
+const onSide = (side: Side, at: number, h: number, z: number) => (side === 'south' ? [h, at, z] : side === 'north' ? [-h, -at, z] : side === 'east' ? [at, -h, z] : [-at, h, z]);
 
 /** The sides of something turned by `angle` that can be seen from the south. */
 const SIDES: readonly (readonly [Side, number])[] = [['south', Math.PI / 2], ['east', 0], ['north', -Math.PI / 2], ['west', Math.PI]];
@@ -126,6 +146,7 @@ export function house(land: Scenery, x: number, y: number, angle: number, random
           panel(b, side, at + 0.5, s - 5, s + 5, 0, 19, 0.7);
           b.ink(INK.cream);
           panel(b, side, at + 0.7, s - 6.5, s + 6.5, 19, 21.5);
+          b.ink(INK.concrete, SURFACE.stone).box(s, at + 3.4, 0, 15, 7, 2.2, INK.cream);
         } else if (floor > 0 || !awning || side !== 'south') {
           window_(b, side, at, s, floor * STOREY + 9, random, shutter);
         } else {
@@ -176,19 +197,83 @@ export function stripedAwning(b: MeshBuilder, length: number, from: number, z0: 
   }
 }
 
-/** A line of washing. */
+/** A line of washing between two posts. */
 export function laundry(b: MeshBuilder, x0: number, y0: number, x1: number, y1: number, z: number, random: Random) {
   b.ink(INK.bark).box(x0, y0, z, 1.2, 1.2, 15);
   b.box(x1, y1, z, 1.2, 1.2, 15);
+  washing(b, x0, y0, x1, y1, z + 14, random);
+}
+
+/** Washing on a line at height `z`, from wall to wall across a lane. */
+export function washing(b: MeshBuilder, x0: number, y0: number, x1: number, y1: number, z: number, random: Random) {
   const length = Math.hypot(x1 - x0, y1 - y0);
-  let s = 5;
-  while (s < length - 8) {
-    const wide = between(random, 4, 8), t0 = s / length, t1 = (s + wide) / length, drop = between(random, 6, 9.5);
+  b.ink(INK.cream);
+  strut(b, [x0, y0, z], [x1, y1, z], 0.3);
+  let s = length > 40 ? 5 : 2;
+  while (s < length - (length > 40 ? 8 : 5)) {
+    const wide = between(random, 4, 8), t0 = s / length, t1 = Math.min(1, (s + wide) / length), drop = between(random, 6, 9.5);
     b.ink(pick(random, [INK.cream, INK.cream, INK.paper, INK.coral, INK.turquoise, INK.mustard]));
     const [ax, ay, bx, by] = [x0 + (x1 - x0) * t0, y0 + (y1 - y0) * t0, x0 + (x1 - x0) * t1, y0 + (y1 - y0) * t1];
     const lift = 3.5;
-    b.face([[bx, by + lift, z + 14 - drop], [ax, ay + lift, z + 14 - drop], [ax, ay, z + 14], [bx, by, z + 14]]);
+    b.face([[bx, by + lift, z - drop], [ax, ay + lift, z - drop], [ax, ay, z], [bx, by, z]]);
     s += wide + between(random, 1.5, 4);
+  }
+}
+
+/** Steps up a lane that runs away from the camera. Returns how high they end. */
+export function steps(land: Scenery, x: number, y: number, width: number, count: number, deep = 13, rise = 1.7) {
+  const b = land.at(x, y);
+  for (let i = 0; i < count; i++) {
+    b.ink(mixRgb(rgb(INK.stain), rgb(INK.concrete), 0.35), SURFACE.stone).box(0, -(i + 0.5) * deep, 0, width, deep, (i + 1) * rise, i % 3 ? INK.concrete : mixRgb(rgb(INK.concrete), rgb(INK.stain), 0.4));
+    // The worn edge of each step
+    b.ink(INK.cream).face([[-width / 2, -i * deep - 2.4, (i + 1) * rise + 0.15], [width / 2, -i * deep - 2.4, (i + 1) * rise + 0.15], [width / 2, -i * deep, (i + 1) * rise + 0.15], [-width / 2, -i * deep, (i + 1) * rise + 0.15]]);
+  }
+  return count * rise;
+}
+
+/** A flower pot. */
+export function pot(land: Scenery, x: number, y: number, random: Random, z = 0, flower: Ink = pick(random, [INK.coral, INK.vermilion, INK.cream, INK.mustard, INK.pine])) {
+  const b = land.at(x, y, z, random() * 6, between(random, 0.85, 1.25));
+  b.ink(INK.clay).lathe([[2, 0], [3.1, 4.4], [2.4, 4.6]], 7, [0.6, 1, 0.4]);
+  b.ink(INK.pine, SURFACE.leaves).blob(0, 0, 7, 4, 4, 3.6, { coarse: true, rough: 0.2, seed: random() * 90 });
+  if (flower !== INK.pine) for (let i = 0; i < 4; i++) b.ink(flower).blob(Math.cos(i * 1.7) * 2.6, Math.sin(i * 1.7) * 2.6, 9 + (i % 2) * 1.2, 1.5, 1.5, 1.2, { tiny: true });
+}
+
+/** The harbour cat. */
+export function cat(land: Scenery, x: number, y: number, z: number, angle: number, ink: Ink = INK.rubber) {
+  const b = land.at(x, y, z, angle, 1.15);
+  b.ink(ink).blob(0, 0, 2.2, 3.2, 1.7, 2.1, { coarse: true });
+  b.blob(3, 0, 4.4, 1.6, 1.5, 1.4, { coarse: true });
+  for (const k of [-0.9, 0.9]) b.face([[3.4, k - 0.6, 5.2], [3.4, k + 0.6, 5.2], [3.1, k, 7]], 1);
+  strut(b, [-2.8, 0, 1.4], [-5.4, 1.6, 1], 0.5);
+  strut(b, [-5.4, 1.6, 1], [-5.8, 3.8, 1.6], 0.45);
+}
+
+/** A stone fountain in a square, with water in it. */
+export function fountain(land: Scenery, x: number, y: number, size = 1) {
+  const b = land.at(x, y, 0, 0, size);
+  b.ink(INK.concrete, SURFACE.stone).lathe([[25, 0], [25, 2], [21, 2.1]], 16, [0.6, 1, 1]);
+  b.ink(INK.cream, SURFACE.stone).lathe([[19, 2], [20, 7.5], [16.6, 7.6], [16.6, 4.5]], 16, [0.6, 1, 1, 0.5]);
+  b.ink(INK.turquoise).lathe([[16.6, 5.4], [0, 5.5]], 16);
+  b.ink(INK.cream, SURFACE.stone).lathe([[3.4, 5], [2.4, 15], [8.6, 18], [8.8, 19.4], [6.8, 19.5], [6.6, 18.4]], 12, [0.6, 0.8, 1, 1, 1, 0.6]);
+  b.ink(INK.turquoise).lathe([[6.7, 18.8], [0, 18.9]], 12);
+  b.ink(INK.cream, SURFACE.stone).lathe([[1.6, 18], [1.1, 25], [2.4, 27.4], [0, 29.4]], 8);
+}
+
+/** The lip of a quay: big worn stones, no two the same length. The land lies to the right of the line. */
+export function coping(land: Scenery, line: readonly Turn[], random: Random) {
+  for (let i = 0; i + 1 < line.length; i++) {
+    const [x0, y0] = line[i], [x1, y1] = line[i + 1];
+    const length = Math.hypot(x1 - x0, y1 - y0), [ux, uy] = [(x1 - x0) / length, (y1 - y0) / length];
+    const count = Math.max(1, Math.round(length / 27));
+    let from = 0;
+    for (let k = 0; k < count; k++) {
+      const to = k + 1 === count ? length : ((k + 1 + between(random, -0.24, 0.24)) / count) * length;
+      const middle = (from + to) / 2, deep = between(random, 7.6, 9);
+      land.at(x0 + ux * middle - uy * (deep / 2 - 0.4), y0 + uy * middle + ux * (deep / 2 - 0.4), 0, Math.atan2(uy, ux))
+        .ink(INK.stain, SURFACE.stone).box(0, 0, 0, to - from - 0.9, deep, between(random, 2.6, 3.3), mixRgb(rgb(INK.concrete), rgb(random() < 0.3 ? INK.stain : INK.cream), random() * 0.55));
+      from = to;
+    }
   }
 }
 
@@ -208,12 +293,20 @@ export function campanile(land: Scenery, x: number, y: number, angle: number, he
       // Rounded heads
       for (const [k, h] of [[3.4, 24.5], [2, 26]] as const) panel(b, side, size / 2 + 0.5, s - k, s + k, belfry + h - 2.5, belfry + h, 0.2, lit);
     }
-    // The clock
-    b.ink(INK.cream);
-    panel(b, side, size / 2 + 0.6, -7, 7, belfry - 26, belfry - 12);
+    // The clock, at ten past ten
+    const dial = (out: number, points: readonly Turn[]) => b.face(points.map(([h, v]) => onSide(side, size / 2 + out, h, belfry - 19 + v)));
+    const ring = (r: number) => Array.from({ length: 14 }, (_, i): Turn => [Math.sin((i / 14) * Math.PI * 2) * r, Math.cos((i / 14) * Math.PI * 2) * r]);
+    const hand = (turn: number, long: number, wide: number) => {
+      const [h, v] = [Math.sin(turn), Math.cos(turn)];
+      dial(1.2, [[-h * 1.6 - v * wide, -v * 1.6 + h * wide], [h * long, v * long], [-h * 1.6 + v * wide, -v * 1.6 - h * wide]]);
+    };
     b.ink(INK.navy);
-    panel(b, side, size / 2 + 0.8, -0.8, 0.8, belfry - 19.5, belfry - 13.5);
-    panel(b, side, size / 2 + 0.8, -0.8, 4.4, belfry - 20, belfry - 18.4);
+    dial(0.6, ring(10));
+    b.ink(INK.cream);
+    dial(0.9, ring(8.4));
+    b.ink(INK.navy);
+    hand(-1.02, 5, 1.5);
+    hand(1.05, 7.4, 1.1);
   }
   if (cap === 'tiles') {
     tiledRoof(b, size, size, height, INK.clay, 'hip', 0.95, 3);

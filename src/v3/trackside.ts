@@ -1,6 +1,6 @@
 // What a race weekend brings with it: the start gantry, the pits, marshals,
 // tents, and people everywhere there is something to see.
-import { house, stripedAwning } from './buildings';
+import { house, stripedAwning, strut } from './buildings';
 import { INK, mixRgb, rgb, type Rgb } from './look';
 import { SURFACE, type MeshBuilder, type Scenery } from './mesh';
 import { person, SKIN } from './people';
@@ -11,22 +11,6 @@ type Ink = string | Rgb;
 type Point = readonly [number, number, number];
 const between = (random: Random, a: number, b: number) => a + (b - a) * random();
 const pick = <T>(random: Random, from: readonly T[]) => from[Math.floor(random() * from.length)];
-
-/** A thin strut from one point to another, square in section. */
-function strut(b: MeshBuilder, p: readonly number[], q: readonly number[], r: number) {
-  const d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
-  const l = Math.hypot(d[0], d[1], d[2]) || 1;
-  // Two directions across it
-  const flat = Math.hypot(d[0], d[1]);
-  const s = flat > 1e-3 ? [-d[1] / flat, d[0] / flat, 0] : [1, 0, 0];
-  const t = [(d[1] * s[2] - d[2] * s[1]) / l, (d[2] * s[0] - d[0] * s[2]) / l, (d[0] * s[1] - d[1] * s[0]) / l];
-  const corner = (o: readonly number[], a: number, c: number) => [0, 1, 2].map((k) => o[k] + (s[k] * a + t[k] * c) * r);
-  const ring = [[1, 1], [-1, 1], [-1, -1], [1, -1]] as const;
-  ring.forEach(([a, c], i) => {
-    const [e, f] = ring[(i + 1) % 4];
-    b.face([corner(p, a, c), corner(p, e, f), corner(q, e, f), corner(q, a, c)]);
-  });
-}
 
 /**
  * The start gantry: a light steel arch, so that its shadow is a bow and not a

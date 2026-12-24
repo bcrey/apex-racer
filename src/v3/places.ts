@@ -1,16 +1,16 @@
 // What stands on Capo Apice, stretch by stretch round the lap. capo.ts is the
 // map underneath; the numbers here are world units on it.
-import { boatAshore, buoy, gozzo, runabout, yacht } from './boats';
-import { beachCabins, campanile, chapel, house, jetty, lighthouse, PLASTER, stoneWall, terrace } from './buildings';
+import { boatAshore, bollard, buoy, fishingBoat, gozzo, mooring, rowingBoat, runabout, tackle, yacht } from './boats';
+import { beachCabins, campanile, cat, chapel, coping, fountain, house, jetty, lighthouse, PLASTER, pot, steps, stoneWall, terrace, washing } from './buildings';
 import { trackPoints } from '../track';
 import type { CarPose } from './car';
-import type { Pair } from './capo';
+import { MOLE, QUAY, type Pair } from './capo';
 import { alongCorner, CORNERS, spaced, type EdgePoint } from './course';
 import { INK, mixRgb, rgb, type Rgb } from './look';
 import { kerb, KERBS } from './kerbs';
 import { SURFACE } from './mesh';
 import { agave, hedge, lemon, palm, stook, vineRow } from './plants';
-import { onlookers } from './people';
+import { angler, onlookers, person, table } from './people';
 import { armco, board, bush, cypress, flag, grandstand, lampPost, olive, pine, rock, tyreWall } from './props';
 import { SPONSORS, type SignId } from './signs';
 import type { Site } from './site';
@@ -308,31 +308,83 @@ function harbour(site: Site) {
   tyreWall(land, outside(3, 404, 230, 210), random, [INK.teal, INK.cream]);
   boards(site, outside(3, 436, 230, 0));
   floodlights(site, outside(3, 424, 180, 120), 330, 60);
-  onlookers(land, 1830, 1912, 2160, 1912, NORTH, 26, random, 8);
+  onlookers(land, 2206, 1908, 2396, 1908, NORTH, 26, random, 14);
+  for (const [x, facing] of [[1836, SOUTH], [1968, SOUTH + 0.2], [1990, SOUTH], [2118, SOUTH - 0.2]]) angler(land, x, 1922, facing, random);
   flagRow(site, 1860, 1916, 2240, 1916, 5);
 
-  // Café life along the north quay
-  for (let x = 1120; x <= 1580; x += 154) streetLamp(site, x, 1800);
-  for (const [x, inks] of [[1150, [INK.vermilion, INK.cream]], [1192, [INK.mustard, INK.cream]], [1234, [INK.teal, INK.cream]], [1470, [INK.coral, INK.cream]], [1512, [INK.vermilion, INK.cream]]] as const) {
-    shade(land, x, 1783, random, inks, 0.95);
-    onlookers(land, x - 14, 1790, x + 14, 1790, random() * 6, 3, random, 12);
-  }
-  onlookers(land, 1270, 1770, 1600, 1770, NORTH, 26, random, 10);
-  for (const x of [1330, 1400, 1560]) cargo(land, x, 1802, random, 4);
-  for (let x = 1100; x < 1600; x += 27) if (random() < 0.8) gozzo(land, x + random() * 6, 1846 + random() * 6, SOUTH + (random() - 0.5) * 0.24, random);
-  for (let x = 1108; x < 1236; x += 28) gozzo(land, x, 2156, NORTH + (random() - 0.5) * 0.2, random);
-  yacht(land, 1322, 1988, 0.18, random, { hull: INK.navy });
-  yacht(land, 1472, 1944, -0.14, random, { hull: INK.cream });
-  yacht(land, 1640, 1990, 2.9, random, { hull: INK.vermilion, size: 0.9 });
-  runabout(land, 1560, 1908, 0.5, random);
-  runabout(land, 1250, 1932, -2.8, random);
-  gozzo(land, 1395, 2040, 0.9, random);
-  yacht(land, 1980, 2040, -0.5, random, { sailing: true, hull: INK.cream });
-  for (const [x, y] of [[1720, 1960], [1870, 1990], [1780, 2080], [2150, 1990]]) buoy(land, x, y, random, random() < 0.5 ? INK.vermilion : INK.mustard);
-  jetty(land, 1085, 2002, EAST, 128);
-  for (const [x, y] of [[1118, 1974], [1156, 1976], [1130, 2031], [1172, 2029]]) gozzo(land, x, y, random() < 0.5 ? 0.05 : Math.PI, random, 0.95);
+  coping(land, [[2424, 1925], ...QUAY], random);
+  coping(land, [...MOLE, MOLE[0]], random);
 
-  // The mole and its light
+  // Café life along the north quay, behind a fence
+  railFence(land, [[1112, 1757], [1350, 1757], [1588, 1757]]);
+  for (let x = 1120; x <= 1580; x += 154) streetLamp(site, x, 1801);
+  for (const [x, inks] of [[1156, [INK.vermilion, INK.cream]], [1204, [INK.mustard, INK.cream]], [1246, [INK.teal, INK.cream]], [1482, [INK.coral, INK.cream]], [1528, [INK.vermilion, INK.cream]]] as const) {
+    shade(land, x, 1781, random, inks, 0.95);
+    table(land, x - 12, 1786, random);
+    table(land, x + 14, 1791, random);
+  }
+  onlookers(land, 1290, 1764, 1450, 1764, NORTH, 24, random, 12, true);
+  onlookers(land, 1116, 1764, 1190, 1764, NORTH, 7, random, 3, true);
+  onlookers(land, 1510, 1764, 1584, 1764, NORTH, 8, random, 3, true);
+
+  // Who lies where, as the harbour master has it: along the quay, bow to the stones, a line ashore from each
+  const berth = (x: number, y: number, angle: number, half: number, ashore: readonly Pair[], build: (x: number, y: number, angle: number) => void) => {
+    build(x, y, angle);
+    ashore.forEach(([bx, by], i) => {
+      const end = i % 2 ? -half : half;
+      bollard(land, bx, by);
+      mooring(land, x + Math.cos(angle) * end, y + Math.sin(angle) * end, 9, bx, by, 5);
+    });
+  };
+  const rowing = (x: number, y: number, angle: number, ashore: readonly Pair[], options = {}) => berth(x, y, angle, 22, ashore, (...at) => rowingBoat(land, ...at, random, options));
+  const sailed = (x: number, y: number, angle: number, ashore: readonly Pair[], options = {}) => berth(x, y, angle, 29, ashore, (...at) => gozzo(land, ...at, random, options));
+  const fishing = (x: number, y: number, angle: number, ashore: readonly Pair[], options = {}) => berth(x, y, angle, 46, ashore, (...at) => fishingBoat(land, ...at, random, options));
+  rowing(1113, 1853, NORTH + 0.08, [[1109, 1806]], { paint: 1 });
+  rowing(1139, 1856, NORTH - 0.13, [[1139, 1806]], { paint: 0, covered: INK.cream });
+  sailed(1171, 1862, NORTH + 0.05, [[1166, 1806]], { paint: 3 });
+  fishing(1252, 1843, EAST + 0.03, [[1312, 1806], [1192, 1806]], { paint: 2 });
+  rowing(1334, 1855, NORTH + 0.2, [[1340, 1806]], { paint: 4 });
+  rowing(1356, 1859, NORTH + 0.03, [[1357, 1806]], { paint: 5 });
+  sailed(1398, 1863, NORTH - 0.09, [[1394, 1806]], { paint: 6, awning: [INK.teal, INK.cream] });
+  berth(1457, 1839, WEST - 0.05, 35, [[1417, 1806], [1500, 1806]], (...at) => runabout(land, ...at, random));
+  sailed(1522, 1861, NORTH + 0.12, [[1527, 1806]], { paint: 0, sail: INK.coral });
+  rowing(1549, 1853, NORTH - 0.02, [[1549, 1806]], { paint: 7, covered: INK.coral });
+  rowing(1573, 1857, NORTH + 0.1, [[1575, 1806]], { paint: 1 });
+  fishing(1637, 1871, 0.55, [[1704, 1862], [1612, 1812]], { paint: 6 });
+  // The west quay, and a jetty for the smallest
+  rowing(1121, 1893, WEST + 0.12, [[1079, 1888]], { paint: 6 });
+  sailed(1127, 1932, WEST - 0.06, [[1079, 1937]], { paint: 5, sail: INK.earth });
+  jetty(land, 1085, 2002, EAST, 128);
+  rowing(1152, 1980, EAST + 0.05, [], { paint: 2 });
+  sailed(1140, 2027, WEST + 0.03, [], { paint: 1, awning: [INK.vermilion, INK.cream] });
+  rowing(1242, 2008, WEST + 0.5, [], { paint: 0 });
+  fishing(1109, 2100, NORTH + 0.02, [[1079, 2044], [1079, 2158]], { paint: 3 });
+  // The south quay
+  rowing(1143, 2158, SOUTH - 0.1, [[1146, 2197]], { paint: 4, covered: INK.navy });
+  rowing(1167, 2155, SOUTH + 0.07, [[1165, 2197]], { paint: 7 });
+  sailed(1203, 2150, SOUTH + 0.02, [[1203, 2197]], { paint: 2 });
+  sailed(1273, 2145, -0.56, [[1312, 2147], [1240, 2194]], { paint: 0, sail: INK.vermilion });
+  // Work goes on between the tables
+  tackle(land, 1262, 1801, random, ['boxes', 'net']);
+  tackle(land, 1376, 1801, random, ['rope', 'pots', 'boxes']);
+  tackle(land, 1640, 1806, random, ['net', 'boxes', 'rope']);
+  tackle(land, 1170, 2212, random, ['net', 'pots', 'net']);
+  tackle(land, 1290, 2184, random, ['boxes', 'rope']);
+  person(land, 1259, 1791, 5, SOUTH - 0.4, random, 'sits', { hat: 'cap', shirt: INK.navy }, 5);
+  person(land, 1196, 2215, 4, WEST + 0.5, random, 'sits', { hat: 'straw', shirt: INK.cream }, 5);
+  cat(land, 1294, 1806, 0, 2.2);
+
+  // At anchor, and one on his way out to his nets
+  yacht(land, 1322, 1990, 0.18, random, { hull: INK.navy });
+  yacht(land, 1478, 1952, -0.14, random, { hull: INK.cream });
+  yacht(land, 1640, 1996, 2.9, random, { hull: INK.vermilion, size: 0.9 });
+  runabout(land, 1256, 1936, -2.8, random);
+  rowingBoat(land, 1402, 2030, 0.45, random, { paint: 5, rowed: true });
+  person(land, 1400, 2029, 5, WEST + 0.45, random, 'sits', { hat: 'straw', shirt: INK.cream }, 4);
+  yacht(land, 1980, 2040, -0.5, random, { sailing: true, hull: INK.cream });
+  for (const [x, y] of [[1720, 1968], [1870, 1994], [1780, 2080], [2150, 1990]]) buoy(land, x, y, random, random() < 0.5 ? INK.vermilion : INK.mustard);
+
+  // The mole and its light, and two who came to fish
   const b = land.at(2342, 2056);
   b.ink(INK.concrete, SURFACE.stone).lathe([[15, 0], [14, 5], [8, 5.2]], 10, [0.6, 1, 0.8]);
   b.ink(INK.vermilion, SURFACE.stone).lathe([[7, 5], [6, 20]], 10, [0.7, 1]);
@@ -341,32 +393,51 @@ function harbour(site: Site) {
   b.ink(INK.vermilion).lathe([[5.4, 45], [0, 50]], 8);
   site.lamps.push({ x: 2342, y: 2056, height: 40, reach: 210, warm: 1, strength: 0.8 });
   onlookers(land, 2200, 2160, 2290, 2080, -2.3, 5, random, 6);
+  for (const [x, y] of [[2252, 2208], [2182, 2275]]) angler(land, x, y, 0.8, random);
+  fishingBoat(land, 2191, 2115, -0.76, random, { paint: 5 });
 }
 
-/** The fishing village between the harbour and the road out of Turn 4. */
+/** The fishing village between the harbour and the road out of Turn 4: two streets of houses and a lane that climbs between them. */
 function village(site: Site) {
   const { land, random } = site;
   const shops: readonly (readonly [string, string])[] = [[INK.vermilion, INK.cream], [INK.teal, INK.cream], [INK.mustard, INK.cream]];
-  const rows: readonly (readonly [number, number, number, number, number, 'hip' | 'gable' | 'terrace', number, number])[] = [
-    // x, y, length, width, floors, roof, colour, awning + 1
-    [1022, 1904, 66, 52, 2, 'hip', 1, 0],
-    [932, 2004, 76, 58, 3, 'hip', 2, 0], [1014, 1990, 66, 54, 2, 'gable', 3, 1],
-    [848, 2090, 72, 58, 2, 'terrace', 0, 0], [930, 2090, 70, 56, 2, 'gable', 5, 2], [1012, 2082, 68, 58, 3, 'hip', 4, 3],
-    [796, 2180, 62, 54, 2, 'hip', 6, 0], [872, 2186, 70, 56, 2, 'hip', 7, 0],
+  // What is at the top of the steps stands on its own terrace
+  terrace(land, 1024, 1890, 0, 70, 66, 24);
+  terrace(land, 1026, 1980, 0, 66, 74, 14);
+  terrace(land, 925, 1998, 0, 84, 76, 14);
+  const homes: readonly (readonly [number, number, number, number, number, 'hip' | 'gable' | 'terrace', number, number, number])[] = [
+    // x, y, length, width, floors, roof, colour, awning + 1, z
+    [1027, 1890, 58, 50, 1, 'hip', 1, 0, 24], [1026, 1980, 62, 52, 2, 'gable', 3, 0, 14], [1023, 2078, 66, 56, 2, 'hip', 4, 3, 0],
+    [923, 2000, 74, 54, 2, 'hip', 2, 0, 14], [926, 2088, 72, 56, 3, 'gable', 5, 0, 0],
+    [857, 2080, 64, 58, 2, 'terrace', 0, 1, 0], [868, 2180, 74, 54, 2, 'hip', 6, 2, 0],
   ];
-  for (const [x, y, length, width, floors, roof, wall, shop] of rows) {
-    house(land, x, y, (random() - 0.5) * 0.07, random, { length, width, floors, roof, wall: PLASTER[wall], awning: shop ? shops[shop - 1] : undefined });
+  for (const [x, y, length, width, floors, roof, wall, shop, z] of homes) {
+    house(land, x, y, (random() - 0.5) * 0.04, random, { length, width, floors, roof, wall: PLASTER[wall], awning: shop ? shops[shop - 1] : undefined, z });
     site.claim(x, y, 52);
     glow(site, x, y + width / 2 + 12, 80, 0.55);
   }
-  campanile(land, 948, 2176, 0.03, 164, { wall: mixRgb(rgb(INK.coral), rgb(INK.cream), 0.45) });
-  chapel(land, 1018, 2182, 0.02, random, { length: 84, width: 52, wall: INK.paper });
-  site.claim(948, 2176, 30);
-  site.claim(1018, 2182, 60);
+  campanile(land, 940, 2178, 0.03, 164, { wall: mixRgb(rgb(INK.coral), rgb(INK.cream), 0.45) });
+  chapel(land, 1022, 2176, 0.02, random, { length: 80, width: 52, wall: INK.paper });
+  for (const [k, deep] of [[0, 13], [1, 8]]) land.at(1021, 2216 + deep / 2, k * 2).ink(INK.concrete, SURFACE.stone).box(0, 0, 0, 36 - k * 7, deep, 2, INK.cream);
+  site.claim(940, 2178, 30);
+  site.claim(1022, 2182, 60);
+
+  // The lane: steps, pots along them, somebody's washing overhead
+  steps(land, 976, 2140, 24, 14);
+  for (const [x, y, z] of [[967, 2146, 0], [985, 2147, 0], [966, 2107, 5], [986, 2080, 8.4], [966, 2054, 12]]) pot(land, x, y, random, z);
+  for (const [y, z] of [[2098, 47], [2064, 58]]) washing(land.at(976, y), -14, 0, 14, -4, z, random);
+  cat(land, 972, 2128, 1.8, 0.9, INK.cream);
+
+  // The square at the bottom of it
+  fountain(land, 797, 2172, 0.9);
+  for (const [x, y] of [[806, 2214], [842, 2222]]) { shade(land, x, y, random, shops[x > 820 ? 1 : 2], 0.9); table(land, x - 13, y + 4, random); }
+  for (const [x, y] of [[776, 2122], [806, 2118], [776, 2226]]) lemon(land, x, y, random, 0.62);
+  for (const [x, y] of [[826, 2114], [836, 2208], [900, 2210], [1000, 2222], [1044, 2222], [1052, 2110], [893, 2119]]) pot(land, x, y, random);
+  onlookers(land, 886, 2226, 1000, 2230, SOUTH, 9, random, 6);
+  streetLamp(site, 812, 2146);
   for (const y of [1850, 1950, 2050, 2150]) streetLamp(site, 1070, y);
-  onlookers(land, 1056, 1840, 1056, 2160, EAST, 16, random, 10);
-  for (const [x, y] of [[1052, 2030], [1050, 2110]]) shade(land, x, y, random, shops[Math.floor(random() * 3)], 0.9);
-  site.scatter(10, [720, 1900, 1080, 2262], { radius: 17, height: 26, verge: 26 }, (x, y) => lemon(land, x, y, random, 0.8));
+  onlookers(land, 1064, 1850, 1064, 2160, EAST, 12, random, 6);
+  site.scatter(26, [720, 1830, 1080, 2130], { radius: 11, height: 12, verge: 14 }, (x, y) => bush(land, x, y, random, 0.7, random() < 0.5 ? INK.coral : random() < 0.5 ? INK.cream : undefined));
 }
 
 /** Wheat, sunflowers and a farm outside Turns 4, 5 and 6. */
@@ -454,8 +525,8 @@ function boatyard(site: Site) {
     site.claim(x, y, 28);
   }
   jetty(land, ...at(353, 500), -Math.PI / 4, 96);
-  gozzo(land, ...at(322, 552), -Math.PI / 4 + 0.06, random);
-  gozzo(land, ...at(385, 566), -Math.PI / 4 - 0.05, random);
+  gozzo(land, ...at(320, 552), -Math.PI / 4 + 0.06, random, { paint: 6 });
+  rowingBoat(land, ...at(383, 560), -Math.PI / 4 - 0.08, random, { paint: 2 });
   streetLamp(site, ...at(272, 330));
   streetLamp(site, ...at(434, 330));
   yacht(land, 2470, 2560, 1.0, random, { sailing: true, hull: INK.teal });
@@ -529,7 +600,9 @@ function beach(site: Site) {
   beachCabins(land, 640, 4302, 0, 8);
   beachCabins(land, 1290, 4302, 0, 9);
   jetty(land, 965, 4346, SOUTH, 150, 20);
-  for (const [x, y] of [[930, 4430], [1000, 4442], [1004, 4470]]) gozzo(land, x, y, SOUTH + 0.1, random);
+  gozzo(land, 931, 4428, SOUTH + 0.07, random, { paint: 4, awning: [INK.coral, INK.cream] });
+  rowingBoat(land, 999, 4408, SOUTH - 0.05, random, { paint: 1 });
+  rowingBoat(land, 1002, 4468, NORTH + 0.12, random, { paint: 3 });
   for (let row = 0; row < 2; row++) {
     for (let x = 366 + row * 17; x < 1640; x += 35) {
       const y = 4318 + row * 27;
