@@ -138,8 +138,8 @@ export class CarRig {
   }
 
   /** The tail snaps back in line: the body swings through and past the middle. */
-  catch() {
-    this.roll.speed -= Math.sign(this.roll.value || this.slip) * 0.045;
+  catch(strength: number) {
+    this.roll.speed -= Math.sign(this.roll.value || this.slip) * 0.045 * strength;
   }
 
   step(m: Motion) {

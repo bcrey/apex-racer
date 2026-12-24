@@ -32,6 +32,8 @@ export type LooseShape = {
   z?: number;
   /** How far over a pole ends up, in radians: a parasol comes to rest on its rim. */
   rest?: number;
+  /** How far a board leans back to begin with, in radians. */
+  slant?: number;
   /** For a person: lying in the sun, and has to get up first. */
   lying?: boolean;
 };
@@ -45,6 +47,7 @@ export type LooseProp = {
   half: readonly [number, number];
   height: number;
   rest: number;
+  slant: number;
   lying: boolean;
   /** Its own triangles: those that throw shadows, then those that do not, and where each part sits in the patch's list. */
   order: Uint32Array;
@@ -54,21 +57,26 @@ export type LooseProp = {
 };
 
 export const looseProp = (kind: LooseKind, shape: LooseShape) => ({
-  kind, x: shape.x, y: shape.y, z: shape.z ?? 0, angle: shape.angle ?? 0, height: shape.height, rest: shape.rest ?? 1.5, lying: shape.lying ?? false,
+  kind, x: shape.x, y: shape.y, z: shape.z ?? 0, angle: shape.angle ?? 0, height: shape.height, rest: shape.rest ?? 1.5, slant: shape.slant ?? 0, lying: shape.lying ?? false,
   half: typeof shape.half === 'number' ? [shape.half, shape.half] as const : shape.half,
 });
 
+/** Something built to stay: a house, a grandstand, the leg of a gantry. This is the ground it covers. */
+export type Fixture = Box & { z?: number; height: number };
+
 /** A patch of land, as far as this file cares. */
-export type LoosePatch = { box: { left: number; top: number; right: number; bottom: number }; loose?: readonly LooseProp[] };
+export type LoosePatch = { box: { left: number; top: number; right: number; bottom: number }; loose?: readonly LooseProp[]; fixed?: readonly Fixture[] };
 
 /** Whatever does the hitting: a car, which nothing stops, or something heavy that a car has `shoved`. */
 export type Bumper = { x: number; y: number; z: number; angle: number; half: readonly [number, number]; vx: number; vy: number; shoved?: boolean };
 
-/** Something was hit just now. `hard` is 0 to 1. */
-export type Knock = { kind: LooseKind; x: number; y: number; z: number; height: number; hard: number; vx: number; vy: number };
+/** Something was hit just now. `hard` is 0 to 1. What is fixed stays where it is, and is scraped along. */
+export type Knock = { kind: LooseKind | 'fixed'; x: number; y: number; z: number; height: number; hard: number; vx: number; vy: number };
 
 type Quat = [x: number, y: number, z: number, w: number];
 type Box = { x: number; y: number; angle: number; half: readonly [number, number] };
+/** Steps without a touch before running into the same wall is a new blow. */
+const APART = 12;
 
 const GRAVITY = 0.36;
 /** No more than this many things are out of place at once. */
@@ -128,6 +136,8 @@ export class Piece {
   private lean = 0;
   private leanSpeed = 0;
   private towards = 0;
+  /** How far over it ends up. */
+  private rest: number;
   private yaw = 0;
   private yawSpeed = 0;
   /** Steps left to run, and how far somebody has got up. */
@@ -142,6 +152,7 @@ export class Piece {
 
   constructor(readonly prop: LooseProp, readonly patch: LoosePatch) {
     this.tumbles = prop.kind === 'tyre' || prop.kind === 'box';
+    this.rest = prop.rest;
     this.at = [prop.x, prop.y, prop.z + (this.tumbles ? prop.height / 2 : 0)];
     this.was = [...this.at];
   }
@@ -219,16 +230,20 @@ export class Piece {
     // A pole or a board: the foot is knocked away to the side, and it goes over
     v[0] = fx * pace * 0.34 + sx * (0.6 + pace * 0.24);
     v[1] = fy * pace * 0.34 + sy * (0.6 + pace * 0.24);
-    if (this.lean > prop.rest * 0.9) {
+    if (this.lean > this.rest * 0.9) {
       this.yawSpeed = jitter(0.03 * pace);
       return pace > 4;
     }
     v[2] = Math.min(3.4, pace * 0.19);
     this.yawSpeed = jitter(0.012 * pace);
     if (this.lean === 0) {
-      const across = prop.angle + Math.PI / 2;
-      const [gx, gy] = prop.kind === 'panel' ? [fx + sx * 0.3, fy + sy * 0.3] : [fx * 0.5 + sx, fy * 0.5 + sy];
-      this.towards = prop.kind === 'panel' ? (gx * Math.cos(across) + gy * Math.sin(across) >= 0 ? across : across + Math.PI) : Math.atan2(gy, gx) + jitter(0.5);
+      if (prop.kind === 'panel') {
+        // Flat on its face or flat on its back, whichever is further from the car
+        const across = prop.angle + Math.PI / 2;
+        const forward = (fx + sx * 0.3) * Math.cos(across) + (fy + sy * 0.3) * Math.sin(across) >= 0;
+        this.towards = forward ? across : across + Math.PI;
+        this.rest = Math.PI / 2 + (forward ? prop.slant : -prop.slant);
+      } else this.towards = Math.atan2(fy * 0.5 + sy, fx * 0.5 + sx) + jitter(0.5);
     }
     this.leanSpeed += 0.022 + pace * 0.0075;
     return true;
@@ -312,8 +327,10 @@ export class Piece {
     } else {
       v[2] -= GRAVITY;
       at[2] += v[2];
-      if (at[2] <= ground) {
-        at[2] = ground;
+      // Lying down, a board is as thick as a board
+      const lying = ground + (prop.kind === 'panel' ? Math.sin(Math.min(this.lean, Math.PI / 2)) * 0.8 : 0);
+      if (at[2] <= lying) {
+        at[2] = lying;
         v[2] *= v[2] < -1 ? -0.3 : 0;
         v[0] *= 0.84;
         v[1] *= 0.84;
@@ -321,14 +338,16 @@ export class Piece {
       }
       this.leanSpeed += Math.sin(Math.max(0.12, Math.min(this.lean, Math.PI / 2))) * 0.0085;
       this.lean += this.leanSpeed;
-      if (this.lean > prop.rest) {
-        this.lean = prop.rest;
+      if (this.lean > this.rest) {
+        this.lean = this.rest;
         this.leanSpeed *= this.leanSpeed > 0.03 ? -0.32 : 0;
       }
     }
-    this.turn = after(turning(-Math.sin(this.towards), Math.cos(this.towards), 0, this.lean), turning(0, 0, 1, this.yaw));
+    const [over, round] = [turning(-Math.sin(this.towards), Math.cos(this.towards), 0, this.lean), turning(0, 0, 1, this.yaw)];
+    // What stands rocks whichever way it has turned; what has fallen turns as it lies
+    this.turn = prop.kind === 'heavy' ? after(over, round) : after(round, over);
     const calm = Math.hypot(v[0], v[1]) < 0.05 && Math.abs(this.leanSpeed) < 0.0012 && Math.abs(this.yawSpeed) < 0.001;
-    if (calm && at[2] <= ground + 0.3 && (Math.abs(this.lean) < 0.004 || this.lean >= prop.rest)) this.settle();
+    if (calm && at[2] <= ground + 1.1 && (Math.abs(this.lean) < 0.004 || this.lean >= this.rest)) this.settle();
   }
 
   private run(floor: (x: number, y: number) => number) {
@@ -390,6 +409,9 @@ export class LooseThings<Patch extends LoosePatch = LoosePatch> {
   readonly pieces: (Piece & { patch: Patch })[] = [];
   private readonly out = new Map<LooseProp, Piece>();
   private patches: readonly Patch[] = [];
+  /** When each wall was last touched, in steps. */
+  private readonly touched = new WeakMap<Fixture, number>();
+  private clock = 0;
 
   constructor(private readonly hands: { lift(patch: Patch, prop: LooseProp): void; replace(patch: Patch, prop: LooseProp, gone: boolean): void }) {}
 
@@ -434,7 +456,12 @@ export class LooseThings<Patch extends LoosePatch = LoosePatch> {
   step(cars: Iterable<Omit<Bumper, 'half'>>, floor: (x: number, y: number) => number): Knock[] {
     const knocks: Knock[] = [];
     for (const piece of this.pieces) piece.begin();
-    for (const car of cars) this.bump({ ...car, half: CAR }, floor, knocks, null);
+    this.clock++;
+    for (const car of cars) {
+      const by = { ...car, half: CAR };
+      this.bump(by, floor, knocks, null);
+      this.scrape(by, floor, knocks);
+    }
     // What was shoved shoves in turn
     for (const piece of [...this.pieces]) {
       if (piece.prop.kind !== 'heavy' || piece.asleep) continue;
@@ -473,6 +500,28 @@ export class LooseThings<Patch extends LoosePatch = LoosePatch> {
         if (!out) continue;
         const piece = known ?? this.pick(prop, patch);
         if (piece) strike(piece, prop, out);
+      }
+    }
+  }
+
+  /** A car against something built to stay: one blow, and then sparks for as long as it runs along the wall. */
+  private scrape(by: Bumper, floor: (x: number, y: number) => number, knocks: Knock[]) {
+    const pace = Math.hypot(by.vx, by.vy);
+    if (pace < 0.6) return;
+    for (const { box, fixed } of this.patches) {
+      if (!fixed?.length || by.x < box.left - NEAR || by.x > box.right + NEAR || by.y < box.top - NEAR || by.y > box.bottom + NEAR) continue;
+      for (const wall of fixed) {
+        const dx = by.x - wall.x, dy = by.y - wall.y, far = wall.half[0] + wall.half[1] + 40;
+        if (Math.abs(dx) > far || Math.abs(dy) > far || by.z > (wall.z ?? 0) + wall.height || by.z + 14 < (wall.z ?? 0) || !overlap(by, wall)) continue;
+        const fresh = this.clock - (this.touched.get(wall) ?? -APART) >= APART;
+        this.touched.set(wall, this.clock);
+        const cos = Math.cos(wall.angle), sin = Math.sin(wall.angle);
+        const along = dx * cos + dy * sin, across = dy * cos - dx * sin;
+        // Well inside there is a roof over it, and nothing to see
+        if (Math.abs(along) < wall.half[0] - 8 && Math.abs(across) < wall.half[1] - 8 || !fresh && this.clock % 3) continue;
+        const [s, t] = [clamp(along, -wall.half[0], wall.half[0]), clamp(across, -wall.half[1], wall.half[1])];
+        const x = wall.x + s * cos - t * sin, y = wall.y + s * sin + t * cos;
+        knocks.push({ kind: 'fixed', x, y, z: Math.max(floor(x, y), wall.z ?? 0), height: wall.height, hard: clamp(pace / 13, 0.08, 1) * (fresh ? 1 : 0.35), vx: by.vx, vy: by.vy });
       }
     }
   }

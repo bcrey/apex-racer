@@ -72,6 +72,22 @@ describe('things that are not bolted down', () => {
     assert.ok(foot[1] > 13 && top[1] > foot[1], 'fell in front of the car');
   });
 
+  it('lays a board down flat, whichever side it is hit from', () => {
+    const slant = Math.atan(0.24), high = 28;
+    for (const angle of [0.3, 1.2, 1.9, 2.8, 4.1, 5.5]) for (const y of [-14, 0, 14]) {
+      const { things } = field(prop('panel', { x: 0, y: 0, angle, half: [62, 4], height: high, slant }));
+      assert.equal(driveThrough(things, { y })[0], 'panel');
+      const [piece] = things.pieces;
+      assert.ok(piece.asleep, 'still moving');
+      // The corners of its face, which leans back from a line on the ground
+      for (const s of [-62, 62]) for (const z of [0, high]) {
+        const back = -z * 0.24;
+        const lies = placed(piece, s * Math.cos(angle) - back * Math.sin(angle), s * Math.sin(angle) + back * Math.cos(angle), z)[2];
+        assert.ok(lies > 0.2 && lies < 1.5, `a corner lies at ${lies}`);
+      }
+    }
+  });
+
   it('keeps a parked car out of the way of the one that shoves it', () => {
     const { things } = field(prop('heavy', { x: 0, y: 6, angle: Math.PI / 2, half: [24, 11], height: 18 }));
     let worst = 0;
@@ -121,5 +137,24 @@ describe('things that are not bolted down', () => {
     driveThrough(things);
     things.watch([{ ...patch }]);
     assert.deepEqual(log, ['lift', 'back', 'lift', 'gone']);
+  });
+
+  it('throws sparks off a wall that stays, one blow at a time, and none from under the roof', () => {
+    const house = { x: 0, y: 40, angle: 0, half: [60, 30], height: 40 } as const;
+    const things = new LooseThings({ lift: () => assert.fail('a house was lifted'), replace: () => {} });
+    things.watch([{ box: { left: -400, top: -400, right: 400, bottom: 400 }, fixed: [house] }]);
+    const run = (y: number, vy = 0) => {
+      const knocks = [];
+      for (let i = 0; i < 60; i++) knocks.push(...things.step([{ x: -160 + 6 * i, y: y + vy * i, z: 0, angle: 0, vx: 6, vy }], flat));
+      return knocks;
+    };
+    // Along the front of it
+    const along = run(0);
+    assert.equal(along.filter((k) => k.hard > 0.4).length, 1);
+    assert.ok(along.length > 4 && along.every((k) => k.kind === 'fixed' && k.y === 10), JSON.stringify(along));
+    // Past it, and straight through it: only the way in and the way out are to be seen
+    assert.equal(run(-10).length, 0);
+    const through = run(40);
+    assert.ok(through.length > 0 && through.every((k) => Math.abs(k.x) > 50), JSON.stringify(through.map((k) => k.x)));
   });
 });

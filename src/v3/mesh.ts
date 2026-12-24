@@ -3,7 +3,7 @@
 // frame only has to draw the few patches in view.
 import { createBuffer, createVertexArray, type GL } from './gl';
 import { rgb, type Rgb } from './look';
-import { looseProp, type LooseKind, type LooseProp, type LooseShape } from './loose';
+import { looseProp, type Fixture, type LooseKind, type LooseProp, type LooseShape } from './loose';
 import { createRandom } from './textures';
 
 /** What the scenery shader does with a surface beyond printing its ink. */
@@ -116,6 +116,8 @@ export class MeshBuilder {
   private surface: Surface = SURFACE.plain;
   private at = { x: 0, y: 0, z: 0, cos: 1, sin: 0, scale: 1 };
   private motion = [0, 0];
+  /** What stands here for good. */
+  readonly fixed: Fixture[] = [];
   private readonly things: { thing: ReturnType<typeof looseProp>; casting: [number, number]; quiet: [number, number] }[] = [];
 
   /** Set while something is built that may come to rest on its head, so its boxes need an underside. */
@@ -310,7 +312,7 @@ export class MeshBuilder {
       own.set(flat, solid.length);
       return { ...thing, order: own, casting: solid.length, castingAt: casting[0], quietAt: this.indexCount + quiet[0] };
     });
-    return { vao, count: order.length, casting: this.indexCount, box, buffers: [vertices, indices], loose };
+    return { vao, count: order.length, casting: this.indexCount, box, buffers: [vertices, indices], loose, fixed: this.fixed };
   }
 }
 
@@ -321,8 +323,9 @@ export type StaticMesh = {
   casting: number;
   box: { left: number; top: number; right: number; bottom: number; height: number };
   buffers: WebGLBuffer[];
-  /** What a car can knock over here. */
+  /** What a car can knock over here, and what it cannot. */
   loose?: LooseProp[];
+  fixed?: Fixture[];
 };
 
 const PATCH = 640;
@@ -354,6 +357,11 @@ export class Scenery {
     const patch = this.held = this.patch(shape.x, shape.y);
     patch.loose(kind, shape, build);
     this.held = null;
+  }
+
+  /** Something that no car can move covers this much ground. */
+  fixed(fixture: Fixture) {
+    this.patch(fixture.x, fixture.y).fixed.push(fixture);
   }
 
   /** The builder for things that move about too far to belong to any one patch. */
