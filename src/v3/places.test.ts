@@ -10,7 +10,7 @@ import type { SignSheet } from './signs';
 import { GroundPlan, Site } from './site';
 
 /** The gantry is the one thing that crosses the road, well above the cars. It thins out over your own. */
-const GANTRY = { left: 870, right: 930, clearance: 80 };
+const GANTRY = { left: 960, right: 1020, clearance: 80 };
 
 const land = new Scenery();
 const signs = new Proxy({}, { get: () => ({ u0: 0, v0: 0, u1: 1, v1: 1, aspect: 5 }) }) as SignSheet['signs'];

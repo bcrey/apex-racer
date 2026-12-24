@@ -169,16 +169,16 @@ function marshals(site: Site) {
 
 function startStraight(site: Site) {
   const { land, random, signs, paint } = site;
-  // The line itself, and the grid behind it
-  for (let i = 0; i < 32; i++) for (let k = 0; k < 2; k++) {
-    paint.box(900 + k * 12.5, -200 + i * 12.5, 912.5 + k * 12.5, -187.5 + i * 12.5, (i + k) % 2 ? INK.cream : INK.navy, 0.16);
+  // The line itself, a car's length deep and freshly painted. Its near edge is where the lap counts
+  for (let i = 0; i < 24; i++) for (let k = 0; k < 3; k++) {
+    paint.box(900 + k * 16, -192 + i * 16, 916 + k * 16, -176 + i * 16, (i + k) % 2 ? INK.cream : INK.navy, -0.2);
   }
   for (let slot = 0; slot < 8; slot++) {
     const x = 760 - 120 * Math.floor(slot / 2) + 33, y = slot % 2 ? 80 : -80;
     paint.box(x, y - 24, x + 3.4, y + 24, INK.cream, 0.24);
     for (const k of [-1, 1]) paint.box(x - 20, y + k * 24 - 1.7, x + 1, y + k * 24 + 1.7, INK.cream, 0.24);
   }
-  startGantry(land, 900, 226, signs.gantry);
+  for (const lamp of startGantry(land, 990, 228, signs.gantry)) site.lamps.push({ ...lamp, reach: 300, warm: 0.6, strength: 0.95 });
 
   const stand = grandstand(land, 800, -296, SOUTH, random, { length: 712, rows: 9, inks: [INK.vermilion, INK.cream], full: 0.94, banners: [[-150, 1, signs.ciaoMamma], [252, 2, signs.daiGas]] });
   site.claim(800, -350, 80);
@@ -199,7 +199,9 @@ function startStraight(site: Site) {
     post.box(0, 4, 14, 22, 5, 6);
     post.ink(INK.paper, SURFACE.lamp).box(0, 7, 15, 19, 1.4, 4);
   }
-  boardRow(site, 300, 1090, -258);
+  // The gantry stands between two of the boards
+  boardRow(site, 300, 950, -258);
+  boardRow(site, 1024, 1156, -258);
   onlookers(land, 330, -276, 430, -276, SOUTH, 14, random, 10);
   onlookers(land, 1170, -276, 1262, -276, SOUTH, 12, random, 10);
   site.scatter(26, [430, -640, 1200, -440], { radius: 44, height: 130, avoid: ['path'] }, (x, y) => pine(land, x, y, random));
@@ -210,7 +212,7 @@ function pits(site: Site): CarPose[] {
   const numbers = Array.from({ length: 10 }, (_, i) => signs[`box${i + 1}` as SignId]);
   pitBuilding(land, 345, 352, 88, numbers, random);
   // Pit wall, with a gap where the crews lean over, and the lane beside it
-  for (const [x0, x1] of [[345, 640], [664, 880], [930, 1225]]) stoneWall(land, x0, 219, x1, 219, 7, 5, INK.cream);
+  for (const [x0, x1] of [[345, 640], [664, 968], [1012, 1225]]) stoneWall(land, x0, 219, x1, 219, 7, 5, INK.cream);
   paint.box(330, 248, 1250, 250.4, INK.cream, 0.3);
   for (let x = 345; x < 1230; x += 44) paint.box(x, 236, x + 20, 238.4, INK.mustard, 0.3);
   for (let x = 380; x < 1220; x += 176) onlookers(land, x, 228, x + 60, 228, NORTH, 4, random, 3);
