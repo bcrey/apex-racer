@@ -233,20 +233,24 @@ export function steps(land: Scenery, x: number, y: number, width: number, count:
 
 /** A flower pot. */
 export function pot(land: Scenery, x: number, y: number, random: Random, z = 0, flower: Ink = pick(random, [INK.coral, INK.vermilion, INK.cream, INK.mustard, INK.pine])) {
-  const b = land.at(x, y, z, random() * 6, between(random, 0.85, 1.25));
-  b.ink(INK.clay).lathe([[2, 0], [3.1, 4.4], [2.4, 4.6]], 7, [0.6, 1, 0.4]);
-  b.ink(INK.pine, SURFACE.leaves).blob(0, 0, 7, 4, 4, 3.6, { coarse: true, rough: 0.2, seed: random() * 90 });
-  if (flower !== INK.pine) for (let i = 0; i < 4; i++) b.ink(flower).blob(Math.cos(i * 1.7) * 2.6, Math.sin(i * 1.7) * 2.6, 9 + (i % 2) * 1.2, 1.5, 1.5, 1.2, { tiny: true });
+  land.loose('box', { x, y, z, half: 3, height: 9 }, () => {
+    const b = land.at(x, y, z, random() * 6, between(random, 0.85, 1.25));
+    b.ink(INK.clay).lathe([[0, 0], [2, 0], [3.1, 4.4], [2.4, 4.6]], 7, [0.4, 0.6, 1, 0.4]);
+    b.ink(INK.pine, SURFACE.leaves).blob(0, 0, 7, 4, 4, 3.6, { coarse: true, rough: 0.2, seed: random() * 90 });
+    if (flower !== INK.pine) for (let i = 0; i < 4; i++) b.ink(flower).blob(Math.cos(i * 1.7) * 2.6, Math.sin(i * 1.7) * 2.6, 9 + (i % 2) * 1.2, 1.5, 1.5, 1.2, { tiny: true });
+  });
 }
 
 /** The harbour cat. */
 export function cat(land: Scenery, x: number, y: number, z: number, angle: number, ink: Ink = INK.rubber) {
-  const b = land.at(x, y, z, angle, 1.15);
-  b.ink(ink).blob(0, 0, 2.2, 3.2, 1.7, 2.1, { coarse: true });
-  b.blob(3, 0, 4.4, 1.6, 1.5, 1.4, { coarse: true });
-  for (const k of [-0.9, 0.9]) b.face([[3.4, k - 0.6, 5.2], [3.4, k + 0.6, 5.2], [3.1, k, 7]], 1);
-  strut(b, [-2.8, 0, 1.4], [-5.4, 1.6, 1], 0.5);
-  strut(b, [-5.4, 1.6, 1], [-5.8, 3.8, 1.6], 0.45);
+  land.loose('person', { x, y, z, half: 3, height: 8 }, () => {
+    const b = land.at(x, y, z, angle, 1.15);
+    b.ink(ink).blob(0, 0, 2.2, 3.2, 1.7, 2.1, { coarse: true });
+    b.blob(3, 0, 4.4, 1.6, 1.5, 1.4, { coarse: true });
+    for (const k of [-0.9, 0.9]) b.face([[3.4, k - 0.6, 5.2], [3.4, k + 0.6, 5.2], [3.1, k, 7]], 1);
+    strut(b, [-2.8, 0, 1.4], [-5.4, 1.6, 1], 0.5);
+    strut(b, [-5.4, 1.6, 1], [-5.8, 3.8, 1.6], 0.45);
+  });
 }
 
 /** A stone fountain in a square, with water in it. */
@@ -375,7 +379,7 @@ export function stoneWall(land: Scenery, x0: number, y0: number, x1: number, y1:
   }
 }
 
-/** A dry-stone wall: two rows of blocks fitted by hand, sunk here and fallen there. */
+/** A dry-stone wall: two rows of blocks fitted by hand, sunk here and fallen there. Nothing holds them but their weight. */
 export function dryWall(land: Scenery, line: readonly Turn[], random: Random, height = 10) {
   const age = random() * 6;
   for (let i = 0; i + 1 < line.length; i++) {
@@ -385,8 +389,9 @@ export function dryWall(land: Scenery, line: readonly Turn[], random: Random, he
       const long = between(random, 6, 12), at = Math.min(length, s + long / 2), out = side * 2.7 + between(random, -0.6, 0.6);
       const sunk = 0.84 + 0.16 * Math.sin((x0 + y0 + s) * 0.045 + age);
       const ink = mixRgb(rgb(INK.concrete), rgb(pick(random, [INK.stain, INK.sand, INK.joint])), random() * 0.7);
-      land.at(x0 + c * at - d * out, y0 + d * at + c * out, 0, angle + between(random, -0.08, 0.08))
-        .ink(darker(ink, 0.86), SURFACE.stone).box(0, 0, 0, long - 0.7, between(random, 4.6, 6), height * sunk * between(random, 0.8, 1.1), mixRgb(ink, rgb(INK.cream), random() * 0.35));
+      const [x, y, turn] = [x0 + c * at - d * out, y0 + d * at + c * out, angle + between(random, -0.08, 0.08)];
+      land.loose('box', { x, y, angle: turn, half: [long / 2, 2.6], height: height * sunk }, () => land.at(x, y, 0, turn)
+        .ink(darker(ink, 0.86), SURFACE.stone).box(0, 0, 0, long - 0.7, between(random, 4.6, 6), height * sunk * between(random, 0.8, 1.1), mixRgb(ink, rgb(INK.cream), random() * 0.35)));
       s += long;
     }
   }
@@ -403,18 +408,21 @@ export function beachCabins(land: Scenery, x: number, y: number, angle: number, 
   const wide = 15, deep = 17, high = 25;
   for (let i = 0; i < count; i++) {
     const s = (i - (count - 1) / 2) * (wide + 2.5);
-    const b = land.at(x + Math.cos(angle) * s, y + Math.sin(angle) * s, 0, angle);
+    const [cx, cy] = [x + Math.cos(angle) * s, y + Math.sin(angle) * s];
     const [ink, pale] = pairs[i % pairs.length];
-    b.ink(pale).box(0, 0, 0, wide, deep, high);
-    // Upright stripes on the front and a peaked roof
-    b.ink(ink);
-    for (let k = 0; k < 3; k++) panel(b, 'south', deep / 2 + 0.3, -wide / 2 + 1 + k * 5.2, -wide / 2 + 3.6 + k * 5.2, 0, high);
-    for (const side of ['east', 'west'] as const) for (let k = 0; k < 3; k++) panel(b, side, wide / 2 + 0.3, -deep / 2 + 1.5 + k * 5.6, -deep / 2 + 4.3 + k * 5.6, 0, high);
-    b.ink(pale).face([[wide / 2, deep / 2, high], [-wide / 2, deep / 2, high], [0, deep / 2, high + 8]]);
-    b.ink(ink);
-    b.face([[0, -deep / 2 - 2, high + 9], [wide / 2 + 2, -deep / 2 - 2, high - 1], [wide / 2 + 2, deep / 2 + 2, high - 1], [0, deep / 2 + 2, high + 9]]);
-    b.ink(darker(ink, 0.92));
-    b.face([[-wide / 2 - 2, -deep / 2 - 2, high - 1], [0, -deep / 2 - 2, high + 9], [0, deep / 2 + 2, high + 9], [-wide / 2 - 2, deep / 2 + 2, high - 1]]);
+    land.loose('heavy', { x: cx, y: cy, angle, half: [wide / 2, deep / 2], height: high }, () => {
+      const b = land.at(cx, cy, 0, angle);
+      b.ink(pale).box(0, 0, 0, wide, deep, high);
+      // Upright stripes on the front and a peaked roof
+      b.ink(ink);
+      for (let k = 0; k < 3; k++) panel(b, 'south', deep / 2 + 0.3, -wide / 2 + 1 + k * 5.2, -wide / 2 + 3.6 + k * 5.2, 0, high);
+      for (const side of ['east', 'west'] as const) for (let k = 0; k < 3; k++) panel(b, side, wide / 2 + 0.3, -deep / 2 + 1.5 + k * 5.6, -deep / 2 + 4.3 + k * 5.6, 0, high);
+      b.ink(pale).face([[wide / 2, deep / 2, high], [-wide / 2, deep / 2, high], [0, deep / 2, high + 8]]);
+      b.ink(ink);
+      b.face([[0, -deep / 2 - 2, high + 9], [wide / 2 + 2, -deep / 2 - 2, high - 1], [wide / 2 + 2, deep / 2 + 2, high - 1], [0, deep / 2 + 2, high + 9]]);
+      b.ink(darker(ink, 0.92));
+      b.face([[-wide / 2 - 2, -deep / 2 - 2, high - 1], [0, -deep / 2 - 2, high + 9], [0, deep / 2 + 2, high + 9], [-wide / 2 - 2, deep / 2 + 2, high - 1]]);
+    });
   }
 }
 

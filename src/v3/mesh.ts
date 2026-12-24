@@ -118,10 +118,15 @@ export class MeshBuilder {
   private motion = [0, 0];
   private readonly things: { thing: ReturnType<typeof looseProp>; casting: [number, number]; quiet: [number, number] }[] = [];
 
+  /** Set while something is built that may come to rest on its head, so its boxes need an underside. */
+  private tumbles = false;
+
   /** Everything `build` draws is one thing, standing where `shape` says, that a car can knock over. */
   loose(kind: LooseKind, shape: LooseShape, build: () => void) {
     const [from, quietFrom] = [this.indexCount, this.quiet.length];
+    this.tumbles = kind === 'box';
     build();
+    this.tumbles = false;
     this.things.push({ thing: looseProp(kind, shape), casting: [from, this.indexCount], quiet: [quietFrom, this.quiet.length] });
   }
 
@@ -205,7 +210,7 @@ export class MeshBuilder {
     for (let i = 2; i < ids.length; i++) this.triangle(ids[0], ids[i - 1], ids[i]);
   }
 
-  /** A box standing on `z`, centred on x and y. The underside is left out. */
+  /** A box standing on `z`, centred on x and y. The underside is left out unless it can end up on top. */
   box(x: number, y: number, z: number, length: number, width: number, height: number, top?: string | Rgb) {
     const [x0, x1, y0, y1, z1] = [x - length / 2, x + length / 2, y - width / 2, y + width / 2, z + height];
     const low = z <= 0.5 ? 0.45 : 0.9;
@@ -214,6 +219,7 @@ export class MeshBuilder {
     this.face([[x0, y0, z], [x1, y0, z], [x1, y0, z1], [x0, y0, z1]], [low, low, 1, 1]);
     this.face([[x1, y0, z], [x1, y1, z], [x1, y1, z1], [x1, y0, z1]], [low, low, 1, 1]);
     this.face([[x0, y1, z], [x0, y0, z], [x0, y0, z1], [x0, y1, z1]], [low, low, 1, 1]);
+    if (this.tumbles) this.face([[x0, y1, z], [x1, y1, z], [x1, y0, z], [x0, y0, z]], 0.5);
     if (top) this.color = typeof top === 'string' ? rgb(top) : top;
     this.face([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]]);
     this.color = side;
