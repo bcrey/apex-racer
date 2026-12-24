@@ -34,8 +34,10 @@ vec3 stir(vec3 p, int surface) {
     p.z += cos(aUv.x * 6.0 - t * 0.9) * aUv.x * 2.0;
   } else if (surface == ${SURFACE.crowd}) {
     float t = uTime * (2.0 + aUv.x * 1.5) + aUv.x * 60.0;
-    p.x += sin(t) * 0.45 * aUv.y;
-    p.z += uCheer * abs(sin(t * 3.0)) * 7.0;
+    p.x += sin(t) * 1.1 * aUv.y * aUv.y;
+    // A cheer rolls along the stand: up as it arrives, arms in the air, and down again
+    float crest = smoothstep(0.1, 1.0, sin(p.x * 0.019 + p.y * 0.011 - uTime * 4.4 + aUv.x));
+    p.z += uCheer * (crest * (7.0 + 40.0 * max(0.0, aUv.y - 0.7)) + abs(sin(t * 3.0)) * 1.5);
   } else if (surface == ${SURFACE.afloat}) {
     float t = uTime * 0.9 + aUv.x * 40.0;
     p.z += sin(t) * 1.1;
@@ -111,7 +113,8 @@ void main() {
     if (rim + grain * 0.9 < 0.10) discard;
     float light = dot(n, uSun) * mix(0.35, 1.0, sun) + (vOpen - 1.0) * 0.55;
     vec3 deep = base * vec3(0.50, 0.62, 0.86);
-    vec3 high = base * vec3(1.42, 1.22, 0.86) + vec3(0.07, 0.055, 0.0);
+    // The sun turns green leaves yellow, and the grey ones of an olive nearly white
+    vec3 high = mix(base * vec3(1.42, 1.22, 0.86) + vec3(0.07, 0.055, 0.0), base * vec3(1.32, 1.26, 1.24), smoothstep(0.37, 0.46, base.b));
     base = mix(deep, base, smoothstep(-0.05, 0.05, light + grain * 0.55 - 0.02));
     base = mix(base, high, smoothstep(-0.05, 0.05, light + grain * 0.75 - 0.72));
     float lit = clamp(0.30 + 0.70 * sun, 0.0, 1.0);

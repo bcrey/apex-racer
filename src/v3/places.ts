@@ -1,23 +1,24 @@
 // What stands on Capo Apice, stretch by stretch round the lap. capo.ts is the
 // map underneath; the numbers here are world units on it.
-import { boatAshore, buoy, gozzo, runabout, yacht } from './boats';
-import { beachCabins, campanile, chapel, house, jetty, lighthouse, PLASTER, stoneWall, terrace } from './buildings';
+import { boatAshore, bollard, buoy, fishingBoat, gozzo, mooring, rowingBoat, runabout, tackle, yacht } from './boats';
+import { beachCabins, campanile, cat, chapel, coping, dryWall, fountain, house, jetty, lighthouse, PLASTER, pot, steps, stoneWall, terrace, washing } from './buildings';
 import { trackPoints } from '../track';
 import type { CarPose } from './car';
-import type { Pair } from './capo';
+import { MOLE, QUAY, type Pair } from './capo';
 import { alongCorner, CORNERS, spaced, type EdgePoint } from './course';
 import { INK, mixRgb, rgb, type Rgb } from './look';
 import { kerb, KERBS } from './kerbs';
 import { SURFACE } from './mesh';
-import { agave, hedge, lemon, palm, stook, vineRow } from './plants';
+import { agave, basket, hedge, lemon, palm, stook, vineRow } from './plants';
+import { angler, onlookers, person, table } from './people';
 import { armco, board, bush, cypress, flag, grandstand, lampPost, olive, pine, rock, tyreWall } from './props';
 import { SPONSORS, type SignId } from './signs';
-import type { Site } from './site';
+import type { Clearance, Site } from './site';
 import { createRandom } from './textures';
 import {
-  cargo, farm, festoon, gulls, lantern, marquee, marshalPost, onlookers, pitBuilding, railFence, shade, startGantry, sunbather, tent, tyreStack,
+  cargo, farm, festoon, gulls, lantern, marquee, marshalPost, pitBuilding, railFence, shade, startGantry, sunbather, tent, tyreStack,
 } from './trackside';
-import { carPark, vehicle } from './vehicles';
+import { carPark, cart, vehicle } from './vehicles';
 
 const SOUTH = Math.PI / 2, NORTH = -Math.PI / 2, EAST = 0, WEST = Math.PI;
 const corner = (number: number) => CORNERS[number - 1];
@@ -126,6 +127,61 @@ function flagRow(site: Site, x0: number, y0: number, x1: number, y1: number, cou
   }
 }
 
+/** Pines the way they seed themselves: a few close together, then open ground, and here and there one on its own that had room to grow. */
+function pines(site: Site, tries: number, box: readonly [number, number, number, number], need: Partial<Clearance>, size = 1) {
+  const { land, random } = site;
+  const [left, top, right, bottom] = box;
+  for (let i = 0; i < tries; i++) {
+    const [x, y] = [left + random() * (right - left), top + random() * (bottom - top)];
+    const alone = random() < 0.3;
+    const room = (px: number, py: number, radius: number, scale: number) => site.clear(px, py, { height: 118 * scale, spread: 78 * scale, avoid: ['sand', 'path'], ...need, radius });
+    if (!room(x, y, alone ? 64 : 46, size)) continue;
+    const family: number[][] = [];
+    for (let k = 0; k < (alone ? 1 : 2 + Math.floor(random() * 4)); k++) {
+      const a = random() * 6.28, far = k ? 40 + random() * 34 : 0, scale = size * (alone ? 1.05 + random() * 0.15 : 0.62 + random() * 0.46);
+      const [px, py] = [x + Math.cos(a) * far, y + Math.sin(a) * far];
+      if (family.some(([fx, fy]) => Math.hypot(fx - px, fy - py) < 34) || !room(px, py, 16, scale)) continue;
+      pine(land, px, py, random, scale);
+      family.push([px, py]);
+    }
+    for (const [px, py] of family) site.claim(px, py, 34);
+    site.claim(x, y, alone ? 74 : 88);
+  }
+}
+
+/** Sheaves stood up to dry after the harvest: in rows more or less, some of them fetched already. */
+function stooks(site: Site, box: readonly [number, number, number, number], angle: number, verge: number) {
+  const { land, random } = site;
+  site.grid(box, [62, 78], angle, 30, { radius: 13, height: 20, only: 'straw', verge }, (x, y) => {
+    if (random() < 0.24) return;
+    stook(land, x, y, random, 0.85 + random() * 0.35);
+    if (random() < 0.3) stook(land, x + 17, y + (random() - 0.5) * 16, random, 0.8 + random() * 0.2);
+  });
+}
+
+/** Terraces: old walls across a slope, one below the other, never quite straight and open where the path goes through. */
+function terraces(site: Site, box: readonly [number, number, number, number], angle: number, gap: number, need: Clearance) {
+  const { land, random } = site;
+  const [left, top, right, bottom] = box;
+  const [cx, cy] = [(left + right) / 2, (top + bottom) / 2], reach = Math.hypot(right - left, bottom - top) / 2;
+  const [c, d] = [Math.cos(angle), Math.sin(angle)];
+  for (let v = -reach + gap * random(); v < reach; v += gap * (0.8 + random() * 0.4)) {
+    const bend = random() * 6;
+    let run: Pair[] = [];
+    const build = () => {
+      if (run.length > 3) dryWall(land, run, random, 8);
+      run = [];
+    };
+    for (let u = -reach; u <= reach; u += 30) {
+      const w = v + Math.sin(u * 0.006 + bend) * 24;
+      const [x, y] = [cx + u * c - w * d, cy + u * d + w * c];
+      if (x < left || x > right || y < top || y > bottom || random() < 0.05 || !site.clear(x, y, need)) { build(); continue; }
+      run.push([x, y]);
+    }
+    build();
+  }
+}
+
 // ---------------------------------------------------------------- the circuit
 
 /**
@@ -189,18 +245,18 @@ function marshals(site: Site) {
 
 function startStraight(site: Site) {
   const { land, random, signs, paint } = site;
-  // The line itself, and the grid behind it
-  for (let i = 0; i < 32; i++) for (let k = 0; k < 2; k++) {
-    paint.box(900 + k * 12.5, -200 + i * 12.5, 912.5 + k * 12.5, -187.5 + i * 12.5, (i + k) % 2 ? INK.cream : INK.navy, 0.16);
+  // The line itself, a car's length deep and freshly painted. Its near edge is where the lap counts
+  for (let i = 0; i < 24; i++) for (let k = 0; k < 3; k++) {
+    paint.box(900 + k * 16, -192 + i * 16, 916 + k * 16, -176 + i * 16, (i + k) % 2 ? INK.cream : INK.navy, -0.2);
   }
   for (let slot = 0; slot < 8; slot++) {
     const x = 760 - 120 * Math.floor(slot / 2) + 33, y = slot % 2 ? 80 : -80;
     paint.box(x, y - 24, x + 3.4, y + 24, INK.cream, 0.24);
     for (const k of [-1, 1]) paint.box(x - 20, y + k * 24 - 1.7, x + 1, y + k * 24 + 1.7, INK.cream, 0.24);
   }
-  startGantry(land, 900, 226, signs.gantry);
+  for (const lamp of startGantry(land, 990, 228, signs.gantry)) site.lamps.push({ ...lamp, reach: 300, warm: 0.6, strength: 0.95 });
 
-  const stand = grandstand(land, 800, -296, SOUTH, random, { length: 712, rows: 9, inks: [INK.vermilion, INK.cream], full: 0.9 });
+  const stand = grandstand(land, 800, -296, SOUTH, random, { length: 712, rows: 9, inks: [INK.vermilion, INK.cream], full: 0.94, banners: [[-150, 1, signs.ciaoMamma], [252, 2, signs.daiGas]] });
   site.claim(800, -350, 80);
   for (let x = 480; x <= 1120; x += 80) site.claim(x, -360, 70);
   const [front, high] = [-296 - 4 - 12.5 * 9 * 0.42, stand.high + 34];
@@ -219,10 +275,12 @@ function startStraight(site: Site) {
     post.box(0, 4, 14, 22, 5, 6);
     post.ink(INK.paper, SURFACE.lamp).box(0, 7, 15, 19, 1.4, 4);
   }
-  boardRow(site, 300, 1090, -258);
+  // The gantry stands between two of the boards
+  boardRow(site, 300, 950, -258);
+  boardRow(site, 1024, 1156, -258);
   onlookers(land, 330, -276, 430, -276, SOUTH, 14, random, 10);
   onlookers(land, 1170, -276, 1262, -276, SOUTH, 12, random, 10);
-  site.scatter(26, [430, -640, 1200, -440], { radius: 44, height: 130, avoid: ['path'] }, (x, y) => pine(land, x, y, random));
+  pines(site, 26, [430, -660, 1200, -440], { avoid: ['path'] });
 }
 
 function pits(site: Site): CarPose[] {
@@ -230,7 +288,7 @@ function pits(site: Site): CarPose[] {
   const numbers = Array.from({ length: 10 }, (_, i) => signs[`box${i + 1}` as SignId]);
   pitBuilding(land, 345, 352, 88, numbers, random);
   // Pit wall, with a gap where the crews lean over, and the lane beside it
-  for (const [x0, x1] of [[345, 640], [664, 880], [930, 1225]]) stoneWall(land, x0, 219, x1, 219, 7, 5, INK.cream);
+  for (const [x0, x1] of [[345, 640], [664, 968], [1012, 1225]]) stoneWall(land, x0, 219, x1, 219, 7, 5, INK.cream);
   paint.box(330, 248, 1250, 250.4, INK.cream, 0.3);
   for (let x = 345; x < 1230; x += 44) paint.box(x, 236, x + 20, 238.4, INK.mustard, 0.3);
   for (let x = 380; x < 1220; x += 176) onlookers(land, x, 228, x + 60, 228, NORTH, 4, random, 3);
@@ -293,7 +351,7 @@ function turnOneAndTwo(site: Site) {
   site.claim(1650, 500, 30);
   site.scatter(26, [1390, 320, 1760, 850], { radius: 13, height: 12, avoid: ['path', 'paved'], verge: 40 }, (x, y) => bush(land, x, y, random, 0.75, random() < 0.6 ? INK.coral : INK.cream));
 
-  site.scatter(40, [1240, -760, 2520, 420], { radius: 46, height: 130, avoid: ['sand', 'path', 'soil'], verge: 150 }, (x, y) => pine(land, x, y, random));
+  pines(site, 44, [1240, -760, 2520, 420], { avoid: ['sand', 'path', 'soil'], verge: 150 });
   site.scatter(60, [1900, -400, 2500, 700], { radius: 15, height: 12, verge: 60 }, (x, y) => bush(land, x, y, random, 0.8 + random() * 0.6, random() < 0.4 ? INK.coral : undefined));
   for (let y = -790; y < -430; y += 30) vineRow(land, 1215, y, 1490, y + 10, random);
 }
@@ -310,7 +368,7 @@ function eastStraight(site: Site) {
   boardRow(site, 1345, 1740, 1262);
   onlookers(land, 1350, 1246, 1720, 1246, SOUTH, 30, random, 14);
   // Pines along the fence, to throw their shade across the road
-  for (const y of [884, 1016, 1072, 1186]) pine(land, 1734, y, random, 0.92);
+  for (const [x, y, size] of [[1702, 888, 0.8], [1712, 1024, 0.66], [1698, 1066, 0.84], [1708, 1196, 0.74]]) pine(land, x, y, random, size);
 
   // Seaward: a path along the cliff and a few umbrella pines
   for (const [x, y] of [[2296, 790], [2322, 930], [2286, 1010], [2330, 1136]]) { pine(land, x, y, random, 0.95); site.claim(x, y, 40); }
@@ -326,31 +384,83 @@ function harbour(site: Site) {
   tyreWall(land, outside(3, 404, 230, 210), random, [INK.teal, INK.cream]);
   boards(site, outside(3, 436, 230, 0));
   floodlights(site, outside(3, 424, 180, 120), 330, 60);
-  onlookers(land, 1830, 1912, 2160, 1912, NORTH, 26, random, 8);
+  onlookers(land, 2206, 1908, 2396, 1908, NORTH, 26, random, 14);
+  for (const [x, facing] of [[1836, SOUTH], [1968, SOUTH + 0.2], [1990, SOUTH], [2118, SOUTH - 0.2]]) angler(land, x, 1922, facing, random);
   flagRow(site, 1860, 1916, 2240, 1916, 5);
 
-  // Café life along the north quay
-  for (let x = 1120; x <= 1580; x += 154) streetLamp(site, x, 1800);
-  for (const [x, inks] of [[1150, [INK.vermilion, INK.cream]], [1192, [INK.mustard, INK.cream]], [1234, [INK.teal, INK.cream]], [1470, [INK.coral, INK.cream]], [1512, [INK.vermilion, INK.cream]]] as const) {
-    shade(land, x, 1783, random, inks, 0.95);
-    onlookers(land, x - 14, 1790, x + 14, 1790, random() * 6, 3, random, 12);
-  }
-  onlookers(land, 1270, 1770, 1600, 1770, NORTH, 26, random, 10);
-  for (const x of [1330, 1400, 1560]) cargo(land, x, 1802, random, 4);
-  for (let x = 1100; x < 1600; x += 27) if (random() < 0.8) gozzo(land, x + random() * 6, 1846 + random() * 6, SOUTH + (random() - 0.5) * 0.24, random);
-  for (let x = 1108; x < 1236; x += 28) gozzo(land, x, 2156, NORTH + (random() - 0.5) * 0.2, random);
-  yacht(land, 1322, 1988, 0.18, random, { hull: INK.navy });
-  yacht(land, 1472, 1944, -0.14, random, { hull: INK.cream });
-  yacht(land, 1640, 1990, 2.9, random, { hull: INK.vermilion, size: 0.9 });
-  runabout(land, 1560, 1908, 0.5, random);
-  runabout(land, 1250, 1932, -2.8, random);
-  gozzo(land, 1395, 2040, 0.9, random);
-  yacht(land, 1980, 2040, -0.5, random, { sailing: true, hull: INK.cream });
-  for (const [x, y] of [[1720, 1960], [1870, 1990], [1780, 2080], [2150, 1990]]) buoy(land, x, y, random, random() < 0.5 ? INK.vermilion : INK.mustard);
-  jetty(land, 1085, 2002, EAST, 128);
-  for (const [x, y] of [[1118, 1974], [1156, 1976], [1130, 2031], [1172, 2029]]) gozzo(land, x, y, random() < 0.5 ? 0.05 : Math.PI, random, 0.95);
+  coping(land, [[2424, 1925], ...QUAY], random);
+  coping(land, [...MOLE, MOLE[0]], random);
 
-  // The mole and its light
+  // Café life along the north quay, behind a fence
+  railFence(land, [[1112, 1757], [1350, 1757], [1588, 1757]]);
+  for (let x = 1120; x <= 1580; x += 154) streetLamp(site, x, 1801);
+  for (const [x, inks] of [[1156, [INK.vermilion, INK.cream]], [1204, [INK.mustard, INK.cream]], [1246, [INK.teal, INK.cream]], [1482, [INK.coral, INK.cream]], [1528, [INK.vermilion, INK.cream]]] as const) {
+    shade(land, x, 1781, random, inks, 0.95);
+    table(land, x - 12, 1786, random);
+    table(land, x + 14, 1791, random);
+  }
+  onlookers(land, 1290, 1764, 1450, 1764, NORTH, 24, random, 12, true);
+  onlookers(land, 1116, 1764, 1190, 1764, NORTH, 7, random, 3, true);
+  onlookers(land, 1510, 1764, 1584, 1764, NORTH, 8, random, 3, true);
+
+  // Who lies where, as the harbour master has it: along the quay, bow to the stones, a line ashore from each
+  const berth = (x: number, y: number, angle: number, half: number, ashore: readonly Pair[], build: (x: number, y: number, angle: number) => void) => {
+    build(x, y, angle);
+    ashore.forEach(([bx, by], i) => {
+      const end = i % 2 ? -half : half;
+      bollard(land, bx, by);
+      mooring(land, x + Math.cos(angle) * end, y + Math.sin(angle) * end, 9, bx, by, 5);
+    });
+  };
+  const rowing = (x: number, y: number, angle: number, ashore: readonly Pair[], options = {}) => berth(x, y, angle, 22, ashore, (...at) => rowingBoat(land, ...at, random, options));
+  const sailed = (x: number, y: number, angle: number, ashore: readonly Pair[], options = {}) => berth(x, y, angle, 29, ashore, (...at) => gozzo(land, ...at, random, options));
+  const fishing = (x: number, y: number, angle: number, ashore: readonly Pair[], options = {}) => berth(x, y, angle, 46, ashore, (...at) => fishingBoat(land, ...at, random, options));
+  rowing(1113, 1853, NORTH + 0.08, [[1109, 1806]], { paint: 1 });
+  rowing(1139, 1856, NORTH - 0.13, [[1139, 1806]], { paint: 0, covered: INK.cream });
+  sailed(1171, 1862, NORTH + 0.05, [[1166, 1806]], { paint: 3 });
+  fishing(1252, 1843, EAST + 0.03, [[1312, 1806], [1192, 1806]], { paint: 2 });
+  rowing(1334, 1855, NORTH + 0.2, [[1340, 1806]], { paint: 4 });
+  rowing(1356, 1859, NORTH + 0.03, [[1357, 1806]], { paint: 5 });
+  sailed(1398, 1863, NORTH - 0.09, [[1394, 1806]], { paint: 6, awning: [INK.teal, INK.cream] });
+  berth(1457, 1839, WEST - 0.05, 35, [[1417, 1806], [1500, 1806]], (...at) => runabout(land, ...at, random));
+  sailed(1522, 1861, NORTH + 0.12, [[1527, 1806]], { paint: 0, sail: INK.coral });
+  rowing(1549, 1853, NORTH - 0.02, [[1549, 1806]], { paint: 7, covered: INK.coral });
+  rowing(1573, 1857, NORTH + 0.1, [[1575, 1806]], { paint: 1 });
+  fishing(1637, 1871, 0.55, [[1704, 1862], [1612, 1812]], { paint: 6 });
+  // The west quay, and a jetty for the smallest
+  rowing(1121, 1893, WEST + 0.12, [[1079, 1888]], { paint: 6 });
+  sailed(1127, 1932, WEST - 0.06, [[1079, 1937]], { paint: 5, sail: INK.earth });
+  jetty(land, 1085, 2002, EAST, 128);
+  rowing(1152, 1980, EAST + 0.05, [], { paint: 2 });
+  sailed(1140, 2027, WEST + 0.03, [], { paint: 1, awning: [INK.vermilion, INK.cream] });
+  rowing(1242, 2008, WEST + 0.5, [], { paint: 0 });
+  fishing(1109, 2100, NORTH + 0.02, [[1079, 2044], [1079, 2158]], { paint: 3 });
+  // The south quay
+  rowing(1143, 2158, SOUTH - 0.1, [[1146, 2197]], { paint: 4, covered: INK.navy });
+  rowing(1167, 2155, SOUTH + 0.07, [[1165, 2197]], { paint: 7 });
+  sailed(1203, 2150, SOUTH + 0.02, [[1203, 2197]], { paint: 2 });
+  sailed(1273, 2145, -0.56, [[1312, 2147], [1240, 2194]], { paint: 0, sail: INK.vermilion });
+  // Work goes on between the tables
+  tackle(land, 1262, 1801, random, ['boxes', 'net']);
+  tackle(land, 1376, 1801, random, ['rope', 'pots', 'boxes']);
+  tackle(land, 1640, 1806, random, ['net', 'boxes', 'rope']);
+  tackle(land, 1170, 2212, random, ['net', 'pots', 'net']);
+  tackle(land, 1290, 2184, random, ['boxes', 'rope']);
+  person(land, 1259, 1791, 5, SOUTH - 0.4, random, 'sits', { hat: 'cap', shirt: INK.navy }, 5);
+  person(land, 1196, 2215, 4, WEST + 0.5, random, 'sits', { hat: 'straw', shirt: INK.cream }, 5);
+  cat(land, 1294, 1806, 0, 2.2);
+
+  // At anchor, and one on his way out to his nets
+  yacht(land, 1322, 1990, 0.18, random, { hull: INK.navy });
+  yacht(land, 1478, 1952, -0.14, random, { hull: INK.cream });
+  yacht(land, 1640, 1996, 2.9, random, { hull: INK.vermilion, size: 0.9 });
+  runabout(land, 1256, 1936, -2.8, random);
+  rowingBoat(land, 1402, 2030, 0.45, random, { paint: 5, rowed: true });
+  person(land, 1400, 2029, 5, WEST + 0.45, random, 'sits', { hat: 'straw', shirt: INK.cream }, 4);
+  yacht(land, 1980, 2040, -0.5, random, { sailing: true, hull: INK.cream });
+  for (const [x, y] of [[1720, 1968], [1870, 1994], [1780, 2080], [2150, 1990]]) buoy(land, x, y, random, random() < 0.5 ? INK.vermilion : INK.mustard);
+
+  // The mole and its light, and two who came to fish
   const b = land.at(2342, 2056);
   b.ink(INK.concrete, SURFACE.stone).lathe([[15, 0], [14, 5], [8, 5.2]], 10, [0.6, 1, 0.8]);
   b.ink(INK.vermilion, SURFACE.stone).lathe([[7, 5], [6, 20]], 10, [0.7, 1]);
@@ -359,32 +469,51 @@ function harbour(site: Site) {
   b.ink(INK.vermilion).lathe([[5.4, 45], [0, 50]], 8);
   site.lamps.push({ x: 2342, y: 2056, height: 40, reach: 210, warm: 1, strength: 0.8 });
   onlookers(land, 2200, 2160, 2290, 2080, -2.3, 5, random, 6);
+  for (const [x, y] of [[2252, 2208], [2182, 2275]]) angler(land, x, y, 0.8, random);
+  fishingBoat(land, 2191, 2115, -0.76, random, { paint: 5 });
 }
 
-/** The fishing village between the harbour and the road out of Turn 4. */
+/** The fishing village between the harbour and the road out of Turn 4: two streets of houses and a lane that climbs between them. */
 function village(site: Site) {
   const { land, random } = site;
   const shops: readonly (readonly [string, string])[] = [[INK.vermilion, INK.cream], [INK.teal, INK.cream], [INK.mustard, INK.cream]];
-  const rows: readonly (readonly [number, number, number, number, number, 'hip' | 'gable' | 'terrace', number, number])[] = [
-    // x, y, length, width, floors, roof, colour, awning + 1
-    [1022, 1904, 66, 52, 2, 'hip', 1, 0],
-    [932, 2004, 76, 58, 3, 'hip', 2, 0], [1014, 1990, 66, 54, 2, 'gable', 3, 1],
-    [848, 2090, 72, 58, 2, 'terrace', 0, 0], [930, 2090, 70, 56, 2, 'gable', 5, 2], [1012, 2082, 68, 58, 3, 'hip', 4, 3],
-    [796, 2180, 62, 54, 2, 'hip', 6, 0], [872, 2186, 70, 56, 2, 'hip', 7, 0],
+  // What is at the top of the steps stands on its own terrace
+  terrace(land, 1024, 1890, 0, 70, 66, 24);
+  terrace(land, 1026, 1980, 0, 66, 74, 14);
+  terrace(land, 925, 1998, 0, 84, 76, 14);
+  const homes: readonly (readonly [number, number, number, number, number, 'hip' | 'gable' | 'terrace', number, number, number])[] = [
+    // x, y, length, width, floors, roof, colour, awning + 1, z
+    [1027, 1890, 58, 50, 1, 'hip', 1, 0, 24], [1026, 1980, 62, 52, 2, 'gable', 3, 0, 14], [1023, 2078, 66, 56, 2, 'hip', 4, 3, 0],
+    [923, 2000, 74, 54, 2, 'hip', 2, 0, 14], [926, 2088, 72, 56, 3, 'gable', 5, 0, 0],
+    [857, 2080, 64, 58, 2, 'terrace', 0, 1, 0], [868, 2180, 74, 54, 2, 'hip', 6, 2, 0],
   ];
-  for (const [x, y, length, width, floors, roof, wall, shop] of rows) {
-    house(land, x, y, (random() - 0.5) * 0.07, random, { length, width, floors, roof, wall: PLASTER[wall], awning: shop ? shops[shop - 1] : undefined });
+  for (const [x, y, length, width, floors, roof, wall, shop, z] of homes) {
+    house(land, x, y, (random() - 0.5) * 0.04, random, { length, width, floors, roof, wall: PLASTER[wall], awning: shop ? shops[shop - 1] : undefined, z });
     site.claim(x, y, 52);
     glow(site, x, y + width / 2 + 12, 80, 0.55);
   }
-  campanile(land, 948, 2176, 0.03, 164, { wall: mixRgb(rgb(INK.coral), rgb(INK.cream), 0.45) });
-  chapel(land, 1018, 2182, 0.02, random, { length: 84, width: 52, wall: INK.paper });
-  site.claim(948, 2176, 30);
-  site.claim(1018, 2182, 60);
+  campanile(land, 940, 2178, 0.03, 164, { wall: mixRgb(rgb(INK.coral), rgb(INK.cream), 0.45) });
+  chapel(land, 1022, 2176, 0.02, random, { length: 80, width: 52, wall: INK.paper });
+  for (const [k, deep] of [[0, 13], [1, 8]]) land.at(1021, 2216 + deep / 2, k * 2).ink(INK.concrete, SURFACE.stone).box(0, 0, 0, 36 - k * 7, deep, 2, INK.cream);
+  site.claim(940, 2178, 30);
+  site.claim(1022, 2182, 60);
+
+  // The lane: steps, pots along them, somebody's washing overhead
+  steps(land, 976, 2140, 24, 14);
+  for (const [x, y, z] of [[967, 2146, 0], [985, 2147, 0], [966, 2107, 5], [986, 2080, 8.4], [966, 2054, 12]]) pot(land, x, y, random, z);
+  for (const [y, z] of [[2098, 47], [2064, 58]]) washing(land.at(976, y), -14, 0, 14, -4, z, random);
+  cat(land, 972, 2128, 1.8, 0.9, INK.cream);
+
+  // The square at the bottom of it
+  fountain(land, 797, 2172, 0.9);
+  for (const [x, y] of [[806, 2214], [842, 2222]]) { shade(land, x, y, random, shops[x > 820 ? 1 : 2], 0.9); table(land, x - 13, y + 4, random); }
+  for (const [x, y] of [[776, 2122], [806, 2118], [776, 2226]]) lemon(land, x, y, random, 0.62);
+  for (const [x, y] of [[826, 2114], [836, 2208], [900, 2210], [1000, 2222], [1044, 2222], [1052, 2110], [893, 2119]]) pot(land, x, y, random);
+  onlookers(land, 886, 2226, 1000, 2230, SOUTH, 9, random, 6);
+  streetLamp(site, 812, 2146);
   for (const y of [1850, 1950, 2050, 2150]) streetLamp(site, 1070, y);
-  onlookers(land, 1056, 1840, 1056, 2160, EAST, 16, random, 10);
-  for (const [x, y] of [[1052, 2030], [1050, 2110]]) shade(land, x, y, random, shops[Math.floor(random() * 3)], 0.9);
-  site.scatter(10, [720, 1900, 1080, 2262], { radius: 17, height: 26, verge: 26 }, (x, y) => lemon(land, x, y, random, 0.8));
+  onlookers(land, 1064, 1850, 1064, 2160, EAST, 12, random, 6);
+  site.scatter(26, [720, 1830, 1080, 2130], { radius: 11, height: 12, verge: 14 }, (x, y) => bush(land, x, y, random, 0.7, random() < 0.5 ? INK.coral : random() < 0.5 ? INK.cream : undefined));
 }
 
 /** Wheat, sunflowers and a farm outside Turns 4, 5 and 6. */
@@ -395,7 +524,11 @@ function fields(site: Site) {
   farm(land, 452, 1318, random);
   site.claim(470, 1330, 120);
   glow(site, 452, 1360, 110, 0.6);
-  site.grid([200, 1060, 860, 1700], [74, 66], 0.35, 12, { radius: 14, height: 20, only: 'straw', verge: 60 }, (x, y) => stook(land, x, y, random));
+  cart(land, 598, 1296, 0.5, 'hay', random);
+  site.claim(606, 1296, 50);
+  person(land, 560, 1282, 0, 0.4, random, 'points', { hat: 'straw', shirt: INK.cream });
+  person(land, 572, 1312, 0, -0.5, random, 'proud', { hat: 'scarf' });
+  stooks(site, [200, 1060, 860, 1700], 0.35, 60);
   balesAlong(site, outside(5, 376, 220, 160));
   tyreWall(land, outside(6, 404, 200, 220), random);
   floodlights(site, outside(6, 424, 120, 160), 330, 90);
@@ -432,12 +565,14 @@ function balesAlong(site: Site, line: readonly EdgePoint[]) {
 function vineyard(site: Site) {
   const { land, random, plan, paint, signs } = site;
   const lean = 0.16;
+  // Room for the hut, for a cart, and where the mildew got in
+  const open: readonly (readonly [number, number, number])[] = [[1010, 2950, 78], [735, 3052, 58], [1262, 2896, 50], [1480, 3218, 66], [1590, 3130, 34]];
   for (let x = 540; x < 1760; x += 33) {
     // Follow each row down the field and keep the parts that are on tilled earth
     let from: Pair | null = null, last: Pair = [x, 2790];
     for (let y = 2790; y <= 3450; y += 12) {
       const px = x + (y - 2790) * lean;
-      const inside = plan.inside('soil', px, y) && plan.edge('soil', px, y) > 7 && Math.abs(px - 1010) + Math.abs(y - 2950) > 78;
+      const inside = plan.inside('soil', px, y) && plan.edge('soil', px, y) > 7 && open.every(([ox, oy, r]) => Math.hypot(px - ox, (y - oy) * 0.9) > r);
       if (inside && !from) from = [px, y];
       if (from && (!inside || y > 3436)) {
         if (last[1] - from[1] > 26) vineRow(land, from[0], from[1], last[0], last[1], random);
@@ -448,6 +583,12 @@ function vineyard(site: Site) {
   }
   paint.word(signs.paintRondine, 900, 2748, 330, 0, INK.cream, 0.16);
   house(land, 1010, 2950, 0.1, random, { length: 46, width: 38, floors: 1, wall: INK.cream, roof: 'gable', shutter: INK.teal });
+  cart(land, 722, 3060, -0.35, 'grapes', random);
+  cart(land, 1494, 3230, 2.6, 'grapes', random, false);
+  for (const [x, y, facing, pose] of [[746, 3024, 1, 'peers'], [702, 3034, 2.4, 'proud'], [1258, 2884, 2.6, 'points'], [1274, 2908, -0.4, 'stands'], [1462, 3196, 0.6, 'peers'], [1520, 3206, 2, 'waves']] as const) {
+    person(land, x, y, 0, facing, random, pose, { hat: random() < 0.6 ? 'straw' : 'scarf' });
+    basket(land, x + 9, y + 5);
+  }
   boardRow(site, 700, 1150, 2262);
   for (const x of [1130, 1210, 1262]) bush(land, x, 2752 + random() * 14, random, 0.7, INK.cream);
 }
@@ -472,8 +613,8 @@ function boatyard(site: Site) {
     site.claim(x, y, 28);
   }
   jetty(land, ...at(353, 500), -Math.PI / 4, 96);
-  gozzo(land, ...at(322, 552), -Math.PI / 4 + 0.06, random);
-  gozzo(land, ...at(385, 566), -Math.PI / 4 - 0.05, random);
+  gozzo(land, ...at(320, 552), -Math.PI / 4 + 0.06, random, { paint: 6 });
+  rowingBoat(land, ...at(383, 560), -Math.PI / 4 - 0.08, random, { paint: 2 });
   streetLamp(site, ...at(272, 330));
   streetLamp(site, ...at(434, 330));
   yacht(land, 2470, 2560, 1.0, random, { sailing: true, hull: INK.teal });
@@ -547,7 +688,9 @@ function beach(site: Site) {
   beachCabins(land, 640, 4302, 0, 8);
   beachCabins(land, 1290, 4302, 0, 9);
   jetty(land, 965, 4346, SOUTH, 150, 20);
-  for (const [x, y] of [[930, 4430], [1000, 4442], [1004, 4470]]) gozzo(land, x, y, SOUTH + 0.1, random);
+  gozzo(land, 931, 4428, SOUTH + 0.07, random, { paint: 4, awning: [INK.coral, INK.cream] });
+  rowingBoat(land, 999, 4408, SOUTH - 0.05, random, { paint: 1 });
+  rowingBoat(land, 1002, 4468, NORTH + 0.12, random, { paint: 3 });
   for (let row = 0; row < 2; row++) {
     for (let x = 366 + row * 17; x < 1640; x += 35) {
       const y = 4318 + row * 27;
@@ -569,7 +712,11 @@ function beach(site: Site) {
 /** Olives between the beach and Turn 11. */
 function groves(site: Site) {
   const { land, random } = site;
-  site.grid([-700, 2700, 440, 3742], [82, 80], 0.42, 18, { radius: 24, height: 48, avoid: ['path', 'garden', 'straw', 'sand'], verge: 40 }, (x, y) => olive(land, x, y, random, 1.05));
+  const off = ['path', 'garden', 'straw', 'sand', 'soil'] as const;
+  terraces(site, [-700, 2720, 440, 3700], 0.42, 168, { radius: 10, height: 10, avoid: off, verge: 44 });
+  site.grid([-700, 2700, 440, 3742], [84, 84], 0.42, 40, { radius: 22, height: 52, avoid: off, verge: 40 }, (x, y) => {
+    if (random() > 0.13) olive(land, x, y, random, 1.05);
+  });
   stoneWall(land, 152, 3752, 440, 3752, 9, 6, INK.concrete);
   site.scatter(26, [-560, 2960, 400, 3750], { radius: 9, height: 10, verge: 26 }, (x, y) => rock(land, x, y, random, 0.7));
 }
@@ -595,13 +742,13 @@ function westCliffs(site: Site) {
   paint.word(signs.paintApice, -688, 2430, 560, NORTH, INK.cream, 0.16);
   armco(land, spacedLine([[-1236, 1420], [-1236, 2000], [-1236, 2520]]));
   onlookers(land, -1254, 1700, -1254, 2200, EAST, 26, random, 20);
-  site.scatter(46, [-1400, 1330, -1262, 2640], { radius: 38, height: 126, avoid: ['path', 'sand'], verge: 24 }, (x, y) => pine(land, x, y, random, 0.92));
+  pines(site, 60, [-1420, 1330, -1290, 2640], { verge: 84 }, 0.86);
   site.scatter(60, [-1420, 1300, -1216, 2760], { radius: 13, height: 12, avoid: ['path', 'sand'] }, (x, y) => (random() < 0.4 ? agave(land, x, y, random) : bush(land, x, y, random, 0.8, random() < 0.35 ? INK.coral : undefined)));
   yacht(land, -1530, 1500, -1.4, random, { sailing: true, hull: INK.cream });
   yacht(land, -1560, 2060, -1.7, random, { sailing: true, hull: INK.teal, size: 0.9 });
   yacht(land, -1545, 2680, -1.5, random, { sailing: true, hull: INK.vermilion });
   // Landward: wheat, then an old wall with fig and olive behind it
-  site.grid([-780, 1290, -320, 1970], [72, 64], -0.2, 12, { radius: 14, height: 20, only: 'straw', verge: 46 }, (x, y) => stook(land, x, y, random));
+  stooks(site, [-780, 1290, -320, 1970], -0.2, 46);
   stoneWall(land, -752, 2010, -752, 2110, 9, 6);
   site.scatter(30, [-660, 2020, -300, 2960], { radius: 26, height: 48, avoid: ['path', 'straw'], verge: 70 }, (x, y) => {
     if (x < -620 && y < 2740) return;
@@ -619,10 +766,9 @@ function pineWood(site: Site) {
   for (const [x, y] of tents) { tent(land, x, y, 0.4, random); site.claim(x, y, 40); }
   onlookers(land, -640, 306, -420, 86, Math.PI / 4, 34, random, 30);
   for (const [x, y] of [[-600, 260], [-520, 190], [-450, 118]]) site.claim(x, y, 46);
-  site.scatter(150, [-1500, -420, -330, 780], { radius: 43, height: 130, avoid: ['sand', 'path'], verge: 126 }, (x, y) => pine(land, x, y, random));
-  site.scatter(60, [-1300, -200, -300, 760], { radius: 12, height: 12, verge: 34 }, (x, y) => bush(land, x, y, random, 0.8));
-  // Straw stooks in the field on the inside
-  site.grid([-720, 420, -40, 1100], [76, 66], 0.78, 12, { radius: 14, height: 20, only: 'straw', verge: 60 }, (x, y) => stook(land, x, y, random));
+  pines(site, 190, [-1500, -420, -400, 780], { verge: 126 });
+  site.scatter(60, [-1300, -200, -300, 760], { radius: 24, height: 12, verge: 34 }, (x, y) => bush(land, x, y, random, 0.8));
+  stooks(site, [-720, 420, -40, 1100], 0.78, 60);
   site.scatter(16, [-560, 560, 240, 1500], { radius: 26, height: 48, avoid: ['straw', 'path', 'paved', 'sand'], verge: 70 }, (x, y) => olive(land, x, y, random));
 }
 

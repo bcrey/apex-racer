@@ -532,6 +532,13 @@ function marshalPost(c: Ctx, n: number) {
   letter(c, String(n), 50, 80, { cap: 60, ink: navy, align: 'center', track: n > 9 ? -6 : 0 });
 }
 
+/** A bed sheet somebody painted at home and brought along. The letters wander. */
+const bedSheet = (words: string, width: number, ground: Ink, ink: Ink): Layout => (c) => {
+  shape(c, ground, (p) => p.rect(0, 0, width, 100));
+  const { starts } = setWord(c, words, { cap: 60, ink, fill: width - 60 });
+  [...words].forEach((char, i) => place(c, 28 + starts[i], 79 + Math.sin(i * 2.3) * 5, 1 + Math.sin(i * 5.1) * 0.08, (l) => letter(l, char, 0, 0, { cap: 60, ink }), Math.sin(i * 1.7) * 0.07));
+};
+
 const flags = {
   /** The driving club: an apex, clipped. */
   flagApice(c) {
@@ -602,7 +609,7 @@ type BoxId = `box${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10}`;
 type PostId = `post${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14}`;
 export type SignId =
   | SponsorId | `${SponsorId}Hoarding`
-  | 'gantry' | 'arrivo' | 'tribuna' | 'roundel' | BoxId | PostId
+  | 'gantry' | 'arrivo' | 'tribuna' | 'roundel' | 'ciaoMamma' | 'daiGas' | BoxId | PostId
   | keyof typeof flags | keyof typeof arrows | keyof typeof WORDS;
 
 /** Where a sign is on the sheet (v0 is its top edge), and its width over its height. */
@@ -626,6 +633,8 @@ function listSigns(measure: Ctx): Entry[] {
     { id: 'gantry', aspect: 11, pixels: 184, draw: gantry },
     { id: 'tribuna', aspect: 8, pixels: 148, draw: grandstand },
     { id: 'arrivo', aspect: 6, pixels: 128, draw: finishBanner },
+    { id: 'ciaoMamma', aspect: 6.6, pixels: 96, draw: bedSheet('CIAO MAMMA', 660, cream, vermilion) },
+    { id: 'daiGas', aspect: 4.6, pixels: 96, draw: bedSheet('DAI GAS!', 460, mustard, navy) },
     ...SPONSORS.flatMap((id): Entry[] => [
       { id, aspect: 5, pixels: 160, draw: onGround(COMPANIES[id], 500, COMPANIES[id].board) },
       { id: `${id}Hoarding`, aspect: 2.5, pixels: 152, draw: onGround(COMPANIES[id], 250, COMPANIES[id].hoarding) },

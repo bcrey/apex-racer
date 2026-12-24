@@ -1,9 +1,12 @@
-// Everything afloat. Each boat rides the swell on its own time.
+// Everything afloat, and what lies about on the quay beside it. Each boat
+// rides the swell on its own time.
+import { strut } from './buildings';
 import { INK, mixRgb, rgb, type Rgb } from './look';
-import { SURFACE, type MeshBuilder, type Scenery } from './mesh';
+import { SURFACE, type MeshBuilder, type Scenery, type Surface } from './mesh';
 
 type Random = () => number;
 type Ink = string | Rgb;
+const between = (random: Random, a: number, b: number) => a + (b - a) * random();
 const pick = <T>(random: Random, from: readonly T[]) => from[Math.floor(random() * from.length)];
 const darker = (ink: Ink, by: number): Rgb => {
   const [r, g, b] = typeof ink === 'string' ? rgb(ink) : ink;
@@ -18,13 +21,14 @@ type HullShape = {
   stern: number;
   hull: Ink;
   stripe: Ink;
+  rail?: Ink;
   /** What shows inside the rail: a deck at this depth below it. */
   deck: Ink;
   deep: number;
 };
 
 /** Hull with a sheer line, a painted strake along the rail, and a deck. Points along +x. */
-function hull(b: MeshBuilder, { length, beam, side, stern, hull: ink, stripe, deck, deep }: HullShape) {
+function hull(b: MeshBuilder, { length, beam, side, stern, hull: ink, stripe, rail: cap = INK.cream, deck, deep }: HullShape) {
   const n = 9;
   const at = (i: number) => {
     const t = i / (n - 1);
@@ -47,7 +51,7 @@ function hull(b: MeshBuilder, { length, beam, side, stern, hull: ink, stripe, de
       quad(q.half * 0.96, q.rail * 0.72, p.half * 0.96, p.rail * 0.72, p.half, p.rail, q.half, q.rail, [1, 1, 1, 1]);
       // Rail, then the inside down to the deck
       const inner = 0.84;
-      b.ink(INK.cream, surface);
+      b.ink(cap, surface);
       const rail = [[p.x, k * p.half * inner, p.rail], [q.x, k * q.half * inner, q.rail], [q.x, k * q.half, q.rail], [p.x, k * p.half, p.rail]];
       b.face(k > 0 ? rail : rail.reverse());
       if (deep > 1) {
@@ -70,22 +74,161 @@ function hull(b: MeshBuilder, { length, beam, side, stern, hull: ink, stripe, de
 
 const box = (b: MeshBuilder, ink: Ink, x: number, y: number, z: number, l: number, w: number, h: number, top?: Ink) => b.ink(ink, SURFACE.afloat).box(x, y, z, l, w, h, top);
 
-/** The little fishing boats of the harbour, pointed at both ends. */
-export function gozzo(land: Scenery, x: number, y: number, angle: number, random: Random, size = 1) {
+const WOOD = mixRgb(rgb(INK.sand), rgb(INK.bark), 0.25);
+/** Whoever owns the boat paints it: outside, the strake under the rail, the rail, inside. */
+const PAINTS: readonly (readonly [Ink, Ink, Ink, Ink])[] = [
+  [INK.teal, INK.cream, INK.cream, mixRgb(rgb(INK.turquoise), rgb(INK.cream), 0.45)],
+  [INK.cream, INK.vermilion, INK.vermilion, WOOD],
+  [INK.vermilion, INK.cream, INK.cream, mixRgb(rgb(INK.coral), rgb(INK.cream), 0.4)],
+  [INK.navy, INK.mustard, INK.mustard, INK.paper],
+  [INK.turquoise, INK.cream, INK.navy, INK.cream],
+  [INK.mustard, INK.navy, INK.navy, WOOD],
+  [INK.cream, INK.teal, INK.teal, mixRgb(rgb(INK.teal), rgb(INK.cream), 0.55)],
+  [INK.pine, INK.cream, INK.cream, WOOD],
+];
+export type BoatOptions = { paint?: number; size?: number; covered?: Ink; rowed?: boolean; sail?: Ink; awning?: readonly [string, string] };
+
+/** Canvas from rail to rail, held up along the middle. */
+function cover(b: MeshBuilder, at: ReturnType<typeof hull>, from: number, to: number, ink: Ink) {
+  b.ink(ink, SURFACE.afloat);
+  for (let i = from; i < to; i++) {
+    const p = at(i), q = at(i + 1);
+    const ridge = (o: typeof p) => o.rail + 1 + o.half * 0.42;
+    b.face([[p.x, 0, ridge(p)], [q.x, 0, ridge(q)], [q.x, q.half, q.rail + 0.5], [p.x, p.half, p.rail + 0.5]]);
+    b.face([[p.x, -p.half, p.rail + 0.5], [q.x, -q.half, q.rail + 0.5], [q.x, 0, ridge(q)], [p.x, 0, ridge(p)]]);
+  }
+}
+
+/** A rowing boat: oars shipped, under a cover, or out on the water with its oars in the air. */
+export function rowingBoat(land: Scenery, x: number, y: number, angle: number, random: Random, { paint = Math.floor(random() * PAINTS.length), size = 1, covered, rowed }: BoatOptions = {}) {
   const b = land.at(x, y, 0, angle, size);
   b.moving(random(), 0);
-  const [ink, stripe] = pick(random, [[INK.teal, INK.cream], [INK.cream, INK.vermilion], [INK.vermilion, INK.cream], [INK.navy, INK.mustard], [INK.turquoise, INK.cream], [INK.mustard, INK.navy], [INK.cream, INK.teal]] as const);
-  hull(b, { length: 52, beam: 19, side: 7, stern: 0.05, hull: ink, stripe, deck: mixRgb(rgb(INK.sand), rgb(INK.bark), 0.25), deep: 4 });
-  for (const s of [-11, 1, 12]) box(b, INK.bark, s, 0, 4.2, 4, 14, 1, mixRgb(rgb(INK.sand), rgb(INK.bark), 0.45));
-  const load = random();
-  if (load < 0.35) box(b, INK.coral, -4.5, 0, 3, 8, 8, 4, INK.coral);
-  else if (load < 0.6) {
-    b.ink(INK.navy, SURFACE.afloat).lathe([[4.4, 3], [4, 6], [1.5, 7.5], [0, 7.6]], 7, 1, 6.5, 0);
-  }
-  for (const k of [-1, 1]) {
-    b.ink(INK.sand, SURFACE.afloat).face(k > 0 ? [[-14, 4, 8.6], [16, 7, 8.6], [16, 8.6, 8.6], [-14, 5.6, 8.6]] : [[-14, -5.6, 8.6], [16, -8.6, 8.6], [16, -7, 8.6], [-14, -4, 8.6]]);
+  const [ink, stripe, rail, inside] = PAINTS[paint];
+  const at = hull(b, { length: 46, beam: 18, side: 6.5, stern: 0.42, hull: ink, stripe, rail, deck: inside, deep: 4 });
+  if (covered) cover(b, at, 0, 8, covered);
+  else {
+    for (const s of [-15, -3, 9]) box(b, INK.bark, s, 0, 4, 4, 13, 1, mixRgb(rgb(INK.sand), rgb(INK.bark), 0.45));
+    b.ink(INK.sand, SURFACE.afloat);
+    for (const k of [-1, 1]) {
+      if (rowed) strut(b, [-1, k * 5, 9.5], [-9, k * 27, 1.5], 0.6);
+      else strut(b, [-15, k * 3.4, 8], [13, k * 5, 8.4], 0.6);
+    }
+    if (!rowed && random() < 0.4) b.ink(INK.coral, SURFACE.afloat).lathe([[3.4, 3], [3.8, 5.4], [2, 7], [0, 7.2]], 7, 1, -9, 0);
   }
   b.moving(0, 0);
+}
+
+/** A gozzo: pointed at both ends, a short mast, and its one sail rolled up along a yard that slants across the boat. */
+export function gozzo(land: Scenery, x: number, y: number, angle: number, random: Random, { paint = Math.floor(random() * PAINTS.length), size = 1, sail = INK.cream, awning }: BoatOptions = {}) {
+  const b = land.at(x, y, 0, angle, size);
+  b.moving(random(), 0);
+  const [ink, stripe, rail, inside] = PAINTS[paint];
+  const at = hull(b, { length: 62, beam: 22, side: 7.5, stern: 0.05, hull: ink, stripe, rail, deck: inside, deep: 4 });
+  // Decked over at both ends, an engine box in the middle
+  for (const [from, to] of [[0, 2], [6, 8]]) for (let i = from; i < to; i++) {
+    const p = at(i), q = at(i + 1), z = (o: typeof p) => o.rail - 0.4;
+    b.ink(WOOD, SURFACE.afloat).face([[p.x, -p.half * 0.84, z(p)], [q.x, -q.half * 0.84, z(q)], [q.x, q.half * 0.84, z(q)], [p.x, p.half * 0.84, z(p)]]);
+  }
+  box(b, INK.bark, -5, 0, 3.5, 11, 8, 5, WOOD);
+  if (awning) {
+    for (let i = 0; i < 5; i++) {
+      const [s, t] = [-21 + i * 6.4, -14.6 + i * 6.4];
+      b.ink(awning[i % 2], SURFACE.afloat);
+      b.face([[s, -8.5, 19], [t, -8.5, 19], [t, 0, 21.5], [s, 0, 21.5]]);
+      b.face([[s, 0, 21.5], [t, 0, 21.5], [t, 8.5, 19], [s, 8.5, 19]]);
+    }
+    b.ink(INK.cream, SURFACE.afloat);
+    for (const s of [-20, 10]) for (const k of [-8, 8]) box(b, INK.cream, s, k, 7, 0.9, 0.9, 12);
+  } else {
+    b.ink(INK.bark, SURFACE.afloat).lathe([[1.3, 5], [0.9, 44]], 5, 1, 9, 0);
+    b.ink(INK.sand, SURFACE.afloat);
+    strut(b, [27, 1.5, 15], [-24, 1.5, 57], 0.7);
+    b.ink(sail, SURFACE.afloat);
+    strut(b, [21, 1.5, 18.6], [2, 1.5, 34.2], 2.1);
+    strut(b, [2, 1.5, 34.2], [-17, 1.5, 49.8], 1.6);
+  }
+  b.moving(0, 0);
+}
+
+/** A boat that goes out at night: a wheelhouse, nets on deck, and lamps over the stern to call the fish. */
+export function fishingBoat(land: Scenery, x: number, y: number, angle: number, random: Random, { paint = Math.floor(random() * PAINTS.length), size = 1 }: BoatOptions = {}) {
+  const b = land.at(x, y, 0, angle, size);
+  b.moving(random(), 0);
+  const [ink, stripe, rail] = PAINTS[paint];
+  hull(b, { length: 96, beam: 31, side: 12, stern: 0.66, hull: ink, stripe, rail, deck: WOOD, deep: 4.5 });
+  // Old tyres along the side
+  for (const k of [-1, 1]) for (const s of [-26, -6, 14]) box(b, INK.rubber, s, k * 15.6, 3.5, 6, 2, 6);
+  // The wheelhouse, its roof wider than its walls
+  box(b, INK.cream, -18, 0, 7.5, 19, 15, 17);
+  const pane = (list: number[][]) => b.ink(INK.navy, SURFACE.afloat).face(list);
+  for (const s of [-22, -14]) {
+    pane([[s + 2.8, 7.8, 16], [s - 2.8, 7.8, 16], [s - 2.8, 7.8, 21.5], [s + 2.8, 7.8, 21.5]]);
+    pane([[s - 2.8, -7.8, 16], [s + 2.8, -7.8, 16], [s + 2.8, -7.8, 21.5], [s - 2.8, -7.8, 21.5]]);
+  }
+  pane([[-8.2, -6, 16], [-8.2, 6, 16], [-8.2, 6, 21.5], [-8.2, -6, 21.5]]);
+  box(b, stripe === INK.cream ? ink : stripe, -17.5, 0, 24.5, 24, 19, 2);
+  // Mast and derrick
+  b.ink(INK.bark, SURFACE.afloat).lathe([[1.6, 7], [1, 58]], 5, 1, -4, 0);
+  b.ink(INK.sand, SURFACE.afloat);
+  strut(b, [-4, 0, 17], [27, 0, 38], 0.8);
+  strut(b, [-4, 0, 57], [27, 0, 38], 0.3);
+  strut(b, [-4, 0, 57], [44, 0, 17], 0.3);
+  // The net in a heap with its floats, and boxes for the catch
+  heap(b, 14, 0, 7.6, 11, 8.5, 5, random, SURFACE.afloat);
+  for (const k of [-1, 1]) box(b, INK.turquoise, 31, k * 4.4, 9, 7, 7, 3, INK.cream);
+  // Lamps on a bar over the stern
+  b.ink(INK.navy, SURFACE.afloat);
+  strut(b, [-46, -13, 24], [-46, 13, 24], 0.7);
+  for (const k of [-1, 1]) strut(b, [-44, k * 11, 11], [-46, k * 11, 24], 0.7);
+  for (const k of [-8, 0, 8]) b.ink(INK.paper, SURFACE.lamp).lathe([[0.8, 19.4], [3.1, 21.4], [3.1, 23.6], [0, 25.6]], 8, 1, -46, k);
+  b.moving(0, 0);
+}
+
+/** A net thrown down in folds, with its floats round the edge. */
+function heap(b: MeshBuilder, x: number, y: number, z: number, rx: number, ry: number, rz: number, random: Random, surface: Surface = SURFACE.plain) {
+  const ink = pick(random, [mixRgb(rgb(INK.coral), rgb(INK.bark), 0.35), mixRgb(rgb(INK.teal), rgb(INK.navy), 0.25), INK.earth, mixRgb(rgb(INK.clay), rgb(INK.bark), 0.3)]);
+  b.ink(ink, surface).blob(x, y, z, rx, ry, rz, { rough: 0.16, coarse: true, seed: random() * 90, turn: random() * 3 });
+  b.ink(darker(ink, 0.82), surface).blob(x + rx * 0.4, y + ry * 0.3, z, rx * 0.66, ry * 0.7, rz * 1.35, { rough: 0.2, coarse: true, seed: random() * 90 });
+  for (let i = 0; i < 6; i++) {
+    const a = i * 0.8 + random() * 0.5;
+    b.ink(i % 2 ? INK.cream : INK.mustard, surface).blob(x + Math.cos(a) * rx * 0.96, y + Math.sin(a) * ry * 0.96, z + rz * 0.42, 1.5, 1.5, 1.5, { tiny: true });
+  }
+}
+
+/** Iron posts to tie up to. */
+export function bollard(land: Scenery, x: number, y: number) {
+  land.at(x, y).ink(INK.navy).lathe([[3, 0], [2, 1.6], [1.9, 4.6], [3.1, 6], [2.6, 7.4], [0, 7.8]], 8, [0.5, 0.8, 0.9, 1, 1, 1]);
+}
+
+/** A mooring line, hanging a little. */
+export function mooring(land: Scenery, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) {
+  const b = land.at(x0, y0);
+  const [dx, dy] = [x1 - x0, y1 - y0];
+  const middle = [dx / 2, dy / 2, (z0 + z1) / 2 - Math.hypot(dx, dy) * 0.07];
+  b.ink(INK.sand);
+  strut(b, [0, 0, z0], middle, 0.34);
+  strut(b, middle, [dx, dy, z1], 0.34);
+}
+
+/** What a boat leaves on the quay: a net put out to dry, fish boxes, lobster pots, a coil of rope. */
+export function tackle(land: Scenery, x: number, y: number, random: Random, kinds: readonly ('net' | 'boxes' | 'pots' | 'rope')[]) {
+  kinds.forEach((kind, i) => {
+    const [px, py] = [x + (i - (kinds.length - 1) / 2) * 25 + between(random, -3, 3), y + between(random, -4, 4)];
+    const b = land.at(px, py, 0, between(random, -0.5, 0.5));
+    if (kind === 'net') heap(b, 0, 0, 0, 12, 8, 3.4, random);
+    else if (kind === 'rope') {
+      for (const [r, z] of [[6, 0], [5.2, 1.7], [5.6, 3.4]]) b.ink(z === 1.7 ? INK.earth : INK.sand).lathe([[r, z], [r + 0.5, z + 0.9], [r, z + 1.7], [2.4, z + 1.7]], 10, [0.6, 1, 1, 0.5]);
+    } else if (kind === 'boxes') {
+      // Shallow trays, some with fish in them and some stacked
+      for (const [bx, by, high] of [[-7, 0, 1], [4, 1.5, 2], [5, -8, 1]]) for (let k = 0; k < high; k++) {
+        b.ink(k ? INK.turquoise : INK.cream).box(bx + k, by, k * 4, 10, 7, 4, k + 1 === high ? mixRgb(rgb(INK.turquoise), rgb(INK.cream), 0.6) : INK.sand);
+        if (k + 1 === high) for (const s of [-2.6, 0, 2.6]) b.ink(INK.stain).face([[bx + k + s - 0.7, by - 2.2, k * 4 + 4.2], [bx + k + s + 0.7, by - 2.2, k * 4 + 4.2], [bx + k + s + 0.7, by + 2.2, k * 4 + 4.2], [bx + k + s - 0.7, by + 2.2, k * 4 + 4.2]]);
+      }
+    } else {
+      // Wicker pots, round shouldered
+      for (const [bx, by] of [[-5, 1], [4, 3], [1, -5.5]]) b.ink(mixRgb(rgb(INK.earth), rgb(INK.bark), random() * 0.5)).lathe([[4.4, 0], [4.8, 2.4], [3.4, 6], [1.6, 7], [1.3, 5.6]], 8, [0.5, 0.9, 1, 0.9, 0.3], bx, by);
+    }
+  });
 }
 
 /** Mahogany runabout. */
