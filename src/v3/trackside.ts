@@ -65,7 +65,11 @@ export function startGantry(land: Scenery, x: number, half: number, sign: SignRe
   // Start lamps on the side the grid looks at
   const lamp = high(0);
   b.ink(INK.navy).box(-wide - 5, 0, lamp - 6, 7.5, 60, 8);
-  for (let i = 0; i < 5; i++) b.ink(INK.vermilion, SURFACE.lamp).lathe([[3.3, lamp + 2], [3.3, lamp + 3], [0, lamp + 3.4]], 10, 1, -wide - 5, (i - 2) * 11.4);
+  // that come on from the outside in as the start is counted down
+  for (let i = 0; i < 5; i++) {
+    const turn = 3 - Math.abs(i - 2);
+    b.ink(INK.vermilion, SURFACE.signal).lathe([[4.1, lamp + 2], [4.1, lamp + 3], [0, lamp + 3.6]], 12, [turn / 4, turn / 4, (turn + 0.9) / 4], -wide - 5, (i - 2) * 11.4);
+  }
   // And two floodlights that look down on the line. Returns where they hang
   return [-150, 150].map((y) => {
     const z = high(y);

@@ -33,8 +33,8 @@ export interface World {
   prepare(seen: Rect, cars: readonly CarPose[], time: number): Rect | null;
   /** Draws the ground plane, with an empty vertex array bound. */
   drawGround(seen: Rect, grainScale: number, smoke: WebGLTexture | null, setUniforms: (program: Program) => void): void;
-  /** Lights that move by themselves, by the second. `night` is 0 to 1. */
-  movingLights?(time: number, night: number): Light[];
+  /** Lights that move or change by themselves, by the second. `night` is 0 to 1, `start` counts the start lamps down. */
+  movingLights?(time: number, night: number, start: number): Light[];
   /** Draws what hangs in the air over the scene, such as beams of light, with an empty vertex array bound. */
   drawAir?(time: number, night: number, setUniforms: (program: Program) => void): void;
   /** Height of whatever the wheels stand on. */

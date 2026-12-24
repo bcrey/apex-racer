@@ -17,6 +17,9 @@ import type { SignSheet } from './signs';
 import { GroundPlan, Site } from './site';
 import type { World } from './world';
 
+/** Where the lamps hang that count the start down. */
+const START_LAMPS = { x: 974, y: 0, height: 104 };
+
 /** The sea never comes closer than this to the middle of the road. */
 const NEAREST_SHORE = 250;
 
@@ -66,8 +69,11 @@ export class CapoWorld implements World {
     this.paint.draw(grainScale, setUniforms);
   }
 
-  movingLights(time: number, night: number) {
-    return night < 0.05 ? [] : this.beacon.lights(time, night);
+  movingLights(time: number, night: number, start: number) {
+    const lights = night < 0.05 ? [] : this.beacon.lights(time, night);
+    const red = (start / 3) * (0.35 + 0.65 * night);
+    if (red > 0) lights.push({ ...START_LAMPS, reach: 330, color: [0.62 * red, 0.05 * red, 0.03 * red] });
+    return lights;
   }
 
   drawAir(time: number, night: number, setUniforms: (program: Program) => void) {

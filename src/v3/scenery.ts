@@ -82,6 +82,7 @@ uniform sampler2D uSigns;
 uniform vec3 uFade;          // a car that must stay visible: x, y, radius
 uniform float uGrainScale;
 uniform float uScreen;       // size of one dot of the screen that things thin out to, in pixels
+uniform float uStart;        // how far the start has been counted down: 1, 2, 3, and 0 when the lamps are out
 in vec3 vWorld;
 in vec3 vNormal;
 in vec3 vInk;
@@ -149,6 +150,13 @@ void main() {
       float heart = smoothstep(0.35, 0.70, dot(n, view) + grain * 0.30);
       color = mix(color, mix(vec3(1.0, 0.74, 0.36), vec3(1.0, 0.95, 0.76), heart), uNight);
       base *= 1.0 - uNight;
+    }
+    if (vSurface == ${SURFACE.signal}) {
+      // Red glass, dark until its turn comes, then white hot in the middle
+      float turn = max(1.0, vOpen * 4.0 + 0.06);
+      float on = step(floor(turn) - 0.5, uStart);
+      color = mix(color * vec3(0.46, 0.40, 0.52), mix(vec3(1.0, 0.19, 0.09), vec3(1.0, 0.90, 0.68), smoothstep(0.30, 0.56, fract(turn) + grain * 0.16)), on);
+      base *= 1.0 - on;
     }
   }
   color += base * lamps(vWorld, n) * (0.45 + 0.55 * vOpen);
@@ -257,9 +265,9 @@ export class SceneryRenderer {
     }
   }
 
-  draw(patches: StaticMesh[], knocked: Knocked, view: Rect, frame: { time: number; cheer: number; fade: ArrayLike<number>; grainScale: number; screen: number }, setUniforms: (program: Program) => void) {
+  draw(patches: StaticMesh[], knocked: Knocked, view: Rect, frame: { time: number; cheer: number; start: number; fade: ArrayLike<number>; grainScale: number; screen: number }, setUniforms: (program: Program) => void) {
     setUniforms(this.program.use());
-    this.program.f('uCheer', frame.cheer).f3('uFade', frame.fade).f('uGrainScale', frame.grainScale).f('uScreen', frame.screen).i('uSigns', 3);
+    this.program.f('uCheer', frame.cheer).f3('uFade', frame.fade).f('uGrainScale', frame.grainScale).f('uScreen', frame.screen).f('uStart', frame.start).i('uSigns', 3);
     this.drawPatches(this.program, patches, knocked, view, 'count');
   }
 
