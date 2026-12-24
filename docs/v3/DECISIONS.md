@@ -34,7 +34,7 @@ Turn 1 was mocked up in four styles (`style-mockups.jpg`):
 - **Things you hit give way.** Tyre walls burst, boards fall flat, parasols go over, parked cars are shoved aside, and people run in time. Houses and grandstands stay put and throw sparks.
 - **None of it costs any speed.** The physics has no collisions, and I was not to change it. This is only how a hit looks, sounds and feels. Walls that stop a car would belong in a new level.
 - **Each player sees their own mess.** When somebody else hits the tyres you see it happen, but where each tyre ends up is worked out on your machine.
-- **Whatever was knocked over is put back** later, once it is out of sight.
+- **People walk back to their place** once the road is clear. Whatever else was knocked over is put back later, once it is out of sight. A lamp that is knocked over goes out.
 
 ## The car
 
@@ -64,7 +64,8 @@ Turn 1 was mocked up in four styles (`style-mockups.jpg`):
 - **The ramps are drawn exactly where the physics has them**, and the wheels follow the same height as the planks. The bounce after a landing is drawn at about half size, so the car feels heavy; how it drives is untouched.
 - **You see where you will land for the whole flight.** Besides the shadow the sun throws, the ground right under the car darkens: wide and faint from the top of a jump, small and dark just before it lands.
 - **A flying car trails green, cream and red**, so a spin can be read from above.
-- **Gulls, beach balls and passing planes are decoration.** Other players do not see yours.
+- **Things and people at the edge of the pictures give way**, as they do on the circuit: crates, drums, giant skittles, a jury at its table. None of it costs speed.
+- **Gulls, beach balls and the flying boat are decoration.** The flying boat keeps to one side of you, so only its shadow crosses the car. Other players do not see yours.
 
 ## HUD and title
 
@@ -98,3 +99,5 @@ Turn 1 was mocked up in four styles (`style-mockups.jpg`):
 
 - Gulls in Stunt Park are small at racing distance.
 - A wheel can dip into the timber for up to four frames where a ramp starts.
+- Moored boats do not react to a car.
+- V3 was tested in Chrome and in Safari's engine on a Mac, never on a real phone or in Firefox. Its speed on a phone is an estimate.
