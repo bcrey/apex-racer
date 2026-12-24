@@ -82,6 +82,7 @@ const MOST_PIXELS = 5.6e6;
 const CHEER_STEPS = 170;
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+const approach = (from: number, to: number, most: number) => from + Math.sign(to - from) * Math.min(Math.abs(to - from), most);
 
 export class GraphicsV3 {
   private readonly renderer: V3Renderer;
@@ -94,6 +95,8 @@ export class GraphicsV3 {
   private drivetrain = createDrivetrain();
   private level: V3Level;
   private night: number | null = null;
+  /** How bright the headlights are: they stay on until it is light enough to do without. */
+  private beams: number | null = null;
   private ghostAt: (V3Pose & { steer: number; spin: number; roll: number }) | null = null;
   /** The last step, for whatever only runs once a frame. */
   private last: { input: DriveInput; slide: number; pace: number; surface: 'road' | 'grass' | 'sand' | 'water'; airborne: boolean } = {
@@ -199,7 +202,10 @@ export class GraphicsV3 {
     if (this.pace.frame(frame.time)) this.fit();
     const { car } = frame;
     const target = frame.night ? 1 : 0;
-    this.night = this.night === null ? target : this.night + Math.sign(target - this.night) * Math.min(Math.abs(target - this.night), frame.frameMs / 2200);
+    this.night = this.night === null ? target : approach(this.night, target, frame.frameMs / 2200);
+    const dawning = target < this.night;
+    const wanted = dawning && this.night > 0.4 ? Math.max(car.lights, this.beams ?? 0) : car.lights;
+    this.beams = this.beams === null ? wanted : approach(this.beams, wanted, frame.frameMs / (dawning ? 420 : 110));
     const viewportScale = Math.min(1, Math.max(SMALLEST_SCALE, Math.min(this.width, this.height) / 820));
     const ride = this.rig.pose(frame.alpha);
     const view = this.director.update({ ...car, z: ride.z }, {
@@ -210,7 +216,7 @@ export class GraphicsV3 {
     const cars: CarPose[] = [];
     const lights: Light[] = [];
     if (!car.destroyed) {
-      const pose: CarPose = { x: car.x, y: car.y, angle: car.angle, color: car.color, initials: car.initials, lamps: car.lights, ...ride };
+      const pose: CarPose = { x: car.x, y: car.y, angle: car.angle, color: car.color, initials: car.initials, lamps: this.beams, ...ride };
       cars.push(pose);
       carLights(pose, this.renderer.world.height(car.x, car.y), this.night, lights, true);
     }
@@ -254,7 +260,7 @@ export class GraphicsV3 {
     if (this.pace.frame(time)) this.fit();
     this.level = 'circuit';
     const target = night ? 1 : 0;
-    this.night = this.night === null || still ? target : this.night + Math.sign(target - this.night) * Math.min(Math.abs(target - this.night), frameMs / 2200);
+    this.night = this.night === null || still ? target : approach(this.night, target, frameMs / 2200);
     if (!still) this.strolled += (STROLL * frameMs) / 1000;
     const clock = still ? 0 : time / 1000;
     const pointAt = (distance: number) => {
@@ -314,14 +320,14 @@ function carLights(pose: CarPose, ground: number, night: number, into: Light[], 
   // Off the ground, the beams reach further and thinner
   const up = 1 / (1 + Math.max(0, pose.z - ground) / 60);
   if (pose.lamps > 0.01) {
-    const k = pose.lamps * (0.34 + 0.96 * night) * up;
+    const k = pose.lamps * (0.22 + 1.08 * night) * up;
     for (const side of [-1, 1]) {
       into.push({ ...at(20, side * 8), reach: 640, height: 7, color: [1.0 * k, 0.86 * k, 0.55 * k], angle: pose.angle + side * 0.035, spread: 0.46, blocked: pose.z < 12 });
     }
     into.push({ ...at(-27, 0), reach: 70, height: 6, color: [0.30 * k, 0.03 * k, 0.03 * k] });
   }
   // Enough light to see your own car by
-  if (own && night > 0.02) into.push({ ...at(0, 0), reach: 210, height: 78, color: [0.27 * night, 0.31 * night, 0.42 * night] });
+  if (own && night > 0.02) into.push({ ...at(0, 0), reach: 230, height: 70, color: [0.19 * night, 0.22 * night, 0.31 * night] });
   if (pose.brake > 0.5) into.push({ ...at(-29, 0), reach: 120, height: 9, color: [0.55 * (0.25 + night) * up, 0.06 * up, 0.04 * up] });
   if (pose.flame > 0.05) into.push({ ...at(-32, 0), reach: 130, height: 10, color: [pose.flame * (0.3 + night), pose.flame * 0.5 * (0.3 + night), 0.1 * pose.flame] });
 }

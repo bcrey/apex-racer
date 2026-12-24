@@ -228,7 +228,7 @@ void main() {
     ink *= mix(vec3(1.0), vec3(0.70, 0.64, 0.74), smoothstep(3.4, 1.4, edge + grain * 2.0));
   }
 
-  vec3 color = printGround(ink * (1.0 + grain * 0.045), sun, grain);
+  vec3 color = printGround(ink * (1.0 + grain * 0.045), sun);
   color += ink * lampsOnGround(vWorld, sun) + glow;
   outColor = vec4(color, 1.0);
 }

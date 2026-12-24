@@ -68,20 +68,26 @@ flat in vec3 vBeam;
 out vec4 outColor;
 void main() {
   float r = length(vAt);
-  float window = 1.0 - pow(min(1.0, r / vPlace.z), 4.0);
-  window *= window;
   float h = max(4.0, vPlace.w);
   float light;
   if (vBeam.y > 0.0) {
     vec2 dir = vec2(cos(vBeam.x), sin(vBeam.x));
-    float off = abs(atan(dir.x * vAt.y - dir.y * vAt.x, dot(dir, vAt)));
-    float cone = 1.0 - smoothstep(vBeam.y * 0.62, vBeam.y, off);
-    float heart = 1.0 - smoothstep(0.0, vBeam.y * 0.75, off);
-    light = cone * (0.62 + 0.55 * heart) * window / (1.0 + pow(r / (vPlace.z * 0.36), 1.7));
+    float side = atan(dir.x * vAt.y - dir.y * vAt.x, dot(dir, vAt)) / vBeam.y;
+    // Laid down with a dry brush, in strokes that run the way the light does
+    float brush = texture(uGrain, vec2(r * 0.0011, side * 0.17 + 0.37)).b - 0.5;
+    float drag = smoothstep(30.0, 260.0, r);
+    float off = abs(side) + brush * 0.17 * drag;
+    float cone = 1.0 - smoothstep(0.66, 0.98, off);
+    float heart = 1.0 - smoothstep(0.0, 0.75, off);
+    float far = r * (1.0 + brush * 0.36 * drag);
+    float window = 1.0 - pow(min(1.0, far / vPlace.z), 4.0);
+    light = cone * (0.62 + 0.55 * heart) * window * window / (1.0 + pow(far / (vPlace.z * 0.36), 1.7));
     // A lamp on a tower leaves the ground at its foot dark
     if (h > 40.0) light *= smoothstep(h * 0.8, h * 3.2, r);
   } else {
-    light = window * pow(h * h / (h * h + r * r), 1.25);
+    float far = r * (1.0 + (texture(uGrain, (vPlace.xy + vAt) * vec2(0.0013, 0.0052)).b - 0.5) * 0.34);
+    float window = 1.0 - pow(min(1.0, r / vPlace.z), 4.0);
+    light = window * window * pow(h * h / (h * h + far * far), 1.25);
   }
   if (light < 0.002) discard;
   if (vBeam.z > 0.5) {
