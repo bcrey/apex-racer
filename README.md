@@ -17,6 +17,7 @@ Live at https://apex-racer.vercel.app
 | L | Headlights |
 | M | Sound on or off |
 | N | Day or night (V3) |
+| 1, 2, 3 | V1, V2 or V3 graphics |
 
 WASD goes by key position, so it works on AZERTY and other layouts. Touch
 screens get on-screen buttons instead.

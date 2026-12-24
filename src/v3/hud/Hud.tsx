@@ -127,7 +127,7 @@ export function Hud(props: HudProps) {
           <span aria-hidden="true" className="v3-shade" />
           <div className="v3-paper">
             <span className="v3-label" id="v3-look-tag">Graphics</span>
-            <Choice accent labelledBy="v3-look-tag" onPick={steady.look} options={props.looks} picked={props.look} />
+            <Choice accent labelledBy="v3-look-tag" onPick={steady.look} options={props.looks} picked={props.look} title="Graphics (1, 2, 3)" />
           </div>
         </div>
         <Sheet act={steady} boardStatus={props.boardStatus} boards={props.boards} color={props.color} format={props.format} last={props.last}
@@ -242,7 +242,7 @@ const Sheet = memo(function Sheet({ waiting, night, muted, look, looks, level, l
                 {paint}
               </div>
               <Row className="v3-looks" id="graphics-mode-label" label="Graphics">
-                <Choice accent labelledBy="graphics-mode-label" onPick={act.look} options={looks} picked={look} />
+                <Choice accent labelledBy="graphics-mode-label" onPick={act.look} options={looks} picked={look} title="Graphics (1, 2, 3)" />
               </Row>
             </>
           )}
@@ -263,7 +263,7 @@ const Sheet = memo(function Sheet({ waiting, night, muted, look, looks, level, l
             {stunt ? <p className="v3-hint">Hit the ramps with speed. Steer in the air to spin.</p> : (
               <Boards boards={boards} format={format} onReset={act.reset} resetting={resetting} status={boardStatus} />
             )}
-            <p className="v3-keys"><span><b>WASD</b> or <b>arrows</b> to drive</span> <span><b>L</b> for lights</span> <span><b>M</b> for sound</span> <span><b>N</b> for night</span></p>
+            <p className="v3-keys"><span><b>WASD</b> or <b>arrows</b> to drive</span> <span><b>L</b> for lights</span> <span><b>M</b> for sound</span> <span><b>N</b> for night</span> <span><b>1 2 3</b> for graphics</span></p>
           </div>
         </div>
       </div>

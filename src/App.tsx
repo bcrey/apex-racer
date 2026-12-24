@@ -1322,6 +1322,9 @@ export default function App() {
         if (key === 'l') setHeadlightsOn((on) => !on);
         if (key === 'm' && graphicsModeRef.current !== 'classic') toggleMute();
         if (key === 'n' && graphicsModeRef.current === 'v3') toggleNight();
+        // 1, 2 and 3 flip the look by key position, but Cmd+1 is still the browser's
+        const look = /^(?:Digit|Numpad)([1-3])$/.exec(e.code);
+        if (look && !e.metaKey && !e.ctrlKey && !e.altKey) setGraphicsMode(GRAPHICS_MODES[Number(look[1]) - 1].id);
       }
       if (DRIVING_KEYS.has(e.code)) {
         // Also stops Space and the arrows from pressing a focused HUD button
