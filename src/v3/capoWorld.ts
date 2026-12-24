@@ -32,7 +32,7 @@ export class CapoWorld implements World {
   private readonly paint: Paint;
   private readonly shapes: GroundShape[];
   private readonly plan: GroundPlan;
-  private readonly beacon: Beacon;
+  private readonly beacon = new Beacon();
   private surveyed = false;
 
   constructor(private readonly gl: GL, private readonly signs: SignSheet['signs']) {
@@ -40,10 +40,9 @@ export class CapoWorld implements World {
     this.plan = new GroundPlan(this.shapes);
     this.ground = new Ground(gl, this.shapes, CAPO_MAP);
     this.paint = new Paint(gl);
-    this.beacon = new Beacon(gl);
   }
 
-  get programs() { return [...this.ground.allPrograms, ...this.paint.allPrograms, ...this.beacon.allPrograms]; }
+  get programs() { return [...this.ground.allPrograms, ...this.paint.allPrograms]; }
 
   *build() {
     const land = new Scenery();
@@ -76,9 +75,7 @@ export class CapoWorld implements World {
     return lights;
   }
 
-  drawAir(time: number, night: number, setUniforms: (program: Program) => void) {
-    if (night >= 0.05) this.beacon.draw(time, setUniforms);
-  }
+  blades(time: number) { return this.beacon.blades(time); }
 
   height(x: number, y: number) {
     const { off } = lapPosition(x, y);

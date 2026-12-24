@@ -128,6 +128,8 @@ const LINKS = 40;
 const RIBBONS = 3;
 /** Steps a stretch of colour hangs in the air. */
 const HANG = 40;
+/** Length of the point that a stroke begins or ends with. */
+const POINT = 70;
 const TRAIL: Shape = (() => {
   const faces: number[] = [], inks: Shape['inks'] = [];
   for (const [r, color] of [liveryFor('#22c55e').body, INK.cream, INK.vermilion].entries()) {
@@ -151,6 +153,17 @@ type Gull = {
 };
 type Ball = { slot: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; turn: number[]; axis: Point; spin: number; asleep: boolean };
 type Link = { x: number; y: number; z: number; sx: number; sy: number; age: number };
+/** A point on the smooth curve through a row of links: the car draws a line, not a chain. */
+function along(links: readonly Link[], t: number): Link {
+  const last = links.length - 1, i = Math.max(0, Math.min(Math.floor(t), last - 1)), f = t - i;
+  const a = links[Math.max(0, i - 1)], b = links[i], c = links[Math.min(last, i + 1)], d = links[Math.min(last, i + 2)];
+  const bend = (key: keyof Link) => {
+    const p = a[key], q = b[key], r = c[key], s = d[key];
+    return q + 0.5 * f * (r - p + f * (2 * p - 5 * q + 4 * r - s + f * (3 * (q - r) + s - p)));
+  };
+  return { x: bend('x'), y: bend('y'), z: bend('z'), sx: bend('sx'), sy: bend('sy'), age: mix(b.age, c.age, f) };
+}
+
 type Flyer = { x: number; y: number; z: number; vx: number; vy: number; vz: number; up: number; links: Link[]; shown: boolean };
 
 export class LotLife {
@@ -377,13 +390,15 @@ export class LotLife {
     return thud;
   }
 
-  /** Ribbons that are still being drawn start at the wing; after that their ends run out thin. */
+  /** Strokes of a brush: they come to a point where they begin, and at the wing too once they are no longer being drawn. */
   private writeTrail(slot: number, links: readonly Link[], drawing: boolean) {
     const { from, shape } = this.kinds[KIND.trail];
-    const base = from + slot * shape.points;
-    for (let r = 0; r < RIBBONS; r++) {
-      for (let k = 0; k < LINKS; k++) {
-        const link = links[Math.min(k, links.length - 1)];
+    const base = from + slot * shape.points, last = links.length - 1;
+    for (let k = 0; k < LINKS; k++) {
+      const link = last < 0 ? null : along(links, (k / (LINKS - 1)) * last);
+      const point = (end: Link) => Math.min(1, Math.hypot(link!.x - end.x, link!.y - end.y) / POINT);
+      const ends = link ? point(links[last]) * (drawing ? 1 : point(links[0])) : 0;
+      for (let r = 0; r < RIBBONS; r++) {
         const v = base + (r * LINKS + k) * 2;
         if (!link) {
           this.put(v, 0, 0, 0, 0, 0, 1);
@@ -393,7 +408,7 @@ export class LotLife {
         const old = link.age / HANG;
         // Starts thin at the wing, spreads, and tears into shreds at the end
         const shred = 1 - clamp((old - 0.45) / 0.55, 0, 1) * (0.55 + 0.45 * Math.sin(link.x * 0.11 + link.y * 0.13 + r * 2.1));
-        const half = (0.9 + Math.min(1, link.age / 7) * 2.5) * Math.max(0, 1 - old ** 2.2) * shred * (drawing ? 1 : Math.min(1, (k + 0.15) / 3));
+        const half = (0.9 + Math.min(1, link.age / 7) * 2.5) * Math.max(0, 1 - old ** 2.2) * shred * ends;
         const out = (r - 1) * (10.5 + link.age * 0.10);
         const z = link.z - link.age * 0.12 + Math.sin(link.age * 0.3 + r * 2) * link.age * 0.05;
         this.put(v, link.x + link.sx * (out - half), link.y + link.sy * (out - half), z, 0, 0, 1);
@@ -407,14 +422,18 @@ export class LotLife {
 
   private moveGull(g: Gull, cars: readonly CarPose[], thuds: readonly { x: number; y: number; hard: number }[], steps: number) {
     if (g.mood !== 'gone') {
-      let near = Infinity, from = 0, startle = false;
+      let near = Infinity, from = 0, startle = false, rush: { way: number; side: number } | null = null;
       cars.forEach((car, i) => {
         const { vx, vy } = this.flyers[i];
         const dx = g.x - car.x, dy = g.y - car.y, d = Math.hypot(dx, dy) || 1;
         const closing = (vx * dx + vy * dy) / d;
         // They let you come closer the slower you are
         if (d < 62 + Math.max(0, closing) * 15) startle = true;
-        if (d < near) { near = d; from = Math.atan2(dy, dx); }
+        if (d < near) {
+          near = d;
+          from = Math.atan2(dy, dx);
+          rush = closing > 5 ? { way: Math.atan2(vy, vx), side: vx * dy - vy * dx < 0 ? -1 : 1 } : null;
+        }
       });
       if (thuds.some((t) => Math.hypot(g.x - t.x, g.y - t.y) < 420 * t.hard)) startle = true;
       // Nor does any gull stay on the ground when that shadow comes
@@ -422,7 +441,8 @@ export class LotLife {
       if (startle && g.mood === 'calm') {
         g.mood = 'startled';
         g.wait = Math.random() * 5 + near * 0.022;
-        g.aim = from + (Math.random() - 0.5) * 1.5;
+        // Off to the side when a car comes at them, whichever side is nearer, and otherwise simply away from it
+        g.aim = (rush ? rush.way + rush.side * (0.75 + Math.random() * 0.7) : from) + (Math.random() - 0.5) * (rush ? 0.3 : 1.5);
         g.aimNod = 0;
         g.turn = (Math.sin(from * 3 + near) > 0 ? 1 : -1) * (0.004 + Math.random() * 0.012);
       }
@@ -439,7 +459,7 @@ export class LotLife {
         else if (Math.random() < 0.4) { g.aimNod = 0.75; g.wait = 9 + Math.random() * 14; } else g.aim = g.heading + (Math.random() - 0.5) * 1.8;
       }
       const [turn, nod] = [g.aim - g.heading, g.aimNod - g.nod];
-      if (g.mood !== 'gone' && Math.abs(turn) < 0.01 && Math.abs(nod) < 0.01) return;
+      if (g.mood !== 'gone' && Math.abs(turn) < 0.01 && Math.abs(nod) < 0.01 && !this.sweep(g, cars)) return;
       const ease = 1 - 0.8 ** steps;
       g.heading += turn * ease;
       g.nod += nod * ease;
@@ -463,7 +483,27 @@ export class LotLife {
       g.y += (Math.sin(g.heading) * g.speed + WIND.y) * steps;
       g.z += g.climb * steps;
     }
+    this.sweep(g, cars);
     this.writeGull(g);
+  }
+
+  /** Whoever was too slow is swept aside by the air that a car pushes ahead of it, like water at a bow. */
+  private sweep(g: Gull, cars: readonly CarPose[]) {
+    let swept = false;
+    cars.forEach((car, i) => {
+      const over = g.z - car.z;
+      if (over > 30 || over < -32) return;
+      const { vx, vy } = this.flyers[i], speed = Math.hypot(vx, vy);
+      const [c, s] = speed > 4 ? [vx / speed, vy / speed] : [Math.cos(car.angle), Math.sin(car.angle)];
+      const dx = g.x - car.x, dy = g.y - car.y, ahead = dx * c + dy * s, aside = dy * c - dx * s;
+      const room = ahead < -44 ? 0 : 36 * clamp((130 - ahead) / 90, 0, 1) * clamp((30 - over) / 12, 0, 1) * clamp((over + 32) / 24, 0, 1);
+      if (Math.abs(aside) >= room) return;
+      const push = (aside < 0 ? -room : room) - aside;
+      g.x -= s * push;
+      g.y += c * push;
+      swept = true;
+    });
+    return swept;
   }
 
   private writeGull(g: Gull) {

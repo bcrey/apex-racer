@@ -1,5 +1,6 @@
 // What the renderer needs from a level: something to stand on, things standing
 // on it, and what it is like to be at any given spot.
+import type { Blade } from './beacon';
 import type { Rect } from './camera';
 import type { CarPose } from './car';
 import type { Surface } from './effects';
@@ -35,8 +36,8 @@ export interface World {
   drawGround(seen: Rect, grainScale: number, smoke: WebGLTexture | null, setUniforms: (program: Program) => void): void;
   /** Lights that move or change by themselves, by the second. `night` is 0 to 1, `start` counts the start lamps down. */
   movingLights?(time: number, night: number, start: number): Light[];
-  /** Draws what hangs in the air over the scene, such as beams of light, with an empty vertex array bound. */
-  drawAir?(time: number, night: number, setUniforms: (program: Program) => void): void;
+  /** Light that shows in the air at night. */
+  blades?(time: number): Blade[];
   /** Height of whatever the wheels stand on. */
   height(x: number, y: number): number;
   surfaceAt(x: number, y: number, onRoad: boolean): Surface;

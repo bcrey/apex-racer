@@ -66,6 +66,7 @@ export function kicker(b: MeshBuilder, ramp: Ramp, signs: SignSheet['signs'], ra
   inside(-hl, lip, 12);
   inside(lip + 0.01, hl, 6);
 
+  const board = (ink: string | Rgb) => b.ink(ink, SURFACE.timber);
   // One plank, laid across the ramp: timber, with any paint cut in where it falls
   const plank = (u0: number, u1: number, bands: readonly Band[]) => {
     let v = -deck + 1.4;
@@ -77,7 +78,7 @@ export function kicker(b: MeshBuilder, ramp: Ramp, signs: SignSheet['signs'], ra
         const next = Math.max(a[0], a[1]) + between(random, 62, 118);
         const last = Math.min(to[0], to[1]) - next < 26;
         const c: [number, number] = last ? to : [next, next];
-        b.ink(timber(random));
+        board(timber(random));
         patch(u0, u1, a, last ? c : [c[0] - 0.6, c[1] - 0.6]);
         a = c;
         if (last) break;
@@ -86,7 +87,7 @@ export function kicker(b: MeshBuilder, ramp: Ramp, signs: SignSheet['signs'], ra
     let edge: [number, number] = [v, v];
     for (const band of bands) {
       fill(edge, band.from);
-      b.ink(mixRgb(rgb(band.ink), timber(random), random() < 0.25 ? 0.34 : 0.08));
+      board(mixRgb(rgb(band.ink), timber(random), random() < 0.25 ? 0.34 : 0.08));
       patch(u0, u1, band.from, band.to);
       edge = band.to;
     }
@@ -116,7 +117,7 @@ export function kicker(b: MeshBuilder, ramp: Ramp, signs: SignSheet['signs'], ra
   }
 
   // Steel sheet where the wheels first hit
-  b.ink(INK.joint);
+  board(INK.joint);
   patch(-hl, -hl + foot - 0.6, [-deck, -deck], [deck, deck], 0.3);
 
   // The lip: two boards of hazard stripes that run on down both wings to the ground
@@ -133,7 +134,7 @@ export function kicker(b: MeshBuilder, ramp: Ramp, signs: SignSheet['signs'], ra
       const cuts = [edges[0], ...folds.map((f): [number, number] => [f, f]), edges[1]];
       for (let k = 0; k + 1 < cuts.length; k++) {
         if (cuts[k + 1][0] - cuts[k][0] < 0.2 && cuts[k + 1][1] - cuts[k][1] < 0.2) continue;
-        b.ink(tint(rgb(crew.lip[i % 2]), between(random, 0.96, 1.03)));
+        board(tint(rgb(crew.lip[i % 2]), between(random, 0.96, 1.03)));
         patch(u0, u1, cuts[k], cuts[k + 1], 0.5);
       }
     }
@@ -158,7 +159,7 @@ export function kicker(b: MeshBuilder, ramp: Ramp, signs: SignSheet['signs'], ra
   for (const side of [-1, 1]) {
     const [inner, outer] = [side * (deck + 1.4), side * hw];
     const slab = (u0: number, u1: number, ink: Rgb, lift = 0) => {
-      b.ink(ink);
+      board(ink);
       if (side > 0) patch(u0, u1, [inner, inner], [outer, outer], lift);
       else patch(u0, u1, [outer, outer], [inner, inner], lift);
     };
@@ -167,7 +168,7 @@ export function kicker(b: MeshBuilder, ramp: Ramp, signs: SignSheet['signs'], ra
     const back = 6, deep = (hl - lip - 2) / back;
     for (let i = 0; i < back; i++) slab(lip + 2 + i * deep, lip + 2 + (i + 1) * deep - 0.7, tint(wingInk, between(random, 0.93, 1.07)));
     // Rail along the edge of the deck
-    b.ink(INK.cream);
+    board(INK.cream);
     const rail = (u0: number, u1: number) => {
       const [v0, v1] = [side * deck - 1.5, side * deck + 1.5];
       patch(u0, u1, [v0, v0], [v1, v1], 1.1);
@@ -184,7 +185,7 @@ export function kicker(b: MeshBuilder, ramp: Ramp, signs: SignSheet['signs'], ra
     while (v < deck - 2) {
       const next = Math.min(deck - 1.4, v + between(random, 90, 150));
       const stop = deck - 1.4 - next < 30 ? deck - 1.4 : next;
-      b.ink(tint(bankInk, between(random, 0.92, 1.04)));
+      board(tint(bankInk, between(random, 0.92, 1.04)));
       patch(u0, u1, [v, v], [stop - 0.6, stop - 0.6]);
       v = stop;
     }

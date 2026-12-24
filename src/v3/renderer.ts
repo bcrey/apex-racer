@@ -1,4 +1,5 @@
 // The V3 renderer: owns the WebGL context and draws one frame of the world.
+import { Blades, type Blade } from './beacon';
 import { Camera, type CameraView, type Rect } from './camera';
 import { AXLE_FRONT, AXLE_REAR, CarModel, TRACK_FRONT, TRACK_REAR, type CarPose } from './car';
 import { CapoWorld } from './capoWorld';
@@ -76,6 +77,7 @@ export class V3Renderer {
   /** What the cars have knocked over. */
   readonly loose: LooseThings<StaticMesh>;
   private readonly lights: Lights;
+  private readonly blades: Blades;
   private pixelRatio = 1;
   private readonly shadowRect = new Float32Array(4);
   private mood: Mood = moodAt(0);
@@ -133,6 +135,7 @@ export class V3Renderer {
     this.smoke = new Smoke(gl);
     this.chips = new Chips(gl);
     this.lights = new Lights(gl);
+    this.blades = new Blades(gl);
     this.loose = new LooseThings<StaticMesh>({
       lift: (patch, prop) => { this.scenery.lift(patch, prop); this.disturb(prop); },
       replace: (patch, prop, gone) => { this.scenery.replace(patch, prop, gone); if (!gone) this.disturb(prop); },
@@ -175,7 +178,7 @@ export class V3Renderer {
 
   /** Draws one of everything at stamp size: shaders are compiled now and not in the middle of a lap. */
   private async rehearse() {
-    const programs = [this.car, this.scenery, this.contact, this.rubber, this.smoke, this.chips, this.lights].flatMap((part) => part.allPrograms);
+    const programs = [this.car, this.scenery, this.contact, this.rubber, this.smoke, this.chips, this.lights, this.blades].flatMap((part) => part.allPrograms);
     programs.push(...this.world.programs ?? []);
     while (!programs.every((program) => program.ready)) await pause(8);
     const pose: CarPose = {
@@ -281,10 +284,10 @@ export class V3Renderer {
     if (camera.low) {
       // On the title nothing comes before the car. But a cloud is only one sheet, and it would cut through the wing: so the car is brought forward
       gl.depthRange(0, 0.1);
-      this.car.draw(cars.splice(0, frame.cars.length), uniforms);
+      this.car.draw(frame.cars, uniforms);
       gl.depthRange(0, 1);
     }
-    this.car.draw(cars, uniforms);
+    this.car.draw(camera.low ? cars.slice(frame.cars.length) : cars, uniforms);
     // Seen from below, a gull's wings need their undersides
     if (camera.low) gl.disable(gl.CULL_FACE);
     this.scenery.draw(world.patches, knocked, camera.visibleRect(TALLEST), stage, uniforms);
@@ -300,7 +303,7 @@ export class V3Renderer {
     gl.bindVertexArray(this.empty);
     this.smoke.draw(camera, grainScale, uniforms);
     gl.bindVertexArray(this.empty);
-    world.drawAir?.(frame.time, this.mood.night, uniforms);
+    if (this.mood.night >= 0.05) this.blades.draw([...(world.blades?.(frame.time) ?? []), ...cars.flatMap(headlights)], uniforms);
     gl.bindVertexArray(null);
   }
 
@@ -369,6 +372,17 @@ export class V3Renderer {
       .f3('uSkyHigh', mood.skyHigh).f3('uSkyLow', mood.skyLow)
       .f('uNight', mood.night).f('uTime', this.time).f3('uKeep', this.keep).f('uPaper', this.camera.low ? PAPER / this.pixelRatio : 0);
   }
+}
+
+/** The headlights of a car in the air. On the ground they are only seen where they fall. */
+function headlights({ x, y, z, angle, lie, lamps, aloft = 0 }: CarPose): Blade[] {
+  if (aloft < 3 || lamps < 0.05) return [];
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  const k = lamps * Math.min(1, aloft / 26);
+  return [-8, 8].map((side) => ({
+    x: x + 20 * cos - side * sin, y: y + 20 * sin + side * cos, z: z + 7.5 + 20 * Math.sin(lie.pitch), angle: angle + side * 0.004,
+    lands: 40 + aloft * 3.2, foot: z - aloft, root: 2.6, widen: 0.34, color: [0.34 * k, 0.27 * k, 0.14 * k],
+  }));
 }
 
 const dimmed = (color: Light['color'], by: number) => [color[0] * by, color[1] * by, color[2] * by] as const;

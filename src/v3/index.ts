@@ -384,14 +384,14 @@ const restingPose = {
 function carLights(pose: CarPose, ground: number, night: number, into: Light[], own: boolean) {
   const cos = Math.cos(pose.angle), sin = Math.sin(pose.angle);
   const at = (x: number, y: number) => ({ x: pose.x + x * cos - y * sin, y: pose.y + x * sin + y * cos });
-  // Off the ground, the beams reach further and thinner
-  const up = 1 / (1 + Math.max(0, pose.z - ground) / 60);
+  // Off the ground, the beams come down further ahead, and thinner
+  const aloft = Math.max(0, pose.z - ground), up = 1 / (1 + aloft / 60);
   // They follow the nose: down on the brakes, out over the road on the gas
   const throwOf = 1 + Math.min(0.10, Math.max(-0.20, pose.pitch * 1.35));
   if (pose.lamps > 0.01) {
     const k = pose.lamps * (0.22 + 1.08 * night) * up;
     for (const side of [-1, 1]) {
-      into.push({ ...at(20, side * 8), reach: 640 * throwOf, height: 7, color: [1.0 * k, 0.86 * k, 0.55 * k], angle: pose.angle + side * 0.035, spread: 0.46, blocked: pose.z < 12 });
+      into.push({ ...at(20, side * 8), reach: 640 * throwOf + aloft * 2, height: 7 + aloft, color: [1.0 * k, 0.86 * k, 0.55 * k], angle: pose.angle + side * 0.035, spread: 0.46, blocked: pose.z < 12 });
     }
     into.push({ ...at(-27, 0), reach: 70, height: 6, color: [0.30 * k, 0.03 * k, 0.03 * k] });
   }

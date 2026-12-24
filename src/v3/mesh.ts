@@ -35,6 +35,8 @@ export const SURFACE = {
   signal: 12,
   /** A parasol against the sun, folded for the night. u is the way out from its pole, v how far out, in `PARASOL_SPAN` units. */
   parasol: 13,
+  /** Planed boards: the crayon stays off them, and each is one flat tone. */
+  timber: 14,
 } as const;
 export type Surface = (typeof SURFACE)[keyof typeof SURFACE];
 

@@ -82,8 +82,9 @@ void main() {
     float far = r * (1.0 + brush * 0.36 * drag);
     float window = 1.0 - pow(min(1.0, far / vPlace.z), 4.0);
     light = cone * (0.62 + 0.55 * heart) * window * window / (1.0 + pow(far / (vPlace.z * 0.36), 1.7));
-    // A lamp on a tower leaves the ground at its foot dark
-    if (h > 40.0) light *= smoothstep(h * 0.8, h * 3.2, r);
+    // A lamp on a tower leaves the ground at its foot dark, and so do the headlights of a car in the air
+    float foot = h > 40.0 ? h : max(0.0, h - 7.0) * 1.21;
+    if (foot > 0.0) light *= smoothstep(foot * 0.8, foot * 3.2, r);
   } else {
     float far = r * (1.0 + (texture(uGrain, (vPlace.xy + vAt) * vec2(0.0013, 0.0052)).b - 0.5) * 0.34);
     float window = 1.0 - pow(min(1.0, r / vPlace.z), 4.0);

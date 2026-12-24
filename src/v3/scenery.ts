@@ -128,7 +128,9 @@ void main() {
   }
 
   vec3 view = normalize(ray);
-  float sun = sunlight(vWorld + n * 1.2, 1.4);
+  // The deck of a jump can lie almost along the sunbeams. Then grain would decide between light and shade, speck by speck: a board is one or the other
+  bool board = vSurface == ${SURFACE.timber};
+  float sun = board ? sunlight(vWorld + n * 5.0, 0.5) : sunlight(vWorld + n * 1.2, 1.4);
   if (uPaper > 0.0) sun = smoothstep(0.30, 0.70, sun + grain * 0.5);
   sun = moonlit(sun);
   vec3 base = vInk;
@@ -170,7 +172,7 @@ void main() {
       base *= mix(vec3(1.0), vec3(0.47, 0.41, 0.52), smoothstep(-0.12, 0.12, press - streak));
       open = 1.0;
     }
-    float tone = grain;
+    float tone = board ? grain * 0.1 : grain;
     // The title looks straight at the walls. They are rubbed like its sky, in long strokes and paler towards the top, and what is painted on a board stays clean
     if (wall) tone = vSurface == ${SURFACE.sign} ? 0.5 : clamp((smoothstep(-20.0, 190.0, vWorld.z) - rubbed) * 3.0, -0.5, 0.5);
     color = printInk(base * (1.0 + grain * 0.04), n, sun, tone, open);
