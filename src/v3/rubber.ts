@@ -3,7 +3,7 @@
 // circuit starts with a line already worn into it.
 import { createBuffer, createVertexArray, Program, type GL } from './gl';
 import { INK, mixRgb, rgb } from './look';
-import { PRECISION } from './shaders';
+import { CRAYON, PRECISION } from './shaders';
 import { createRandom } from './textures';
 
 /** Bytes per corner: x, y, distance along the mark, then side, strength, surface with half the width, a seed, and a stamp. */
@@ -54,7 +54,7 @@ const ink = (color: readonly number[]) => `vec3(${color.map((v) => v.toFixed(4))
 // Printed over the ground as a multiply, like a dark ink over a pale one
 const FRAGMENT = `
 ${PRECISION}
-uniform sampler2D uGrain;
+${CRAYON}
 in vec2 vAt;
 in float vAlong;
 in float vSide;
@@ -68,7 +68,7 @@ uniform float uWorn;    // 1 for the marks of races past, bleached by the sun
 out vec4 outColor;
 void main() {
   if (vEnd > vLaid) discard;
-  float fine = texture(uGrain, vAt * 0.011).r;
+  float fine = crayon(vAt * 0.011).r;
   if (vKind == ${MARK.groove}) {
     // Long dry-brush streaks that run with the traffic: a wide stain, a darker
     // middle, and the paths of the left and right wheels. All of it heavier in

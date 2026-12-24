@@ -11,12 +11,25 @@ precision highp sampler2DShadow;
 export const SHADOW_FLOOR = 32;
 export const SHADOW_RANGE = 512;
 
+/** The paper the title is printed on: how much of its grain there is to a CSS pixel. */
+export const PAPER = 0.0019;
+
+/**
+ * Crayon grain. In the race it is printed on the world and goes along with it. The title is a still,
+ * so there it is the grain of the paper: as fine on what is close by as on what is far away.
+ */
+export const CRAYON = `
+uniform sampler2D uGrain;
+uniform float uPaper;         // how far one pixel is on that paper, 0 in the race
+vec4 crayon(vec2 onWorld) { return texture(uGrain, uPaper > 0.0 ? gl_FragCoord.xy * uPaper : onWorld); }
+`;
+
 export const LIGHTING = `
+${CRAYON}
 uniform vec3 uSun;
 uniform vec2 uShear;          // how far a shadow slides per unit of height
 uniform vec4 uShadowRect;     // min corner, 1 / size
 uniform sampler2DShadow uShadowMap;
-uniform sampler2D uGrain;
 uniform sampler2D uLightMap;
 uniform vec4 uLightRect;
 uniform float uLampsOn;
@@ -42,20 +55,21 @@ float sunlight(vec3 p, float rough) {
 /** The moon's shadows are thin as well. This comes last, once their edges are cut: before that, the grain would eat holes in them. */
 float moonlit(float sun) { return mix(sun, 1.0, 0.24 * uNight); }
 
-/** Lamps, beams and glows falling on a point, printed in steps like everything else. */
-vec3 lamps(vec3 p, vec3 n) {
+/** Lamps, beams and glows falling on a point, printed in steps like everything else. The edges between those are this rough and this soft. */
+vec3 lampsIn(vec3 p, vec3 n, float most, float rough, float soft) {
   if (uLampsOn == 0.0) return vec3(0.0);
   vec4 l = texture(uLightMap, (p.xy + n.xy * 6.0 - uLightRect.xy) * uLightRect.zw);
   float top = max(l.r, max(l.g, l.b));
   if (top < 0.003) return vec3(0.0);
   // Ink can only get so bright: strong light fills the tone, it does not bleach it
   float tone = 1.0 - exp(-top * 1.25);
-  float steps = tone * 5.0 + (texture(uGrain, p.xy * 0.0117 + p.z * 0.007).r - 0.5) * 0.34;
-  float stepped = (floor(steps) + smoothstep(0.36, 0.64, fract(steps))) / 5.0;
+  float steps = tone * most + rough;
+  float stepped = (floor(steps) + smoothstep(0.5 - soft, 0.5 + soft, fract(steps))) / most;
   // Alpha is the share that comes from low lamps, which cannot reach high up
   float low = clamp(l.a / top, 0.0, 1.0);
   return l.rgb / top * mix(tone, stepped, 0.85) * mix(1.0, exp(-max(0.0, p.z - 8.0) * 0.022), low);
 }
+vec3 lamps(vec3 p, vec3 n) { return lampsIn(p, n, 5.0, (texture(uGrain, p.xy * 0.0117 + p.z * 0.007).r - 0.5) * 0.34, 0.14); }
 
 /** Lamplight on flat ground. By day shade is printed last, so it stays violet there too; at night a lamp puts the moon's shadows out. */
 vec3 lampsOnGround(vec3 p, float sun) {

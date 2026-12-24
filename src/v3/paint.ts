@@ -2,7 +2,7 @@
 // and run-off. Flat shapes laid just above the ground and worn by its grain.
 import { createBuffer, createVertexArray, Program, type GL } from './gl';
 import { rgb, type Rgb } from './look';
-import { LIGHTING, PRECISION } from './shaders';
+import { CRAYON, LIGHTING, PRECISION } from './shaders';
 
 const VERTEX = `
 ${PRECISION}
@@ -31,7 +31,7 @@ out vec4 outColor;
 void main() {
   // u below zero marks a plain shape with nothing to look up
   float mask = vUv.x < 0.0 ? 1.0 : smoothstep(0.40, 0.60, texture(uSigns, vUv).a);
-  vec4 fine = texture(uGrain, vWorld.xy * uGrainScale);
+  vec4 fine = crayon(vWorld.xy * uGrainScale);
   float grain = fine.r - 0.5;
   float patchy = texture(uGrain, vWorld.xy * 0.0052 + 0.21).g;
   float left = smoothstep(-0.10, 0.10, fine.r * 0.55 + patchy * 0.6 - vInk.w);
@@ -49,14 +49,14 @@ void main() {
  */
 const TINT = `
 ${PRECISION}
-uniform sampler2D uGrain;
+${CRAYON}
 uniform float uGrainScale;
 in vec3 vWorld;
 in vec2 vUv;
 flat in vec4 vInk;
 out vec4 outColor;
 void main() {
-  float fine = texture(uGrain, vWorld.xy * uGrainScale).r;
+  float fine = crayon(vWorld.xy * uGrainScale).r;
   float left = smoothstep(-0.10, 0.10, fine * 0.55 + texture(uGrain, vWorld.xy * 0.0052 + 0.21).g * 0.6 - vInk.w);
   if (vUv.x > 0.0) left *= mix(0.45, 1.0, smoothstep(0.40, 0.46, mix(texture(uGrain, vUv * vec2(0.0021, 0.0136)).b, fine, 0.35)));
   outColor = vec4(mix(vec3(1.0), vInk.rgb, left) * 0.5, 1.0);

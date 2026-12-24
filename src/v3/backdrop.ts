@@ -3,7 +3,7 @@
 // of the game set in it, so that the village stands in front of the letters.
 import { Program, textureFromCanvas, type GL } from './gl';
 import { INK, rgb } from './look';
-import { PRECISION } from './shaders';
+import { PAPER, PRECISION } from './shaders';
 import { APICE } from './type/apice';
 
 /** One letter of the name: where its left edge and its foot are, and its size, in CSS pixels. */
@@ -45,7 +45,7 @@ float stamp(float cover, float g) { return smoothstep(-0.07, 0.07, cover - g); }
 void main() {
   vec2 px = vec2(gl_FragCoord.x / uRatio, uSize.y - gl_FragCoord.y / uRatio);
   float up = (uHorizon - px.y) / uHorizon;
-  vec4 fine = texture(uGrain, px * 0.0019);
+  vec4 fine = texture(uGrain, px * ${PAPER});
   float drag = texture(uGrain, px * vec2(0.00042, 0.0034)).b;
   float g = mix(drag, fine.r, 0.42);
 
@@ -70,7 +70,7 @@ void main() {
   vec2 at = (px - uTypeRect.xy) * uTypeRect.zw;
   if (all(greaterThan(at, vec2(0.0))) && all(lessThan(at, vec2(1.0)))) {
     // Drawn on the stone by hand: the edges wander by a hair, and the crayon of the shadow by a little more
-    vec2 wander = (vec2(fine.r, texture(uGrain, px.yx * 0.0019 + 0.37).r) - 0.5) * uWander * uTypeRect.zw;
+    vec2 wander = (vec2(fine.r, texture(uGrain, px.yx * ${PAPER} + 0.37).r) - 0.5) * uWander * uTypeRect.zw;
     float thrown = texture(uType, at + wander * 1.8).g, letter = texture(uType, at + wander).r;
     color = mix(color, mix(mix(${ink('navy')}, ${ink('deep')}, 0.30), vec3(0.045, 0.060, 0.160), uNight), smoothstep(0.3, 0.7, thrown));
     color = mix(color, mix(${ink('cream')}, ${ink('mustard')}, uNight), smoothstep(0.3, 0.7, letter));

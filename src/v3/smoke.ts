@@ -4,7 +4,7 @@
 // tones, creases where puffs meet, and a scalloped edge.
 import type { Camera } from './camera';
 import { createBuffer, createColorTarget, createVertexArray, disposeTarget, Program, type GL, type Target } from './gl';
-import { LIGHTING, PRECISION } from './shaders';
+import { LIGHTING, PAPER, PRECISION } from './shaders';
 
 const MOST = 700;
 const FLOATS = 11;
@@ -140,8 +140,10 @@ void main() {
   vec4 clip = uCamera * vec4(at, 1.0);
   gl_FragDepth = clamp(clip.z / clip.w * 0.5 + 0.5, 0.0, 1.0);
 
-  float body = top - keepClear(at.xy) + grain * 1.3;
-  float cover = smoothstep(${EDGE.toFixed(1)} - 0.55, ${EDGE.toFixed(1)} + 0.55, body);
+  // From close by its outline is cut clean, and its last wisps shrink without breaking up into dots
+  float body = top - keepClear(at.xy) + grain * mix(1.3, 0.5, uUpright);
+  float soft = mix(0.55, min(0.55, fwidth(body)), uUpright);
+  float cover = smoothstep(${EDGE.toFixed(1)} - soft, ${EDGE.toFixed(1)} + soft, body);
   if (cover < 0.02) discard;
 
   // The slope here, and how much higher the cloud stands on the side of the sun
@@ -163,7 +165,8 @@ void main() {
   vec3 ink = mix(deep, mid, smoothstep(0.03, 0.09, light));
   ink = mix(ink, lit, smoothstep(0.43, 0.49, light));
   vec3 color = ink * mix(vec3(1.0), uInkLit * 1.05, uNight);
-  color += ink * lamps(vec3(at.xy, mix(min(at.z, 6.0), at.z, uUpright)), vec3(0.0)) * 0.9;
+  // Close by, a glow lies on it in a few flat steps, with a crayoned edge to each
+  color += ink * 0.9 * (uUpright > 0.0 ? lampsIn(at, vec3(0.0), 3.0, grain * 0.22, 0.05) : lamps(vec3(at.xy, min(at.z, 6.0)), vec3(0.0)));
   outColor = vec4(color, cover);
 }
 `;
@@ -333,7 +336,7 @@ export class Smoke {
     setUniforms(this.printProgram.use());
     gl.activeTexture(gl.TEXTURE4);
     gl.bindTexture(gl.TEXTURE_2D, this.target.texture);
-    this.printProgram.i('uSmoke', 4).f4('uBounds', this.bounds).f('uGrainScale', grainScale).f('uUpright', camera.low ? 1 : 0)
+    this.printProgram.i('uSmoke', 4).f4('uBounds', this.bounds).f('uGrainScale', camera.low ? PAPER * camera.scale * this.size : grainScale).f('uUpright', camera.low ? 1 : 0)
       .f2('uUnit', (camera.scale * this.size) / camera.width, (camera.scale * this.size) / camera.height);
     gl.uniformMatrix3fv(this.printProgram.location('uToGround'), false, camera.toGround);
     gl.enable(gl.BLEND);

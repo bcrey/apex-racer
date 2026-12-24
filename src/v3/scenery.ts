@@ -103,7 +103,7 @@ const vec3 PAPER = vec3(1.0, 0.975, 0.925);
 void main() {
   vec3 n = normalize(vNormal);
   vec2 g = vWorld.xy * uGrainScale + vWorld.z * uGrainScale * vec2(0.71, 0.53);
-  vec4 fine = texture(uGrain, g);
+  vec4 fine = crayon(g);
   float grain = fine.r - 0.5;
 
   // Anything standing between the camera and the car opens up round it, and the opening has a printed rim of dots
@@ -128,9 +128,13 @@ void main() {
   }
 
   vec3 view = normalize(ray);
-  float sun = moonlit(sunlight(vWorld + n * 1.2, 1.4));
+  float sun = sunlight(vWorld + n * 1.2, 1.4);
+  if (uPaper > 0.0) sun = smoothstep(0.30, 0.70, sun + grain * 0.5);
+  sun = moonlit(sun);
   vec3 base = vInk;
   vec3 color;
+  bool wall = uPaper > 0.0 && n.z < 0.5;
+  float rubbed = wall ? mix(texture(uGrain, gl_FragCoord.xy * uPaper * vec2(0.22, 1.8)).b, fine.r, 0.42) : 0.5;
 
   if (vSurface == ${SURFACE.leaves}) {
     float rim = dot(n, view);
@@ -166,7 +170,10 @@ void main() {
       base *= mix(vec3(1.0), vec3(0.47, 0.41, 0.52), smoothstep(-0.12, 0.12, press - streak));
       open = 1.0;
     }
-    color = printInk(base * (1.0 + grain * 0.04), n, sun, grain, open);
+    float tone = grain;
+    // The title looks straight at the walls. They are rubbed like its sky, in long strokes and paler towards the top, and what is painted on a board stays clean
+    if (wall) tone = vSurface == ${SURFACE.sign} ? 0.5 : clamp((smoothstep(-20.0, 190.0, vWorld.z) - rubbed) * 3.0, -0.5, 0.5);
+    color = printInk(base * (1.0 + grain * 0.04), n, sun, tone, open);
     if (vSurface == ${SURFACE.window}) color = mix(color, vec3(1.0, 0.78, 0.42) * (0.75 + 0.4 * vUv.x), uNight * step(0.35, vUv.x));
     if (vSurface == ${SURFACE.lamp}) {
       // Lit from inside: pale in the middle, amber round the rim
@@ -189,7 +196,7 @@ void main() {
     color = mix(color * curl, uInkLit * PAPER, bare);
     base = mix(base * curl, PAPER, bare);
   }
-  color += base * lamps(vWorld, n) * (0.45 + 0.55 * vOpen);
+  color += base * (wall ? lampsIn(vWorld, n, 5.0, (rubbed - 0.5) * 0.5, 0.10) : lamps(vWorld, n)) * (0.45 + 0.55 * vOpen);
   outColor = vec4(color, 1.0);
 }
 `;

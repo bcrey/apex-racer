@@ -151,7 +151,7 @@ void main() {
   vec4 f1 = (texture(uFields1, at) - uCode.y) / uCode.x;
   vec4 f2 = (texture(uFields2, at) - uCode.y) / uCode.x;
 
-  vec4 fine = texture(uGrain, p * uGrainScale);
+  vec4 fine = crayon(p * uGrainScale);
   float grain = fine.r - 0.5;
   float blotch = texture(uGrain, p * 0.0011).g;
   float patchy = texture(uGrain, p * 0.0041 + 0.37).g;
@@ -261,7 +261,9 @@ void main() {
   }
 
   // The road
-  float onRoad = smoothstep(0.35, -0.35, edge / max(0.35, fwidth(edge)) * 0.7);
+  // Seen from close by, on the title, its edges are as crisp as everything else there
+  bool close = uPaper > 0.0;
+  float onRoad = smoothstep(0.35, -0.35, edge / max(close ? 0.0 : 0.35, fwidth(edge)) * 0.7);
   if (onRoad > 0.0) {
     // Brushed the way the traffic goes: along each straight, and on the slant where two of them meet
     vec2 lane = vec2(dot(p, along), dot(p, vec2(-along.y, along.x)));
@@ -272,7 +274,8 @@ void main() {
     float seam = smoothstep(1.2, 0.5, centre + grain * 1.6) * smoothstep(40.0, 150.0, bend);
     tar = mix(tar, ${color('roadWorn')} * 0.84, seam * 0.6);
     // White edge line, inside the limit of grip
-    float line = smoothstep(0.5, -0.5, abs(edge + 4.6) - 2.6);
+    float hair = close ? min(0.5, fwidth(edge)) : 0.5;
+    float line = smoothstep(hair, -hair, abs(edge + 4.6) - 2.6 + (close ? grain * hair * 3.0 : 0.0));
     tar = mix(tar, ${color('cream')}, line * smoothstep(-0.46, -0.30, grain + 0.1));
     ink = mix(ink, tar, onRoad);
   } else {

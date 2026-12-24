@@ -11,6 +11,7 @@ import { LooseThings, overlap, putsOut, type Fixture, type LooseProp } from './l
 import type { StaticMesh } from './mesh';
 import { Rubber } from './rubber';
 import { SceneryRenderer } from './scenery';
+import { PAPER } from './shaders';
 import { paintSigns, type SignSheet } from './signs';
 import { Smoke } from './smoke';
 import { StuntWorld } from './stuntWorld';
@@ -277,6 +278,12 @@ export class V3Renderer {
     // Solid things first, so the ground is only shaded where it shows.
     // World y runs down the screen, so front faces come out clockwise
     gl.frontFace(gl.CW);
+    if (camera.low) {
+      // On the title nothing comes before the car. But a cloud is only one sheet, and it would cut through the wing: so the car is brought forward
+      gl.depthRange(0, 0.1);
+      this.car.draw(cars.splice(0, frame.cars.length), uniforms);
+      gl.depthRange(0, 1);
+    }
     this.car.draw(cars, uniforms);
     // Seen from below, a gull's wings need their undersides
     if (camera.low) gl.disable(gl.CULL_FACE);
@@ -360,7 +367,7 @@ export class V3Renderer {
       .i('uGrain', 0).i('uShadowMap', 1).i('uLightMap', 2).f4('uLightRect', this.lights.rect).f('uLampsOn', this.lights.on ? 1 : 0)
       .f3('uSun', mood.sun).f3('uInkLit', mood.lit).f3('uInkHalf', mood.half).f3('uInkShade', mood.shade).f3('uInkShadow', mood.shadow)
       .f3('uSkyHigh', mood.skyHigh).f3('uSkyLow', mood.skyLow)
-      .f('uNight', mood.night).f('uTime', this.time).f3('uKeep', this.keep);
+      .f('uNight', mood.night).f('uTime', this.time).f3('uKeep', this.keep).f('uPaper', this.camera.low ? PAPER / this.pixelRatio : 0);
   }
 }
 
