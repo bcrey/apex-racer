@@ -328,16 +328,17 @@ void main() {
   }
   if (cover < 0.01) discard;
 
-  // Worn off in flakes, first of all along the joints, and none of it holds on the drains
+  // Worn off in flakes, first of all along the joints, and none of it holds on the drains.
+  // For small letters somebody filled the joint first, or it would strike out the word
   vec2 along;
   float joint = 0.0;
   if (runwayGap(p, along) > 0.0) {
     float border;
-    joint = jointAt(slabAt(wavering(p), POUR[fieldAt(p, border)]), grain, patchy);
+    joint = jointAt(slabAt(wavering(p), POUR[fieldAt(p, border)]), grain, patchy) * mix(0.22, 0.9, smoothstep(24.0, 60.0, max(vSize.x, vSize.y)));
     cover *= smoothstep(5.8, 6.6, border + grain);
   }
   if (rubbed) cover *= 1.0 - vInk.w * 0.5;
-  else cover *= smoothstep(-0.09, 0.09, 1.02 - vInk.w - mix(fine.r, texture(uGrain, p * 0.0075 + 0.61).g, 0.55) * 0.9) * (1.0 - joint * 0.9);
+  else cover *= smoothstep(-0.09, 0.09, 1.02 - vInk.w - mix(fine.r, texture(uGrain, p * 0.0075 + 0.61).g, 0.55) * 0.9) * (1.0 - joint);
   vec3 ink = vInk.rgb;
   if (vKind == ${MARKS.line}) ink = mix(ink, ${color('navy')}, smoothstep(-0.5, 0.5, abs(vAt.y) - vSize.y + vSize.z + grain * 0.8));
   ink *= 1.0 + grain * 0.05;

@@ -12,6 +12,7 @@ import type { Light } from './lights';
 import { Lot, type PaintedCell } from './lot';
 import { LotLife } from './lotLife';
 import { LotPainter } from './lotPaint';
+import { Attendants, Plot } from './lotThings';
 import { MeshBuilder, type StaticMesh } from './mesh';
 import type { SignSheet } from './signs';
 import { cutStencils } from './stencils';
@@ -56,6 +57,7 @@ export class StuntWorld implements World {
   private readonly field = new JumpField();
   private readonly lot: Lot;
   private readonly painter: LotPainter;
+  private readonly attendants: Attendants;
   private readonly life: LotLife;
   private readonly cells = new Map<string, Cell>();
   private order: Cell[] = [];
@@ -65,6 +67,7 @@ export class StuntWorld implements World {
     const sheet = cutStencils(gl);
     this.lot = new Lot(gl, sheet.texture);
     this.painter = new LotPainter(sheet.stencils);
+    this.attendants = new Attendants(this.painter);
     this.life = new LotLife(gl, this.field);
   }
 
@@ -97,7 +100,7 @@ export class StuntWorld implements World {
       // One at a time, closest first, well before anyone can see them
       const [cx, cy] = [(seen.left + seen.right) / 2, (seen.top + seen.bottom) / 2], [x, y] = [cx / STUNT_CELL - 0.5, cy / STUNT_CELL - 0.5];
       build = missing(soon).sort(([a, b], [c, d]) => Math.hypot(a - x, b - y) - Math.hypot(c - x, d - y)).slice(0, 1);
-      if (build.length === 0) this.painter.scout(cx, cy);
+      if (build.length === 0 && !this.painter.scout(cx, cy)) this.attendants.scout(cx, cy);
     }
     for (const [i, j] of build) this.cells.set(`${i},${j}`, this.raise(i, j));
 
@@ -128,6 +131,7 @@ export class StuntWorld implements World {
         solidKicker(solids, ramp);
       }
     }
+    this.attendants.raise(new Plot(jumps), lamps, i, j, random);
     this.life.settle(i, j);
     const upload = (b: MeshBuilder) => (b.indexCount > 0 ? b.upload(this.gl) : null);
     const shade = upload(shades);

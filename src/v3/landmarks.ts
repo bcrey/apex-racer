@@ -27,6 +27,8 @@ const GRID = getGridSlotPosition(0);
 /** The start: ten boxes on the runway, and the station's own sign ahead of them. */
 export const GRID_AREA: Area = { x: GRID.x - 194, y: 0, angle: 0, long: 300, wide: 128 };
 const SIGN = { x: GRID.x + 480, y: 0 };
+/** The apron beside the grid, which is the first thing anyone sees. */
+export const STAGE: Area = { x: GRID.x, y: -328, angle: 0, long: 236, wide: 126 };
 
 /** Sites picked by hand for the fields everyone sees first: a jump, or a spot between them. */
 const CHOSEN: Record<string, string | readonly [number, number]> = {
@@ -326,7 +328,7 @@ function stationSign(stencils: Stencils): Picture {
   }
   b.bar(0, 0, 392, 74, 'cream').bar(0, 0, 384, 66, 'vermilion');
   b.word('CAPO APICE', 0, 0, 92, 'cream');
-  return { x, y, keep: [disc(x, y, r), { x, y, angle: 0, long: 392, wide: 74 }], marks: b.marks };
+  return { x, y, keep: [disc(x, y, r), { x, y, angle: 0, long: 392, wide: 74 }, STAGE], marks: b.marks };
 }
 
 /** An arrow as long as a hangar, with the name of the port it points to and how far that is. */
