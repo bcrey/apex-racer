@@ -2,6 +2,8 @@
 
 Calls made while building V3, and why. Change any of them: most are one number or one file.
 
+V1, V2 and V3 at the same step of the same drive: [circuit](side-by-side-circuit.jpg), [Stunt Park](side-by-side-stunt-park.jpg), [on a phone](side-by-side-phone.jpg). V3 [by day and by night](day-and-night.jpg).
+
 ## Art direction
 
 **V3 is a vintage Riviera racing poster.** Flat inks, a hard low sun, violet shade, and crayon grain only where two tones meet. No outlines, no glow, no blur. The circuit is a made-up headland called Capo Apice.
@@ -31,9 +33,12 @@ Turn 1 was mocked up in four styles (`style-mockups.jpg`):
 
 ## Running into things
 
-- **Things you hit give way.** Tyre walls burst, boards fall flat, parasols go over, parked cars are shoved aside, and people run in time. Houses and grandstands stay put and throw sparks.
+- **Things you hit give way.** Tyre walls burst, boards fall flat, parasols go over, parked cars, boats and rocks are shoved out of the way, and people run in time. Houses and grandstands stay put and throw sparks.
+- **Nothing heavy ever overlaps your car.** It goes the shorter way out, ahead or aside. Before that rule, parked cars lay over yours like stickers.
+- **Water splashes.** Hits in the harbour throw spray and foam instead of dust, and driving in off the quay puts up a sheet of water.
 - **None of it costs any speed.** The physics has no collisions, and I was not to change it. This is only how a hit looks, sounds and feels. Walls that stop a car would belong in a new level.
 - **Each player sees their own mess.** When somebody else hits the tyres you see it happen, but where each tyre ends up is worked out on your machine.
+- **Drive into a building and the poster tears open over your car**, down to the bare paper, so you can see your way out. Fading the roof left a muddle nobody could read.
 - **People walk back to their place** once the road is clear. Whatever else was knocked over is put back later, once it is out of sight. A lamp that is knocked over goes out.
 
 ## The car
@@ -43,6 +48,7 @@ Turn 1 was mocked up in four styles (`style-mockups.jpg`):
 - **Brake lights are a bar across the tail**, because two small lamps could not be seen by day.
 - **Cars are printed lighter than the ground when they are in shade**, and keep a little warm light at night. Without that, the purple car vanished under trees and the yellow one turned olive.
 - **The ghost is an engraving**: white lines with the road showing through. A see-through car with all its colours was easily mistaken for another driver.
+- **The wheels belong to the body.** They stay in their arches over a ramp and hang a little once the car is in the air.
 - **Drift smoke is one sculpted plume**, rooted at both rear tyres. Separate puffs looked like cotton wool.
 - **Rubber stays on the road** instead of fading. In a very long race the oldest marks go first.
 
@@ -56,13 +62,14 @@ Turn 1 was mocked up in four styles (`style-mockups.jpg`):
 
 - **Night belongs to V3.** V1 and V2 have no night, and they had to stay as they are. Turning it on also turns on the headlights.
 - **Light is painted, not glowing**: brushed beams with a dry edge that follow the nose of the car, lamps with a pool under them, and a lighthouse that sweeps the headland.
+- **A car always darkens the ground right under it.** Lamps wash out the moon's shadow, and without this the car seemed to float.
 
 ## Stunt Park
 
 - **It became Capo Apice's old seaplane station**, now home to a flying circus. That gives a flat, open car park a reason to be painted concrete by the sea, and the jumps a reason to be timber.
 - **The ground is painted for people who look down on it**: one great picture to a field, such as an octopus or a sun, with taxi lines from one to the next. The original is endless and looks the same everywhere, so this is also how you know where you are.
-- **The ramps are drawn exactly where the physics has them**, and the wheels follow the same height as the planks. The bounce after a landing is drawn at about half size, so the car feels heavy; how it drives is untouched.
-- **You see where you will land for the whole flight.** Besides the shadow the sun throws, the ground right under the car darkens: wide and faint from the top of a jump, small and dark just before it lands.
+- **The ramps are drawn exactly where the physics has them**, and the wheels follow the same height as the planks. No part of the bodywork goes through them: the physics only knows where the middle of the car is, so V3 lifts and tips the rest until it lies on the timber. The bounce after a landing is drawn at about half size, so the car feels heavy; how it drives is untouched.
+- **You see where you will land for the whole flight.** A flying car has one shadow, in its own shape and straight below it. The sun would throw a second one off to the side, and two shadows under one car looked like a mistake. At night a dark patch does the same job.
 - **A flying car trails green, cream and red**, so a spin can be read from above.
 - **Things and people at the edge of the pictures give way**, as they do on the circuit: crates, drums, giant skittles, a jury at its table. None of it costs speed.
 - **Gulls, beach balls and the flying boat are decoration.** The flying boat keeps to one side of you, so only its shadow crosses the car. Other players do not see yours.
@@ -71,8 +78,9 @@ Turn 1 was mocked up in four styles (`style-mockups.jpg`):
 
 - **V3 has its own printed HUD**: a race programme, a rev counter with the gear, and a postage stamp for the map. V1 and V2 keep the old one.
 - **The programme folds up during a race, and the V1, V2, V3 switch stays outside it**, so the whole picture is free and the switch is always one press away.
+- **The keys 1, 2 and 3 flip the look as well.** The switch cannot be in the same place in all three, because V1 and V2 had to stay as they are, and nobody wants to chase it in the middle of a corner.
 - **The touch buttons are in the same places and the same size in all three looks**, so switching never moves the pedals.
-- **The title is a poster**: your car, in the colour you pick, caught mid-slide from the roadside with the village behind it. It is arranged separately for each shape of screen.
+- **The title is a poster**: your car, in the colour you pick, caught mid-slide from the roadside with the village behind it. It is arranged separately for each shape of screen. The letters wander by a hair, as if printed by hand, and the smoke spreads out before it would cover them.
 - **START ENGINES never looks disabled.** Without initials it takes you to them.
 
 ## Modes
@@ -98,6 +106,7 @@ Turn 1 was mocked up in four styles (`style-mockups.jpg`):
 ## Weak spots I know of
 
 - Gulls in Stunt Park are small at racing distance.
-- A wheel can dip into the timber for up to four frames where a ramp starts.
-- Moored boats do not react to a car.
+- Stunt Park has ten ground pictures, so one can come back after about seven seconds flat out.
+- At night those pictures stay dim until your headlights reach them.
+- The flying boat makes no sound.
 - V3 was tested in Chrome and in Safari's engine on a Mac, never on a real phone or in Firefox. Its speed on a phone is an estimate.
