@@ -26,6 +26,7 @@ import {
   traceTrack,
   trackPoints,
 } from './track';
+import { createGearbox, shiftGear, stepReverse } from './reverse';
 import SpeedGauge from './SpeedGauge';
 import {
   drawCarV2,
@@ -184,6 +185,7 @@ const LEVEL_STORAGE_KEY = 'apex-racer:level';
 const ADMIN_TOKEN_STORAGE_KEY = 'apex-racer:admin-token';
 /** The car colour this browser last picked, used again when it is free. */
 const COLOR_STORAGE_KEY = 'apex-racer:color';
+const ZOOM_STORAGE_KEY = 'apex-racer:zoom';
 const HUD_UPDATE_INTERVAL_MS = 33;
 const LAP_FLASH_MS = 2500;
 /** How long V3 shows a best lap, and a place on the leaderboard. */
@@ -245,6 +247,18 @@ function loadGraphicsMode(): GraphicsMode {
     return GRAPHICS_MODES.find(({ id }) => id === saved)?.id ?? 'v3';
   } catch {
     return 'v3';
+  }
+}
+
+/** What the zoom button goes through: how large the road is drawn, next to the usual. */
+const ZOOMS = [1, 0.7, 0.5] as const;
+
+function loadZoomStep() {
+  try {
+    const saved = Number(window.localStorage.getItem(ZOOM_STORAGE_KEY));
+    return ZOOMS[saved] ? saved : 0;
+  } catch {
+    return 0;
   }
 }
 
@@ -426,9 +440,11 @@ function drawCar(ctx: CanvasRenderingContext2D, x: number, y: number, angle: num
   ctx.restore();
 }
 
-function drawDriverTag(ctx: CanvasRenderingContext2D, x: number, y: number, initials: string, color: string) {
+/** `size` makes up for a view zoomed out, so names stay readable. */
+function drawDriverTag(ctx: CanvasRenderingContext2D, x: number, y: number, initials: string, color: string, size = 1) {
   ctx.save();
   ctx.translate(x, y - 44);
+  ctx.scale(size, size);
   ctx.font = '700 14px system-ui';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -646,6 +662,9 @@ export default function App() {
   const [isHudOpen, setIsHudOpen] = useState(() => !isCompactHudViewport());
   // The quick switch between looks folds to the look in use, out of the way of the road
   const [isSwitchFolded, setIsSwitchFolded] = useState(false);
+  const [zoomStep, setZoomStep] = useState(loadZoomStep);
+  const zoomStepRef = useRef(zoomStep);
+  const [isReversing, setIsReversing] = useState(false);
   // V3's programme folds apart from that. On the title it waits behind its
   // button. In the race the driver's own choice holds for the rest of the visit
   const [isTitleProgrammeOpen, setIsTitleProgrammeOpen] = useState(false);
@@ -917,6 +936,17 @@ export default function App() {
     const pressed = findLookSwitch();
     switchPressed.current = pressed ? { top: pressed.getBoundingClientRect().top, focused: pressed.contains(document.activeElement) } : null;
     setGraphicsMode(look);
+  };
+
+  const cycleZoom = () => {
+    const next = (zoomStepRef.current + 1) % ZOOMS.length;
+    zoomStepRef.current = next;
+    setZoomStep(next);
+    try {
+      window.localStorage.setItem(ZOOM_STORAGE_KEY, String(next));
+    } catch {
+      // Not remembered for next time, but still applies now
+    }
   };
 
   // Not on the title, where there is no road to clear. A new look starts the wait again
@@ -1336,6 +1366,7 @@ export default function App() {
       if (!e.repeat) {
         const key = e.key.toLowerCase();
         if (key === 'l') setHeadlightsOn((on) => !on);
+        if (key === 'c' && !e.metaKey && !e.ctrlKey && !e.altKey) cycleZoom();
         if (key === 'm' && graphicsModeRef.current !== 'classic') toggleMute();
         if (key === 'n' && graphicsModeRef.current === 'v3') toggleNight();
         // 1, 2 and 3 flip the look by key position, but Cmd+1 is still the browser's
@@ -1404,6 +1435,10 @@ export default function App() {
     let cameraX = viewWidth / 2 - c.x;
     let cameraY = viewHeight / 2 - c.y;
     let zoom = 1;
+    let baseZoom = 1;
+    // The driver's own zoom in V1 and V2, on its way to where the button put it. V3's camera glides by itself
+    let ownZoom: number = ZOOMS[zoomStepRef.current];
+    const gearbox = createGearbox();
     let lastHudUpdate = 0;
     let lastFrameTime: number | null = null;
     const clock = createFixedClock();
@@ -1589,15 +1624,16 @@ export default function App() {
       prevCar.angle = c.angle;
 
       const racing = tick >= countdownSteps && !isDestroyedRef.current;
-      const input = racing ? liveInput : NO_INPUT;
+      const input = racing ? shiftGear(gearbox, liveInput, c, isAirborne(air)) : NO_INPUT;
+      const drive = gearbox.reverse ? stepReverse : stepCar;
       prevCar.z = air.z;
       let step: StepInfo;
       if (isStunt) {
-        const result = stepStuntCar(c, air, input);
+        const result = stepStuntCar(c, air, input, drive);
         step = result.step;
         if (result.event) handleStuntEvent(result.event);
       } else {
-        step = stepCar(c, input);
+        step = drive(c, input);
       }
       tick++;
       lastStep = step;
@@ -1650,7 +1686,7 @@ export default function App() {
       updateConfetti();
       remotePlayers.current.forEach(stepRemoteCar);
       v3?.step({
-        car: c, z: air.z, info: step, input: racing ? input : { ...liveInput, brake: true }, racing, remotes: remotePlayers.current.values(),
+        car: c, z: air.z, info: step, reverse: gearbox.reverse, input: racing ? input : { ...liveInput, brake: true }, racing, remotes: remotePlayers.current.values(),
       });
 
       const event = isStunt ? null : updateLap(lapState, prevCar, c, tick);
@@ -1717,11 +1753,15 @@ export default function App() {
           setSpeedMph(0);
         } else {
           setSpeedMph(toMph(lastStep?.speed ?? 0));
+          setIsReversing(gearbox.reverse);
           setLapTime(lapState.running ? ticksToMs(tick + alpha - lapState.startTick) : 0);
         }
       }
 
       // --- Camera ---
+      const wantedZoom = ZOOMS[zoomStepRef.current];
+      ownZoom += (wantedZoom - ownZoom) * easeForFrame(0.12, frameMs);
+      if (Math.abs(wantedZoom - ownZoom) < 0.001) ownZoom = wantedZoom;
       const cameraEase = easeForFrame(0.1, frameMs);
       cameraX += (viewWidth / 2 - (pose.x + c.vx * 15) - cameraX) * cameraEase;
       cameraY += (viewHeight / 2 - (pose.y + c.vy * 15) - cameraY) * cameraEase;
@@ -1733,7 +1773,7 @@ export default function App() {
       // --- Rendering ---
       const v3 = graphicsModeRef.current === 'v3' ? v3Ref.current : null;
       if (v3) {
-        zoom = 1;
+        baseZoom = zoom = 1;
         const remotes = Array.from(remotePlayers.current.values(), (player: RemoteCar) => ({
           ...remoteDrawState(player, alpha), id: player.id, initials: player.initials, color: player.color, lights: remoteLightStrength(player),
         }));
@@ -1745,6 +1785,7 @@ export default function App() {
           ghost: ghostPose,
           remotes,
           night: isNightRef.current,
+          zoom: wantedZoom,
           intro: isStunt ? 0 : Math.max(0, 1 - (tick + alpha) / countdownSteps),
           calm: lessMotion.matches,
         });
@@ -1753,7 +1794,7 @@ export default function App() {
         v3.drawOverlay(ctx, remotes, confettiParticles.current);
         const look = v3LookRef.current;
         if (look && v3DialRef.current) {
-          look.drawDial(v3DialRef.current, v3.engine, isDestroyed ? 0 : toMph(lastStep?.speed ?? 0), isNightRef.current, frameMs);
+          look.drawDial(v3DialRef.current, { rpm: v3.engine.rpm, gear: v3.engine.gear, reverse: gearbox.reverse }, isDestroyed ? 0 : toMph(lastStep?.speed ?? 0), isNightRef.current, frameMs);
         }
         if (look && v3MapRef.current) {
           look.drawMap(v3MapRef.current, v3.line, { ...pose, color: myColorRef.current }, remotes, ghostPose, isNightRef.current);
@@ -1763,10 +1804,11 @@ export default function App() {
         // Pull back a little while airborne so the landing stays in view
         const airPullBack = 1 - Math.min(0.2, pose.z / 900);
         const targetZoom = (V2_ZOOM + (V2_ZOOM_AT_SPEED - V2_ZOOM) * speedRatio) * getViewportZoomScale(viewWidth, viewHeight) * airPullBack;
-        zoom += (targetZoom - zoom) * easeForFrame(0.05, frameMs);
+        baseZoom += (targetZoom - baseZoom) * easeForFrame(0.05, frameMs);
+        zoom = baseZoom * ownZoom;
         renderV2(isDestroyed, lastInput, pose, ghostPose, alpha);
       } else {
-        zoom = 1;
+        baseZoom = zoom = 1;
         renderClassic(isDestroyed, pose, alpha);
       }
 
@@ -1853,7 +1895,7 @@ export default function App() {
 
       // Tags last so no car ever covers a name
       remotes.forEach(({ player, x, y }) => {
-        drawDriverTag(ctx, x, y, player.initials, player.color);
+        drawDriverTag(ctx, x, y, player.initials, player.color, 1 / ownZoom);
       });
 
       ctx.restore();
@@ -1975,11 +2017,18 @@ export default function App() {
     // V1 is the original look: no ghost car and no sound
     const renderClassic = (isDestroyed: boolean, pose: Pose, alpha: number) => {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
+      // How much further the view reaches on each side, zoomed out about the middle
+      const moreX = (viewWidth / 2) * (1 / ownZoom - 1);
+      const moreY = (viewHeight / 2) * (1 / ownZoom - 1);
+      const followCar = () => {
+        ctx.scale(ownZoom, ownZoom);
+        ctx.translate(cameraX + moreX, cameraY + moreY);
+      };
 
       if (isStunt) {
         ctx.save();
-        ctx.translate(cameraX, cameraY);
-        drawClassicLot(-cameraX, -cameraY, -cameraX + viewWidth, -cameraY + viewHeight);
+        followCar();
+        drawClassicLot(-cameraX - moreX, -cameraY - moreY, -cameraX + viewWidth + moreX, -cameraY + viewHeight + moreY);
         skidMarks.current.forEach(mark => {
           ctx.fillStyle = `rgba(0, 0, 0, ${mark.life * 0.4})`;
           ctx.beginPath();
@@ -1989,7 +2038,7 @@ export default function App() {
         remotePlayers.current.forEach(p => {
           const { x, y, angle, z } = remoteDrawState(p, alpha);
           drawClassicCar(x, y, angle, p.color, false, z);
-          drawDriverTag(ctx, x, y, p.initials, p.color);
+          drawDriverTag(ctx, x, y, p.initials, p.color, 1 / ownZoom);
         });
         if (!isDestroyed) {
           drawClassicCar(pose.x, pose.y, pose.angle, myColorRef.current, headlightsOnRef.current, pose.z);
@@ -2002,15 +2051,15 @@ export default function App() {
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
       ctx.save();
-      ctx.translate(cameraX, cameraY);
+      followCar();
 
       // Grass details
       ctx.fillStyle = '#14532d';
       const dotSpacing = 150;
-      const startX = Math.floor(-cameraX / dotSpacing) * dotSpacing;
-      const startY = Math.floor(-cameraY / dotSpacing) * dotSpacing;
-      const endX = startX + canvas.width + dotSpacing;
-      const endY = startY + canvas.height + dotSpacing;
+      const startX = Math.floor((-cameraX - moreX) / dotSpacing) * dotSpacing;
+      const startY = Math.floor((-cameraY - moreY) / dotSpacing) * dotSpacing;
+      const endX = startX + canvas.width + moreX * 2 + dotSpacing;
+      const endY = startY + canvas.height + moreY * 2 + dotSpacing;
 
       for (let x = startX; x < endX; x += dotSpacing) {
         for (let y = startY; y < endY; y += dotSpacing) {
@@ -2070,7 +2119,7 @@ export default function App() {
       remotePlayers.current.forEach(p => {
         const { x, y, angle } = remoteDrawState(p, alpha);
         drawCar(ctx, x, y, angle, p.color, false);
-        drawDriverTag(ctx, x, y, p.initials, p.color);
+        drawDriverTag(ctx, x, y, p.initials, p.color, 1 / ownZoom);
       });
 
       // Local Car
@@ -2238,6 +2287,8 @@ export default function App() {
     </button>
   );
   const isStunt = level === 'stunt';
+  const isZoomedOut = zoomStep === ZOOMS.length - 1;
+  const zoomLabel = isZoomedOut ? 'Zoom back in' : 'Zoom out';
   const compactHud = (
     <div className="pointer-events-auto flex items-center gap-3 rounded-2xl border border-white/10 bg-black/70 px-3 py-3 text-white shadow-xl backdrop-blur-md">
       {hudToggleButton}
@@ -2458,7 +2509,7 @@ export default function App() {
       <h1 className="mb-1 bg-gradient-to-r from-rose-400 to-orange-400 bg-clip-text text-xl font-black italic tracking-wider text-transparent sm:text-2xl">
         APEX RACER
       </h1>
-      <p className="mb-4 text-xs font-medium text-gray-300 sm:text-sm">WASD or Arrows to drive, L for lights{graphicsMode !== 'classic' && ', M for sound'}</p>
+      <p className="mb-4 text-xs font-medium text-gray-300 sm:text-sm">WASD or Arrows to drive, L for lights, C to zoom{graphicsMode !== 'classic' && ', M for sound'}. Tap brake twice and hold for reverse</p>
       {levelToggle}
       {colorPicker}
       {graphicsToggle}
@@ -2558,6 +2609,7 @@ export default function App() {
               toggleMute();
             },
             lights: () => setHeadlightsOn((on) => !on),
+            zoom: cycleZoom,
             reset: () => void handleResetLeaderboard(),
           }}
           admin={adminToken ? { resetting: isResettingLeaderboard } : null}
@@ -2588,6 +2640,8 @@ export default function App() {
           taken={takenColors}
           time={currentLapDisplay}
           waiting={!playerInitials}
+          reversing={isReversing}
+          zoomedOut={isZoomedOut}
         />
       ) : (
         <>
@@ -2645,7 +2699,7 @@ export default function App() {
 
           {graphicsMode !== 'classic' ? (
             <div className="pointer-events-none absolute top-[max(1rem,env(safe-area-inset-top))] right-[max(1rem,env(safe-area-inset-right))] flex flex-col items-end gap-3 sm:top-[max(1.5rem,env(safe-area-inset-top))] sm:right-[max(1.5rem,env(safe-area-inset-right))]">
-              <SpeedGauge mph={speedMph} />
+              <SpeedGauge mph={speedMph} reverse={isReversing} />
               {!isStunt && <canvas
                 aria-label="Track map"
                 // Height leaves room for the gauge above and the gas/headlight stack
@@ -2662,7 +2716,7 @@ export default function App() {
                 {speedMph}
               </div>
               <div className="text-rose-400 font-bold tracking-widest text-sm uppercase mt-1">
-                mph
+                {isReversing ? 'R' : 'mph'}
               </div>
             </div>
           )}
@@ -2678,9 +2732,26 @@ export default function App() {
           </div>
 
           <div className="absolute bottom-[max(2rem,env(safe-area-inset-bottom))] right-[max(2rem,env(safe-area-inset-right))] flex gap-4 items-end [@media(max-height:30rem)]:bottom-[max(1rem,env(safe-area-inset-bottom))]">
-            <button className={`mb-2 h-16 w-16 ${controlButtonClass} ${touchOnlyClass}`} type="button" {...holdKey('TouchBrake')}>
-              <span className="font-bold text-xs uppercase tracking-wider">Brake</span>
-            </button>
+            {/* As tall as the headlights and gas beside it, so the two small buttons sit level */}
+            <div className="flex flex-col items-center gap-8 [@media(max-height:30rem)]:gap-5">
+              <button
+                aria-label={`${zoomLabel} (C)`}
+                className="flex h-12 w-12 select-none items-center justify-center rounded-full border border-white/20 bg-black/50 text-white/70 backdrop-blur-md transition touch-none"
+                onPointerDown={(e) => { e.preventDefault(); cycleZoom(); }}
+                title={`${zoomLabel} (C)`}
+                type="button"
+              >
+                <svg fill="none" height="22" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24" width="22">
+                  <circle cx="10.5" cy="10.5" r="6.5" />
+                  <path d="m20 20-4.8-4.8" />
+                  <path d="M7.8 10.5h5.4" />
+                  {isZoomedOut && <path d="M10.5 7.8v5.4" />}
+                </svg>
+              </button>
+              <button className={`mb-2 h-16 w-16 ${controlButtonClass} ${touchOnlyClass}`} type="button" {...holdKey('TouchBrake')}>
+                <span className="font-bold text-xs uppercase tracking-wider">{isReversing ? 'Rev' : 'Brake'}</span>
+              </button>
+            </div>
             <div className="flex flex-col items-center gap-6 [@media(max-height:30rem)]:gap-3">
               <button
                 aria-label={headlightsOn ? 'Turn headlights off (L)' : 'Turn headlights on (L)'}

@@ -29,6 +29,8 @@ export type V3Pose = { x: number; y: number; angle: number; z?: number };
 export type V3Remote = V3Pose & { id: string; initials: string; color: string; lights: number };
 
 export type V3Step = {
+  /** In reverse gear, where `input` has the gas for backing up. */
+  reverse: boolean;
   car: CarState;
   /** Height off the ground. */
   z: number;
@@ -53,6 +55,8 @@ export type V3Frame = {
   night: boolean;
   /** 1 when the countdown starts, 0 at GO. */
   intro: number;
+  /** The driver's own zoom: 1 as usual, less to see more road. */
+  zoom: number;
   /** No shakes or swings, for people who asked for less motion. */
   calm: boolean;
 };
@@ -174,14 +178,14 @@ export class GraphicsV3 {
   }
 
   /** Follows one physics step. */
-  step({ car, z, info, input, racing, remotes }: V3Step) {
+  step({ car, z, info, input, reverse, racing, remotes }: V3Step) {
     const { world, rubber, smoke, chips } = this.renderer;
     this.unseen++;
     rubber.step();
     const ground = (x: number, y: number) => world.height(x, y);
     const surface = world.surfaceAt(car.x, car.y, info.isOnTrack);
     const pace = Math.hypot(car.vx, car.vy);
-    const motion: Motion = { x: car.x, y: car.y, angle: car.angle, vx: car.vx, vy: car.vy, z, input, onRoad: surface === 'road', ground };
+    const motion: Motion = { x: car.x, y: car.y, angle: car.angle, vx: car.vx, vy: car.vy, z, input, reverse, onRoad: surface === 'road', ground };
     const contact = this.rig.step(motion);
     const { landed, fall, airborne, jolt } = contact;
     this.effects.step(motion, surface, contact);
@@ -285,7 +289,7 @@ export class GraphicsV3 {
     const ride = this.rig.pose(frame.alpha);
     const view = this.director.update({ ...car, z: ride.z }, {
       ms: frame.frameMs, time: frame.time / 1000, width: this.width, height: this.height, viewportScale,
-      intro: frame.intro, push: this.rig.push, kerb: this.rig.shake, slip: this.rig.slip, drift: this.drift.quality, bravo: this.drift.bravo, circuit: this.level === 'circuit', calm: frame.calm,
+      intro: frame.intro, zoom: frame.zoom, push: this.rig.push, kerb: this.rig.shake, slip: this.rig.slip, drift: this.drift.quality, bravo: this.drift.bravo, circuit: this.level === 'circuit', calm: frame.calm,
     });
 
     const cars: CarPose[] = [];

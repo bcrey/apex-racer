@@ -148,9 +148,10 @@ const everywhereIsLot = () => true;
 /**
  * One physics step in Stunt Park. On the ground the car drives as usual on
  * all-tarmac; hitting a ramp with some speed throws it into the air, where it
- * keeps its momentum, can spin with the steering, and falls back down.
+ * keeps its momentum, can spin with the steering, and falls back down. `drive`
+ * moves it on the ground.
  */
-export function stepStuntCar(c: CarState, air: AirState, input: DriveInput): { step: StepInfo; event: StuntEvent | null } {
+export function stepStuntCar(c: CarState, air: AirState, input: DriveInput, drive = stepCar): { step: StepInfo; event: StuntEvent | null } {
   if (isAirborne(air)) {
     const steer = Math.sign(input.steer);
     c.angle += AIR_SPIN_RATE * steer;
@@ -198,7 +199,7 @@ export function stepStuntCar(c: CarState, air: AirState, input: DriveInput): { s
     };
   }
 
-  const step = stepCar(c, input, everywhereIsLot);
+  const step = drive(c, input, everywhereIsLot);
   const ramp = rampAt(c);
   let event: StuntEvent | null = null;
   const speed = Math.hypot(c.vx, c.vy);

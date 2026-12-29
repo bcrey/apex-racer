@@ -105,13 +105,14 @@ export class Director {
   }
 
   /**
-   * `intro` runs from 1 at the start of the countdown to 0 at GO. `push` is the
+   * `intro` runs from 1 at the start of the countdown to 0 at GO. `zoom` is the
+   * driver's own, 1 as usual and less to see more road. `push` is the
    * speed the car gained in the last step. `kerb` is 0 to 1, `slip` is how
    * sideways the car is, in radians. `drift` is how well a slide is going, and
    * `bravo` falls from 1 once a great one is finished. `calm` is for people who
    * asked for less motion: it follows, and that is all.
    */
-  update(car: Subject, frame: { ms: number; time: number; width: number; height: number; viewportScale: number; intro: number; push: number; kerb: number; slip: number; drift: number; bravo: number; circuit: boolean; calm: boolean }) {
+  update(car: Subject, frame: { ms: number; time: number; width: number; height: number; viewportScale: number; intro: number; zoom?: number; push: number; kerb: number; slip: number; drift: number; bravo: number; circuit: boolean; calm: boolean }) {
     const { width, height, viewportScale } = frame;
     const steps = Math.min(15, frame.ms / STEP_MS);
     const lively = frame.calm ? 0 : 1;
@@ -123,7 +124,7 @@ export class Director {
     const pullBack = 1 - Math.min(0.07, car.z / 3200);
     // Moves in on a good slide, and lets go when the car drives out of it
     const closeness = 1 + (0.06 * smooth(clamp(frame.drift, 0, 1)) - 0.05 * frame.bravo) * lively;
-    const targetZoom = (ZOOM_AT_REST + (ZOOM_AT_SPEED - ZOOM_AT_REST) * pace) * viewportScale * big * pullBack * closeness;
+    const targetZoom = (ZOOM_AT_REST + (ZOOM_AT_SPEED - ZOOM_AT_REST) * pace) * viewportScale * big * pullBack * closeness * (frame.zoom ?? 1);
     if (this.settled) this.zoom.to(targetZoom, 0.085, steps);
     else this.zoom.put(targetZoom);
 

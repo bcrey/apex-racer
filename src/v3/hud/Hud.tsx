@@ -7,7 +7,7 @@ import { memo, useEffect, useRef, useState, type CSSProperties, type PointerEven
 import { LEADERBOARD_LIMIT, type LeaderboardData, type LeaderboardEntry } from '../../../lib/leaderboardShared';
 import { PLAYER_COLORS } from '../../track';
 import { INK, liveryFor } from '../look';
-import { Apex, Arrow, Fold, Lamp, Laurel, Moon, Sun, Unfold } from './marks';
+import { Apex, Arrow, Fold, Lamp, Laurel, Lens, Moon, Sun, Unfold } from './marks';
 import { Poster } from './Poster';
 
 export type LapMoment = {
@@ -30,6 +30,7 @@ export type HudActions = {
   night: (night: boolean) => void;
   sound: () => void;
   lights: () => void;
+  zoom: () => void;
   reset: () => void;
 };
 
@@ -44,6 +45,10 @@ export type HudProps = {
   night: boolean;
   muted: boolean;
   lights: boolean;
+  /** In reverse gear, where the brake drives the car. */
+  reversing: boolean;
+  /** As far out as it goes: the next press goes back in. */
+  zoomedOut: boolean;
   look: string;
   looks: readonly { id: string; label: string }[];
   level: string;
@@ -96,8 +101,10 @@ export function Hud(props: HudProps) {
     night: (on) => latest.current.night(on),
     sound: () => latest.current.sound(),
     lights: () => latest.current.lights(),
+    zoom: () => latest.current.zoom(),
     reset: () => latest.current.reset(),
   }));
+  const zoom = props.zoomedOut ? 'Zoom back in (C)' : 'Zoom out (C)';
   // One message at a time. A best lap and a record name the gap themselves, and
   // make way for the first split of the next lap; a trick waits for its turn
   const news = flash && (!moment || (flash.id > moment.id && flash.tone !== 'trick')) ? flash : null;
@@ -166,7 +173,15 @@ export function Hud(props: HudProps) {
             <button aria-label="Steer right" className="v3-button" type="button" {...hold('TouchRight')}><Arrow size={30} to="right" /></button>
           </div>
           <div className="v3-pedals">
-            <button className="v3-button v3-brake v3-touch" type="button" {...hold('TouchBrake')}>Brake</button>
+            <div className="v3-stack v3-stack-low">
+              <button
+                aria-label={zoom} className="v3-button v3-zoom"
+                onPointerDown={(event) => { event.preventDefault(); act.zoom(); }} title={zoom} type="button"
+              >
+                <Lens size={25} to={props.zoomedOut ? 'in' : 'out'} />
+              </button>
+              <button className="v3-button v3-brake v3-touch" type="button" {...hold('TouchBrake')}>{props.reversing ? 'Rev' : 'Brake'}</button>
+            </div>
             <div className="v3-stack">
               <button
                 aria-label={lights ? 'Turn headlights off (L)' : 'Turn headlights on (L)'} aria-pressed={lights} className="v3-button v3-lamp"
@@ -268,7 +283,7 @@ const Sheet = memo(function Sheet({ waiting, night, muted, look, looks, level, l
             {stunt ? <p className="v3-hint">Hit the ramps with speed. Steer in the air to spin.</p> : (
               <Boards boards={boards} format={format} onReset={act.reset} resetting={resetting} status={boardStatus} />
             )}
-            <p className="v3-keys"><span><b>WASD</b> or <b>arrows</b> to drive</span> <span><b>L</b> for lights</span> <span><b>M</b> for sound</span> <span><b>N</b> for night</span> <span><b>1 2 3</b> for graphics</span></p>
+            <p className="v3-keys"><span><b>WASD</b> or <b>arrows</b> to drive</span> <span><b>L</b> for lights</span> <span><b>C</b> to zoom</span> <span><b>M</b> for sound</span> <span><b>N</b> for night</span> <span><b>1 2 3</b> for graphics</span> <span className="v3-tip"><b>Brake twice</b> and hold for reverse</span></p>
           </div>
         </div>
       </div>

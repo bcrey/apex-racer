@@ -136,7 +136,7 @@ function paintNeedle(c: Ctx, angle: number, reach: number, ink: string, dx = 0, 
 }
 
 /** Draws the instrument. Call it every frame; it only repaints when something on it has moved. */
-export function drawDial(canvas: HTMLCanvasElement, engine: { rpm: number; gear: number }, mph: number, night: boolean, ms: number) {
+export function drawDial(canvas: HTMLCanvasElement, engine: { rpm: number; gear: number; reverse?: boolean }, mph: number, night: boolean, ms: number) {
   const size = canvas.clientWidth;
   if (size === 0) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 3);
@@ -150,7 +150,7 @@ export function drawDial(canvas: HTMLCanvasElement, engine: { rpm: number; gear:
   }
   swingNeedle(dial.needle, engine.rpm, ms);
   const angle = needleAngle(dial.needle.rpm);
-  const gear = engine.gear === 0 ? 'N' : String(engine.gear);
+  const gear = engine.reverse ? 'R' : engine.gear === 0 ? 'N' : String(engine.gear);
   const shown = `${angle.toFixed(3)} ${gear} ${mph}`;
   if (shown === dial.shown) return;
   dial.shown = shown;

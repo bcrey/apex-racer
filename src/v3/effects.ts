@@ -76,7 +76,7 @@ export class CarEffects {
     const brake = m.input?.brake ?? false;
     const slide = Math.abs(lateral);
     const handbrake = brake && steer !== 0 && Math.abs(speed) > 2.5;
-    const spinning = gas && !brake ? clamp01(1.15 - pace / 10.5) : 0;
+    const spinning = gas && !brake && !m.reverse ? clamp01(1.15 - pace / 10.5) : 0;
     const locked = brake && !handbrake ? clamp01((pace - 5) / 9) : 0;
 
     if (surface === 'road') {

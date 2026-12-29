@@ -6,6 +6,8 @@ import { archHeights, AXLE_FRONT, AXLE_REAR, TRACK_FRONT, TRACK_REAR, WHEEL_RADI
 
 /** What the rig needs to know about a car after each physics step. */
 export type Motion = {
+  /** In reverse gear: the gas backs the car up, too gently to spin a wheel. */
+  reverse?: boolean;
   x: number;
   y: number;
   angle: number;
@@ -240,7 +242,7 @@ export class CarRig {
 
     const roll = speed / WHEEL_RADIUS;
     const locked = braking && steering !== 0 && !gas && Math.abs(speed) > 2.5 && !airborne;
-    const spinning = gas && !airborne ? Math.max(0, Math.abs(lateral) * 0.10 + (1 - pace) * 0.35 - 0.1) : 0;
+    const spinning = gas && !airborne && !m.reverse ? Math.max(0, Math.abs(lateral) * 0.10 + (1 - pace) * 0.35 - 0.1) : 0;
     this.flame *= 0.72;
 
     const cp = Math.cos(lie.pitch), sp = Math.sin(lie.pitch), cr = Math.cos(lie.roll), sr = Math.sin(lie.roll);

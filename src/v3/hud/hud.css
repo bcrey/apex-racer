@@ -384,7 +384,9 @@
 .v3-steer .v3-button { --stock: var(--cream); --print: var(--navy); }
 .v3-brake { --stock: var(--navy); --print: var(--cream); margin-bottom: 8px; }
 .v3-gas { --stock: var(--vermilion); --print: var(--cream); width: 80px; height: 80px; font-size: 21px; }
-.v3-lamp { --stock: var(--navy); --print: var(--cream); width: 48px; height: 48px; }
+.v3-lamp, .v3-zoom { --stock: var(--navy); --print: var(--cream); width: 48px; height: 48px; }
+/* The small buttons sit level: the brake is that much smaller than the gas, less the room below it */
+.v3-stack-low { gap: 32px; }
 .v3-lamp[aria-pressed='true'] { --stock: var(--mustard); --print: var(--navy); }
 @media (pointer: fine) { .v3-touch { display: none; } }
 
@@ -601,7 +603,8 @@
   .v3-start { --wide: 104px; top: 150px; }
   .v3-victory { --size: 116px; top: 152px; }
 }
-@media (pointer: coarse) { .v3-keys { display: none; } }
+/* Without a keyboard only the tip about the brake is of use */
+@media (pointer: coarse) { .v3-keys span:not(.v3-tip) { display: none; } }
 
 /* Phones held upright: the map goes under the dial, and tickets come in from the side, below the looks */
 @media (max-width: 639px) and (min-height: 500px) {
@@ -755,6 +758,7 @@
   .v3-map { display: none; }
   .v3-pedals { bottom: max(1rem, env(safe-area-inset-bottom)); }
   .v3-stack { gap: 12px; }
+  .v3-stack-low { gap: 20px; }
   .v3-start { --wide: 80px; top: 14px; }
   .v3-card { --throw: 6px; }
   .v3-victory { --size: 84px; top: 10px; }

@@ -70,5 +70,14 @@ export const Laurel = ({ className }: { className?: string }) => (
   </svg>
 );
 
+/** A magnifying glass, to see more road or less. */
+export const Lens = ({ to, size, className }: MarkProps & { to: 'in' | 'out' }) => (
+  <svg aria-hidden="true" className={className} fill="none" height={size} stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24" width={size}>
+    <circle cx="10" cy="10" r="7.2" />
+    <path d="m15.2 15.2 6.6 6.6" strokeWidth="4.2" />
+    <path d={to === 'in' ? 'M6.4 10h7.2M10 6.4v7.2' : 'M6.4 10h7.2'} strokeWidth="2.4" />
+  </svg>
+);
+
 /** The cross in a box on the entry form, in two strokes of a crayon. */
 export const Cross = mark('0 0 32 32', <path d="M5.8 4.6C10.4 8.6 19 17 28 25.8l-2.9 3C16.6 20.6 8.7 13 2.9 8.2ZM25.6 2.4C18.8 10.4 11 19.6 5.6 28.6l-3.4-2.2C7.8 17.4 15.6 8.4 22.7.6Z" />);
