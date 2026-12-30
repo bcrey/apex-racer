@@ -112,7 +112,6 @@ export class CarRig {
   private now = still();
   private before = still();
   private flame = 0;
-  private phase = Math.random() * 100;
   /** Drawn height, and how fast it is changing. */
   private z = 0;
   private climb = 0;
@@ -144,6 +143,9 @@ export class CarRig {
   push = 0;
   /** True while the handbrake holds the tail out. */
   private sideways = false;
+
+  /** `phase`: where in the bumps of the road it starts, so that no two cars shake alike. */
+  constructor(private phase = Math.random() * 100) {}
 
   /** Forget everything: the car was picked up and put somewhere else. */
   reset() {

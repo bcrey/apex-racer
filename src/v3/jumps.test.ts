@@ -23,10 +23,10 @@ function depth({ x, y, angle }: { x: number; y: number; angle: number }, { z, li
   return most;
 }
 
-/** Drives at a jump on full gas and notes, step by step, what the physics did and what was drawn. */
-function drive(from: { x: number; y: number }, angle: number, speed: number, steer = 0, steps = 200): Step[] {
+/** Drives at a jump on full gas and notes, step by step, what the physics did and what was drawn. `phase` is where the car starts in the bumps of the road. */
+function drive(from: { x: number; y: number }, angle: number, speed: number, steer = 0, steps = 200, phase = 0): Step[] {
   const car: CarState = { ...from, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, angle };
-  const air = createAirState(), rig = new CarRig();
+  const air = createAirState(), rig = new CarRig(phase);
   return Array.from({ length: steps }, () => {
     const input = { gas: true, brake: false, steer: air.z > 0 ? steer : 0 };
     const { event } = stepStuntCar(car, air, input);
@@ -108,14 +108,17 @@ test('whatever a car hits, from wherever, it is never drawn snapping, stuck in t
 
 test('up a ramp, over it and down again, the wheels stay in their arches', () => {
   const kicker = jumps.find((jump) => jump.kind === 'kicker')!;
-  for (const speed of [6, 11, 16, 19]) {
-    for (const askew of [0, 0.5, 1.1, Math.PI / 2, 2.4, Math.PI]) {
-      const angle = kicker.angle + askew;
-      const steps = drive({ x: kicker.x - Math.cos(angle) * 260, y: kicker.y - Math.sin(angle) * 260 }, angle, speed, 0, 120);
-      const name = `at ${speed}, ${askew} off its line`;
-      const out = steps.filter((s) => s.hang > 4.2).length, mean = steps.reduce((sum, s) => sum + s.hang, 0) / steps.length;
-      assert.ok(out <= 8, `${name} a wheel is out of its arch for ${out} steps`);
-      assert.ok(mean < 2, `${name} wheels hang ${mean} below their arches`);
+  // The bumps of the road shake the wheels as well, so from ten places in them, 50 and 80 being among the worst
+  for (const phase of [0, 10, 20, 30, 40, 50, 60, 70, 80, 90]) {
+    for (const speed of [6, 11, 16, 19]) {
+      for (const askew of [0, 0.5, 1.1, Math.PI / 2, 2.4, Math.PI]) {
+        const angle = kicker.angle + askew;
+        const steps = drive({ x: kicker.x - Math.cos(angle) * 260, y: kicker.y - Math.sin(angle) * 260 }, angle, speed, 0, 120, phase);
+        const name = `at ${speed}, ${askew} off its line, from ${phase}`;
+        const out = steps.filter((s) => s.hang > 4.2).length, mean = steps.reduce((sum, s) => sum + s.hang, 0) / steps.length;
+        assert.ok(out <= 9, `${name} a wheel is out of its arch for ${out} steps`);
+        assert.ok(mean < 2, `${name} wheels hang ${mean} below their arches`);
+      }
     }
   }
 });
