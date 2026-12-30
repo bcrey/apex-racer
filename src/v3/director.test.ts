@@ -85,7 +85,7 @@ test('the camera moves the same however fast the screen is', () => {
 const SCREENS = [['a desktop', 1440, 900, 1], ['a tablet', 1180, 820, 1], ['a phone held upright', 390, 844, 0.55], ['a phone on its side', 844, 390, 0.55]] as const;
 
 for (const [name, width, height, scale] of SCREENS) {
-  test(`from behind, the horizon is in the picture, the car stays low in the middle and points up on ${name}, and the way there is smooth`, () => {
+  test(`from behind, the horizon is in the picture, the car stays low and near the middle and points up on ${name}, and the way there is smooth`, () => {
     let last: { x: number; y: number } | null = null, jump = 0;
     lap(width, height, scale, ({ step, car, camera }) => {
       const p = camera.project(car.x, car.y, 0);
@@ -95,13 +95,72 @@ for (const [name, width, height, scale] of SCREENS) {
       if (step < 80 || (step > 380 && step < 580)) return;
       assert.ok(camera.sky && camera.haze === 1, `no sky at step ${step}`);
       assert.ok(camera.horizon > height * 0.1 && camera.horizon < height * 0.22, `the horizon is at ${camera.horizon.toFixed(0)} px at step ${step}`);
-      assert.ok(Math.abs(p.x - width / 2) < 2 && p.y > height * 0.5 && p.y < height * 0.8, `${p.x.toFixed(0)}, ${p.y.toFixed(0)} at step ${step}`);
+      assert.ok(Math.abs(p.x - width / 2) < width * 0.17 && p.y > height * 0.5 && p.y < height * 0.8, `${p.x.toFixed(0)}, ${p.y.toFixed(0)} at step ${step}`);
       const nose = camera.turn({ x: Math.cos(car.angle), y: Math.sin(car.angle) });
       assert.ok(nose.y < -0.7, `points ${nose.x.toFixed(2)}, ${nose.y.toFixed(2)} at step ${step}`);
     }, (step) => step > 10 && (step < 400 || step > 500));
     assert.ok(jump < height * 0.05, `${jump.toFixed(1)} px`);
   });
 }
+
+/** Follows a car from behind, away from the circuit. `at` says how it goes at each step; steps in between are for faster screens. */
+function chase(steps: number, at: (step: number) => { angle: number; course?: number; speed?: number; z?: number; push?: number }, hz = 60, calm = false) {
+  const director = new Director(), camera = new Camera(), seen: { yaw: number; nose: number; x: number; size: number }[] = [];
+  let x = 9000, y = 9000;
+  for (let i = 0; i < (steps * hz) / 60; i++) {
+    const { angle, course = angle, speed = 14, z = 0, push = 0 } = at((i * 60) / hz);
+    x += (Math.cos(course) * speed * 60) / hz;
+    y += (Math.sin(course) * speed * 60) / hz;
+    const view = director.update({ x, y, z, vx: Math.cos(course) * speed, vy: Math.sin(course) * speed, angle }, {
+      ms: 1000 / hz, time: i / hz, width: 1000, height: 840, viewportScale: 1, intro: 0, follow: true, push, kerb: 0, slip: 0, drift: 0, bravo: 0, circuit: false, calm,
+    });
+    camera.set(view, 1000, 840);
+    const p = camera.project(x, y, z), off = angle - view.yaw!;
+    seen.push({ yaw: view.turned!, nose: Math.atan2(Math.sin(off), Math.cos(off)), x: p.x / 1000 - 0.5, size: p.scale });
+  }
+  return seen;
+}
+const reach = (values: number[]) => Math.max(...values) - Math.min(...values);
+
+test('from behind, the camera swings round after the car: late, gently, looking into the turn, and never past it', () => {
+  const corner = (step: number) => ({ angle: Math.min(Math.PI / 2, Math.max(0, step - 60) * 0.04) });
+  const seen = chase(260, corner), turn = seen.slice(60, 100);
+  const behind = Math.max(...turn.map((s) => s.nose));
+  assert.ok(behind > 0.3 && behind < 0.75, `the car turns ${behind.toFixed(2)} ahead of it`);
+  assert.ok(Math.min(...turn.map((s) => s.x)) < -0.07, 'the car makes room on the inside of the turn');
+  assert.ok(Math.abs(seen[259].x) < 0.01 && Math.abs(seen[259].nose) < 0.03, 'and is back in the middle after it');
+  assert.ok(Math.max(...seen.map((s) => s.yaw)) < Math.PI / 2 + 0.02, 'swings past the car');
+  const kick = Math.max(...seen.slice(2).map((s, i) => Math.abs(s.yaw - 2 * seen[i + 1].yaw + seen[i].yaw)));
+  assert.ok(kick < 0.006, `jerks ${kick.toFixed(4)}`);
+  for (const hz of [30, 144]) {
+    const other = chase(260, corner, hz);
+    for (const step of [80, 95, 110]) assert.ok(Math.abs(other[Math.round((step * hz) / 60)].yaw - seen[step].yaw) < 0.08, `another swing at ${hz} Hz`);
+  }
+});
+
+test('from behind, a car that twitches does not take the camera along, and neither does reversing', () => {
+  const twitch = chase(300, (step) => ({ angle: 0.05 * Math.sin(step * 0.35) })).slice(120);
+  assert.ok(reach(twitch.map((s) => s.yaw)) < 0.025, `${reach(twitch.map((s) => s.yaw)).toFixed(3)}`);
+  const back = chase(200, (step) => ({ angle: 0, course: step < 60 ? 0 : Math.PI, speed: 4 }));
+  assert.ok(reach(back.map((s) => s.yaw)) < 0.01, 'turns round to look back');
+});
+
+test('from behind, a car that lands turned round is caught up with, not overshot', () => {
+  const seen = chase(300, (step) => ({ angle: Math.min(2.8, Math.max(0, step - 60) * 0.04), course: 0, speed: step < 130 ? 14 : 2, z: step >= 60 && step < 130 ? 60 : 0 }));
+  assert.ok(Math.max(...seen.slice(60, 128).map((s) => Math.abs(s.yaw))) < 0.05, 'it spins along in the air');
+  assert.ok(Math.min(...seen.slice(131).map((s) => s.nose)) > -0.1, 'overshoots');
+  assert.ok(Math.abs(seen[200].nose) < 0.1, 'is still not behind the car');
+});
+
+test('from behind, the camera falls back when the car leaps away and closes up when it brakes, unless asked for less motion', () => {
+  const go = (step: number) => ({ angle: 0, speed: Math.min(19, step * 0.3), push: step < 63 ? 0.3 : 0 });
+  const stop = (step: number) => ({ angle: 0, speed: step < 100 ? 19 : Math.max(0, 19 - (step - 100) * 0.5), push: step >= 100 && step < 138 ? -0.5 : 0 });
+  const away = chase(300, go).map((s) => s.size), braking = chase(300, stop).map((s) => s.size);
+  assert.ok(Math.min(...away) < away[299] * 0.95 && Math.max(...braking) > braking[299] * 1.03);
+  const calm = chase(300, go, 60, true);
+  assert.ok(Math.min(...calm.map((s) => s.size)) > calm[299].size * 0.995);
+  assert.ok(reach(chase(260, (step) => ({ angle: Math.max(0, step - 60) * 0.03 }), 60, true).map((s) => s.x)) < 0.01, 'the car wanders off the middle');
+});
 
 test('in a jump the horizon stays where it is behind the car, and a spin does not turn the camera', () => {
   const director = new Director(), camera = new Camera();

@@ -62,6 +62,20 @@ const BEHIND_RISE = 14;
 const HORIZON = [0.13, 0.19] as const;
 /** Steps it takes to get there from above, or back. */
 const SWOOP = 48;
+/** It hangs on a spring and swings round after the car: how hard that pulls, how little of it is left for a car that only twitches, and up to what angle. */
+const SWING = 0.14;
+const TWITCH = 0.3;
+const TWITCH_ANGLE = 0.1;
+/** How much of a slide it follows the way the car goes, and not the way it points. */
+const ALONG = 0.3;
+/** It looks into a turn before it has swung round: by so much for how fast the car turns, and for the bend that is coming. The car moves aside for that, by at most this share of half the picture. */
+const LOOK_TURN = 5;
+const LOOK_BEND = 0.35;
+const ASIDE = 0.34;
+/** The spring gives lengthwise too, in units per unit of speed gained in a step: it falls back when the car leaps away, and closes up when it brakes. */
+const STRETCH = 70;
+const STRETCH_BACK = 20;
+const STRETCH_CLOSE = 16;
 
 const clamp = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v));
 const smooth = (t: number) => t * t * (3 - 2 * t);
@@ -99,9 +113,14 @@ export class Director {
   /** Knocks, which swing back: from below, and from the side. */
   private readonly knocks = { x: { at: 0, speed: 0 }, y: { at: 0, speed: 0 }, zoom: { at: 0, speed: 0 } };
   private settled = false;
-  /** 0 above the car, 1 behind it, and the way it looks from there. */
+  /** 0 above the car, 1 behind it, and which side it is on then: it stands facing this way, and is swinging round this fast. */
   private behind = 0;
   private heading = 0;
+  private swing = 0;
+  /** The way the car went a frame ago, how far the camera looks to the side of it, and how much further back it hangs than usual. */
+  private way = 0;
+  private readonly look = new Glide();
+  private readonly stretch = new Glide();
 
   /** Jump straight to the car next frame instead of gliding there. */
   cut() {
@@ -198,9 +217,7 @@ export class Director {
     view.roll = this.roll.at * (1 - intro);
     view.yaw = view.turned = view.lens = view.focus = undefined;
 
-    // In the air a car can point anywhere, and whoever is behind it watches it spin
-    const way = car.z > 4 && speed > 2 ? Math.atan2(car.vy, car.vx) : car.angle;
-    this.heading = this.settled ? this.heading + turnTo(this.heading, way) * (1 - Math.exp(-0.095 * steps)) : way;
+    this.swingRound(car, speed, frame, steps, lively);
     const there = frame.follow ? 1 : 0;
     if (!this.settled || frame.calm) this.behind = there;
     else this.behind += clamp(there - this.behind, -steps / SWOOP, steps / SWOOP);
@@ -209,20 +226,69 @@ export class Director {
     return view;
   }
 
+  /** Swings the camera round behind the car, as if on a rubber band. */
+  private swingRound(car: Subject, speed: number, frame: { width: number; height: number; follow?: boolean; push: number; circuit: boolean }, steps: number, lively: number) {
+    const course = Math.atan2(car.vy, car.vx), slide = turnTo(car.angle, course);
+    // In the air a car can point anywhere, and whoever is behind it watches it spin. Sideways it is seen
+    // from between its tail and where it came from, but in reverse, or spun round, from its tail
+    const way = car.z > 4 && speed > 2 ? course
+      : car.angle + slide * ALONG * smooth(clamp(speed / 5, 0, 1)) * (1 - smooth(clamp((Math.abs(slide) - 0.9) / 0.6, 0, 1)));
+    if (!this.settled) {
+      this.heading = this.way = way;
+      this.swing = 0;
+      this.look.put(0);
+      this.stretch.put(0);
+      return;
+    }
+    for (let left = steps; left > 0; left -= 1) {
+      const step = Math.min(1, left), off = turnTo(way, this.heading);
+      // A weaker pull with the same brake on it, so that it never swings past the car
+      const slack = SWING * Math.sqrt((1 - TWITCH) * (1 - smooth(clamp(Math.abs(off) / TWITCH_ANGLE, 0, 1))));
+      const fade = Math.exp(-SWING * step), wide = Math.cosh(slack * step), run = slack > 1e-4 ? Math.sinh(slack * step) / slack : step;
+      const now = fade * (off * wide + (this.swing + SWING * off) * run);
+      this.swing = fade * (this.swing * wide + (off * (slack * slack - SWING * SWING) - this.swing * SWING) * run);
+      this.heading += now - off;
+    }
+
+    if (!frame.follow && this.behind === 0) {
+      this.way = way;
+      this.look.put(0);
+      this.stretch.put(0);
+      return;
+    }
+    let look = steps > 0 ? clamp(turnTo(this.way, way) / steps, -0.06, 0.06) * LOOK_TURN : 0;
+    this.way = way;
+    if (frame.circuit && speed > 1) {
+      const road = lapPosition(car.x, car.y), next = pointOnLap(road.at + 120 + speed * 26);
+      const bend = turnTo(course, Math.atan2(next.y - car.y, next.x - car.x));
+      // Nothing to look for off in the fields, or going the wrong way round
+      if (road.off < 220 && Math.abs(bend) < 1.4) look += bend * LOOK_BEND * smooth(clamp((speed - 3) / 6, 0, 1));
+    }
+    const { lens } = this.lens(frame.width, frame.height, 0);
+    const most = Math.atan(ASIDE * Math.tan(lens / 2) * (frame.width / frame.height));
+    this.look.to(most * Math.tanh(look / most) * lively, 0.1, steps);
+    this.stretch.to(clamp(frame.push * STRETCH, -STRETCH_CLOSE, STRETCH_BACK) * lively, 0.07, steps);
+  }
+
+  /** The lens for the view from behind. Held upright, a phone shows more of what is above and below, so it needs a wider one to see to the sides. */
+  private lens(width: number, height: number, pace: number) {
+    const upright = smooth(clamp((height / width - 0.9) / 0.6, 0, 1));
+    return { upright, lens: lerpTo(0.8, 1.05, upright) + 0.05 * pace };
+  }
+
   /** Takes the view from above the car to behind it, or as far on the way there as it has come. */
   private fallIn(car: Subject, pace: number, width: number, height: number, shakeX: number, shakeY: number) {
     const { view, heading } = this;
     const t = smooth(this.behind);
-    // Held upright, a phone shows more of what is above and below, so it needs a wider lens to see to the sides
-    const upright = smooth(clamp((height / width - 0.9) / 0.6, 0, 1));
-    const lens = lerpTo(0.8, 1.05, upright) + 0.05 * pace;
+    const { upright, lens } = this.lens(width, height, pace);
     // It rises with a jump, but not all the way, or the car would not seem to
     const up = BEHIND_HEIGHT + BEHIND_RISE * pace + (this.rise.at / RISE) * 0.85;
-    const back = lerpTo(168, 142, upright) + 8 * pace;
+    const back = lerpTo(168, 142, upright) + 8 * pace + this.stretch.at;
     // However high it is and whatever the lens, the horizon stays where it is
     const tilt = Math.PI / 2 - Math.atan((1 - 2 * lerpTo(HORIZON[0], HORIZON[1], upright)) * Math.tan(lens / 2));
-    const on = up * Math.tan(tilt) - back;
-    const x = car.x + Math.cos(heading) * on + shakeX * 0.4, y = car.y + Math.sin(heading) * on + shakeY * 0.4;
+    const on = up * Math.tan(tilt), facing = heading + this.look.at;
+    const x = car.x - Math.cos(heading) * back + Math.cos(facing) * on + shakeX * 0.4;
+    const y = car.y - Math.sin(heading) * back + Math.sin(facing) * on + shakeY * 0.4;
 
     const above = height / (2 * Math.tan(FOV / 2) * view.zoom);
     const distance = Math.exp(lerpTo(Math.log(above), Math.log(up / Math.cos(tilt)), t));
@@ -231,8 +297,8 @@ export class Director {
     view.x = lerpTo(view.x, x, t);
     view.y = lerpTo(view.y, y, t);
     view.tilt = lerpTo(view.tilt, tilt, t);
-    view.yaw = -Math.PI / 2 + turnTo(-Math.PI / 2, heading) * t;
-    view.turned = heading;
+    view.yaw = -Math.PI / 2 + turnTo(-Math.PI / 2, facing) * t;
+    view.turned = facing;
     // Its middle is far down the road. What counts is how large things are at the car
     view.focus = { x: car.x, y: car.y };
     view.roll = (view.roll ?? 0) * (1 - t);
