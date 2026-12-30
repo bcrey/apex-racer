@@ -9,7 +9,7 @@ import { createBuffer, createVertexArray, Program, type GL } from './gl';
 import { INK, rgb } from './look';
 import { CORNER, FIELD, GROUNDS, RUNWAY, RUNWAYS } from './lotPlan';
 import { LIGHTING, PRECISION } from './shaders';
-import { KEEP_CLEAR, SMOKE_TALL } from './smoke';
+import { KEEP_CLEAR, SMOKE_FAR, SMOKE_TALL } from './smoke';
 
 const vector = (...v: readonly number[]) => `vec${v.length}(${v.map((n) => n.toFixed(5)).join(', ')})`;
 const color = (name: keyof typeof INK) => vector(...rgb(INK[name]));
@@ -26,6 +26,7 @@ uniform float uGrainScale;
 uniform mat4 uCamera;
 uniform sampler2D uSmoke;
 uniform float uSmokeOn;
+uniform float uDeep;          // 1 when the smoke picture tells how far away smoke is, and not how high
 ${KEEP_CLEAR}
 
 ${table('BASE', GROUNDS.map((g) => g.base))}
@@ -120,7 +121,8 @@ float daylight(vec3 p, float grain, float patchy) {
       vec4 c = uCamera * vec4(p.xy + uShear * h, h, 1.0);
       vec4 s = texture(uSmoke, c.xy / c.w * 0.5 + 0.5);
       float tall = s.b / max(s.r + s.g, 0.01) * ${SMOKE_TALL.toFixed(1)};
-      thick = max(thick, (s.r + s.g * 0.75) * smoothstep(1.2, 0.6, abs(log2((tall + 4.0) / (h + 4.0)))) * (1.0 - keepClear(p.xy + uShear * h) / 26.0));
+      float apart = uDeep > 0.0 ? smoothstep(60.0, 25.0, abs(s.b / max(s.r + s.g, 0.01) * ${SMOKE_FAR.toFixed(1)} - c.w)) : smoothstep(1.2, 0.6, abs(log2((tall + 4.0) / (h + 4.0))));
+      thick = max(thick, (s.r + s.g * 0.75) * apart * (1.0 - keepClear(p.xy + uShear * h) / 26.0));
     }
     sun *= 1.0 - 0.8 * smoothstep(0.30, 0.62, thick + grain * 0.36 + (patchy - 0.5) * 0.3);
   }
@@ -197,7 +199,7 @@ void main() {
   float sun = daylight(vWorld, grain, patchy);
   vec3 color = printGround(ink * (1.0 + grain * 0.045), sun);
   color += ink * lampsOnGround(vWorld, sun);
-  outColor = vec4(color, 1.0);
+  outColor = vec4(hazed(color, vWorld), 1.0);
 }
 `;
 
@@ -288,7 +290,8 @@ void main() {
     float glow = exp(-r * 0.082) * 3.2;
     glow = (floor(glow) + smoothstep(0.25, 0.75, fract(glow) + grain * 0.7)) / 3.2;
     vec3 lit = mix(warm * glow * 0.62 * smoothstep(48.0, 30.0, r), mix(warm, vec3(1.0, 0.94, 0.78), 0.6) * 1.1, eye);
-    outColor = vec4(mix(dull * collar, lit, uNight), mix(collar, eye, uNight));
+    float clear = 1.0 - hazeAt(vWorld.xy);
+    outColor = vec4(mix(dull * collar, lit, uNight), mix(collar, eye, uNight)) * clear;
     return;
   }
   if (cover < 0.01) discard;
@@ -309,7 +312,7 @@ void main() {
   ink *= 1.0 + grain * 0.05;
   float sun = daylight(vWorld, grain, patchy);
   vec3 color = printGround(ink, sun) + ink * lampsOnGround(vWorld, sun);
-  outColor = vec4(color * cover, cover);
+  outColor = vec4(hazed(color, vWorld) * cover, cover);
 }
 `;
 

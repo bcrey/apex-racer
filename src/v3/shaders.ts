@@ -1,6 +1,10 @@
 // GLSL shared by every V3 surface. One lighting model for the whole world:
 // flat inks, a hard sun, violet shade, and crayon grain where they meet.
 
+import { INK, rgb } from './look';
+
+const glsl = (name: keyof typeof INK) => `vec3(${rgb(INK[name]).map((v) => v.toFixed(4)).join(', ')})`;
+
 export const PRECISION = `
 precision highp float;
 precision highp int;
@@ -22,6 +26,14 @@ export const CRAYON = `
 uniform sampler2D uGrain;
 uniform float uPaper;         // how far one pixel is on that paper, 0 in the race
 vec4 crayon(vec2 onWorld) { return texture(uGrain, uPaper > 0.0 ? gl_FragCoord.xy * uPaper : onWorld); }
+`;
+
+/** The ink of the air at the horizon: the lowest of the sky, and what everything far off fades into. */
+export const MIST = `
+vec3 mist() {
+  vec3 low = mix(mix(${glsl('cream')}, ${glsl('sand')}, 0.55), vec3(0.42, 0.40, 0.64), uNight);
+  return mix(low, ${glsl('coral')}, uNight * (1.0 - uNight) * 3.2);
+}
 `;
 
 /** No more houses than this are torn open at a time. */
@@ -78,6 +90,17 @@ uniform vec3 uInkShadow;
 uniform float uNight;
 uniform float uTime;
 uniform vec3 uEye;
+uniform vec2 uHaze;           // how much there is of it, 0 looking down, and how far away nothing else is left
+${MIST}
+/** Whatever is far off fades into the air. */
+float hazeAt(vec2 p) { return uHaze.x == 0.0 ? 0.0 : uHaze.x * smoothstep(0.16, 0.94, length(p - uEye.xy) / uHaze.y); }
+vec3 hazed(vec3 color, vec3 p) { return uHaze.x == 0.0 ? color : mix(color, mist(), hazeAt(p.xy)); }
+/** Shadows and lamps are only worked out for the land nearby. When there is more to see, this goes from 1 to 0 at the end of that. */
+float charted(vec2 at) {
+  if (uHaze.x == 0.0) return 1.0;
+  vec2 off = abs(at - 0.5);
+  return smoothstep(0.495, 0.44, max(off.x, off.y));
+}
 
 /** 1 in the sun, 0 in shadow. The shadow map is laid flat on the ground. Moonlight casts a softer shadow. */
 float sunlight(vec3 p, float rough) {
@@ -87,7 +110,7 @@ float sunlight(vec3 p, float rough) {
   vec2 e = uShadowRect.zw * (0.55 + 0.45 * uNight);
   float s = texture(uShadowMap, at + vec3(e.x, e.y, 0.0)) + texture(uShadowMap, at + vec3(-e.x, e.y, 0.0))
     + texture(uShadowMap, at + vec3(e.x, -e.y, 0.0)) + texture(uShadowMap, at + vec3(-e.x, -e.y, 0.0));
-  return s * 0.25;
+  return mix(1.0, s * 0.25, charted(at.xy));
 }
 
 /** The moon's shadows are thin as well. This comes last, once their edges are cut: before that, the grain would eat holes in them. */
@@ -96,7 +119,8 @@ float moonlit(float sun) { return mix(sun, 1.0, 0.24 * uNight); }
 /** Lamps, beams and glows falling on a point, printed in steps like everything else. The edges between those are this rough and this soft. */
 vec3 lampsIn(vec3 p, vec3 n, float most, float rough, float soft) {
   if (uLampsOn == 0.0) return vec3(0.0);
-  vec4 l = texture(uLightMap, (p.xy + n.xy * 6.0 - uLightRect.xy) * uLightRect.zw);
+  vec2 at = (p.xy + n.xy * 6.0 - uLightRect.xy) * uLightRect.zw;
+  vec4 l = texture(uLightMap, at) * charted(at);
   float top = max(l.r, max(l.g, l.b));
   if (top < 0.003) return vec3(0.0);
   // Ink can only get so bright: strong light fills the tone, it does not bleach it

@@ -20,6 +20,8 @@ export interface World {
   readonly solids?: StaticMesh[];
   /** True when nothing here can stand between the camera and a car. */
   readonly open?: boolean;
+  /** How far there is anything to see, for a camera with the horizon in its picture. By then everything has faded into the air. */
+  readonly sight: number;
   /** Fixed lamps, only lit at night. */
   readonly lamps: Light[];
   /** Racing cars that are only there to be looked at. */

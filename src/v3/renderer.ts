@@ -1,4 +1,5 @@
 // The V3 renderer: owns the WebGL context and draws one frame of the world.
+import { Backdrop } from './backdrop';
 import { Blades, type Blade } from './beacon';
 import { Camera, type CameraView, type Rect } from './camera';
 import { AXLE_FRONT, AXLE_REAR, CarModel, TRACK_FRONT, TRACK_REAR, type CarPose } from './car';
@@ -56,6 +57,10 @@ const TEAR_RATE = 24, MEND_SECONDS = 0.22;
 const WHEELS = [[AXLE_FRONT, -TRACK_FRONT], [AXLE_FRONT, TRACK_FRONT], [AXLE_REAR, -TRACK_REAR], [AXLE_REAR, TRACK_REAR]] as const;
 /** Nothing around the circuit is taller than this. */
 const TALLEST = 330;
+/** With the horizon in the picture, shadows and lamps are worked out up to this far away. */
+const CHARTED = 1500;
+/** How far up from the horizon the sky is at its deepest, in radians. */
+const ZENITH = 0.42;
 
 export class V3Renderer {
   readonly camera = new Camera();
@@ -80,6 +85,7 @@ export class V3Renderer {
   readonly loose: LooseThings<StaticMesh>;
   private readonly lights: Lights;
   private readonly blades: Blades;
+  private readonly sky: Backdrop;
   private pixelRatio = 1;
   private readonly shadowRect = new Float32Array(4);
   private mood: Mood = moodAt(0);
@@ -138,6 +144,7 @@ export class V3Renderer {
     this.chips = new Chips(gl);
     this.lights = new Lights(gl);
     this.blades = new Blades(gl);
+    this.sky = new Backdrop(gl);
     this.loose = new LooseThings<StaticMesh>({
       lift: (patch, prop) => { this.scenery.lift(patch, prop); this.disturb(prop); },
       replace: (patch, prop, gone) => { this.scenery.replace(patch, prop, gone); if (!gone) this.disturb(prop); },
@@ -180,7 +187,7 @@ export class V3Renderer {
 
   /** Draws one of everything at stamp size: shaders are compiled now and not in the middle of a lap. */
   private async rehearse() {
-    const programs = [this.car, this.scenery, this.contact, this.rubber, this.smoke, this.chips, this.lights, this.blades].flatMap((part) => part.allPrograms);
+    const programs = [this.car, this.scenery, this.contact, this.rubber, this.smoke, this.chips, this.lights, this.blades, this.sky].flatMap((part) => part.allPrograms);
     programs.push(...this.world.programs ?? []);
     while (!programs.every((program) => program.ready)) await pause(8);
     const pose: CarPose = {
@@ -226,9 +233,9 @@ export class V3Renderer {
     this.time = frame.time;
     this.mood = moodAt(frame.night);
     this.keep = frame.focus ? [frame.focus.x, frame.focus.y, 26] : [0, 0, 0];
-    camera.set(frame.camera, camera.width, camera.height);
-    const seen = camera.visibleRect(0);
     const { world } = this;
+    camera.set(frame.camera, camera.width, camera.height, world.sight);
+    const seen = camera.visibleRect(0);
     const plan = world.prepare(seen, frame.cars, frame.time) ?? (this.surveyed === world ? null : this.plans.get(world));
     const solids = world.solids ?? world.patches;
     if (plan) {
@@ -251,7 +258,7 @@ export class V3Renderer {
       this.tear = world.open ? 0 : Math.max(0, this.tear - (since / MEND_SECONDS) * TEAR[1]);
       if (this.tear === 0) this.roofs = roofs;
     }
-    const shaded = frame.near ?? seen;
+    const shaded = frame.near ?? (camera.sky ? camera.within(CHARTED) : seen);
     this.placeShadow(shaded);
     const near = (car: CarPose) => car.x > seen.left - 60 && car.x < seen.right + 60 && car.y > seen.top - 60 && car.y < seen.bottom + 60;
     const cars: CarPose[] = frame.cars.map((car) => ({ ...car, aloft: this.aloft(car) }));
@@ -297,12 +304,16 @@ export class V3Renderer {
     }
     this.car.draw(camera.low ? cars.slice(frame.cars.length) : cars, uniforms);
     // Seen from below, a gull's wings need their undersides
-    if (camera.low) gl.disable(gl.CULL_FACE);
+    if (camera.low || camera.sky) gl.disable(gl.CULL_FACE);
     this.scenery.draw(world.patches, knocked, camera.visibleRect(TALLEST), stage, uniforms);
     gl.disable(gl.CULL_FACE);
     gl.bindVertexArray(this.empty);
     world.drawGround(seen, grainScale, camera.low ? null : this.smoke.texture, uniforms);
     frame.backdrop?.(uniforms);
+    if (camera.sky) {
+      const pixels = (camera.focal * camera.height) / 2;
+      this.sky.draw(camera.width, camera.height, camera.horizon, [], frame.time, uniforms, ZENITH * pixels, (frame.camera.turned ?? 0) * pixels);
+    }
     this.rubber.draw(alpha, uniforms);
     gl.bindVertexArray(this.empty);
     this.contact.draw(cars, this.roofs, Math.min(1, this.tear / TEAR[0]), (x, y) => world.height(x, y), this.mood.night, this.shear, uniforms);
@@ -374,11 +385,12 @@ export class V3Renderer {
     const { mood } = this;
     this.shadowUniforms(program);
     program
-      .m4('uCamera', this.camera.matrix).f3('uEye', this.camera.eye)
+      .m4('uCamera', this.camera.matrix).f3('uEye', this.camera.eye).f2('uHaze', this.camera.haze, this.camera.far)
       .i('uGrain', 0).i('uShadowMap', 1).i('uLightMap', 2).f4('uLightRect', this.lights.rect).f('uLampsOn', this.lights.on ? 1 : 0)
       .f3('uSun', mood.sun).f3('uInkLit', mood.lit).f3('uInkHalf', mood.half).f3('uInkShade', mood.shade).f3('uInkShadow', mood.shadow)
       .f3('uSkyHigh', mood.skyHigh).f3('uSkyLow', mood.skyLow)
-      .f('uNight', mood.night).f('uTime', this.time).f3('uKeep', this.keep).f('uPaper', this.camera.low ? PAPER / this.pixelRatio : 0);
+      .f('uNight', mood.night).f('uTime', this.time).f3('uKeep', this.keep).f('uPaper', this.camera.low ? PAPER / this.pixelRatio : 0)
+      .f('uDeep', this.camera.low || this.camera.sky ? 1 : 0);
   }
 }
 

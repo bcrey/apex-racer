@@ -1,9 +1,9 @@
-// The sky, for the one picture that shows it: the title. Printed like the
-// rest, in flat inks rubbed into each other with dry crayon, and with the name
-// of the game set in it, so that the village stands in front of the letters.
+// The sky, for the title and for a camera that can see the horizon. Printed like the
+// rest, in flat inks rubbed into each other with dry crayon, and on the title with
+// the name of the game set in it, so that the village stands in front of the letters.
 import { Program, textureFromCanvas, type GL } from './gl';
 import { INK, rgb } from './look';
-import { PAPER, PRECISION } from './shaders';
+import { MIST, PAPER, PRECISION } from './shaders';
 import { APICE } from './type/apice';
 
 /** One letter of the name: where its left edge and its foot are, and its size, in CSS pixels. */
@@ -35,24 +35,26 @@ uniform float uWander;       // how unsteady the hand was that drew them, in CSS
 uniform vec2 uSize;          // the picture, in CSS pixels
 uniform float uRatio;        // device pixels for each of those
 uniform float uHorizon;      // from the top
+uniform float uTall;         // how far up from there the inks go, in CSS pixels
+uniform float uTurned;       // how far the camera has turned, as CSS pixels to the right
 uniform vec4 uGulls[${GULLS}];   // middle, half the span, how high the wings are
 uniform float uNight;
 out vec4 outColor;
-
+${MIST}
 /** Second ink over the first, covering this share of the area. */
 float stamp(float cover, float g) { return smoothstep(-0.07, 0.07, cover - g); }
 
 void main() {
   vec2 px = vec2(gl_FragCoord.x / uRatio, uSize.y - gl_FragCoord.y / uRatio);
-  float up = (uHorizon - px.y) / uHorizon;
+  float up = (uHorizon - px.y) / uTall;
+  px.x += uTurned;
   vec4 fine = texture(uGrain, px * ${PAPER});
   float drag = texture(uGrain, px * vec2(0.00042, 0.0034)).b;
   float g = mix(drag, fine.r, 0.42);
 
   // Five inks from the horizon up, each dragged a little way into the one below. The change of light goes through a red dusk
   float dusk = uNight * (1.0 - uNight) * 4.0;
-  vec3 color = mix(mix(${ink('cream')}, ${ink('sand')}, 0.55), vec3(0.42, 0.40, 0.64), uNight);
-  color = mix(color, ${ink('coral')}, dusk * 0.8);
+  vec3 color = mist();
   vec3 low = mix(mix(${ink('turquoise')}, ${ink('cream')}, 0.50), vec3(0.26, 0.33, 0.58), uNight);
   color = mix(color, mix(low, ${ink('rose')}, dusk * 0.7), stamp(smoothstep(0.02, 0.14, up), g));
   color = mix(color, mix(${ink('turquoise')}, vec3(0.185, 0.255, 0.49), uNight), stamp(smoothstep(0.10, 0.26, up), g));
@@ -107,6 +109,8 @@ export class Backdrop {
     this.program = new Program(gl, 'backdrop', VERTEX, FRAGMENT);
   }
 
+  get allPrograms() { return [this.program]; }
+
   /** Sets the name. The letters come already spaced: this only prints them, as sharp as a screen with this `ratio` shows them. */
   set(letters: readonly SetLetter[], ratio: number) {
     const { gl } = this;
@@ -141,8 +145,8 @@ export class Backdrop {
     this.rect.splice(0, 4, box.left, box.top, detail / canvas.width, detail / canvas.height);
   }
 
-  /** `horizon` is where the land ends, in CSS pixels from the top, and `time` is in seconds. Expects an empty vertex array to be bound. */
-  draw(width: number, height: number, horizon: number, gulls: readonly SetGull[], time: number, setUniforms: (program: Program) => void) {
+  /** `horizon` is where the land ends, in CSS pixels from the top, and `time` is in seconds. `tall` is how high up the sky is at its deepest, and `turned` how far the camera has turned to the right, both in CSS pixels. Expects an empty vertex array to be bound. */
+  draw(width: number, height: number, horizon: number, gulls: readonly SetGull[], time: number, setUniforms: (program: Program) => void, tall = horizon, turned = 0) {
     const { gl } = this;
     this.flock.fill(0);
     gulls.slice(0, GULLS).forEach(({ x, y, span }, i) => {
@@ -158,7 +162,7 @@ export class Backdrop {
     gl.activeTexture(gl.TEXTURE4);
     gl.bindTexture(gl.TEXTURE_2D, this.type);
     this.program.i('uType', 4).f4('uTypeRect', this.type ? this.rect : [0, 0, 0, 0]).f2('uSize', width, height)
-      .f('uRatio', gl.drawingBufferWidth / width).f('uHorizon', horizon).f('uWander', this.wander);
+      .f('uRatio', gl.drawingBufferWidth / width).f('uHorizon', horizon).f('uTall', tall).f('uTurned', turned).f('uWander', this.wander);
     gl.uniform4fv(this.program.location('uGulls'), this.flock);
     gl.depthFunc(gl.LEQUAL);
     gl.depthMask(false);

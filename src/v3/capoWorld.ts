@@ -28,6 +28,7 @@ export class CapoWorld implements World {
   readonly lamps: Light[] = [];
   readonly parked: CarPose[] = [];
   readonly line = racingLine();
+  readonly sight = 6000;
   private readonly ground: Ground;
   private readonly paint: Paint;
   private readonly shapes: GroundShape[];

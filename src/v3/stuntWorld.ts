@@ -55,6 +55,8 @@ export class StuntWorld implements World {
   lamps: Light[] = [];
   /** Every slope here is gentler than the camera's line of sight, so nothing hides a car. */
   readonly open = true;
+  /** The jumps go on for ever, so somewhere the air has to close behind them. */
+  readonly sight = 2300;
   private readonly field = new JumpField();
   private readonly lot: Lot;
   private readonly painter: LotPainter;

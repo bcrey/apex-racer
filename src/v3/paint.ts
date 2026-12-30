@@ -2,7 +2,7 @@
 // and run-off. Flat shapes laid just above the ground and worn by its grain.
 import { createBuffer, createVertexArray, Program, type GL } from './gl';
 import { rgb, type Rgb } from './look';
-import { CRAYON, LIGHTING, PRECISION } from './shaders';
+import { LIGHTING, PRECISION } from './shaders';
 
 const VERTEX = `
 ${PRECISION}
@@ -39,7 +39,7 @@ void main() {
   if (cover < 0.02) discard;
   float sun = moonlit(smoothstep(0.30, 0.70, sunlight(vWorld, 0.9) + grain * 0.5));
   vec3 color = printGround(vInk.rgb, sun) + vInk.rgb * lampsOnGround(vWorld, sun);
-  outColor = vec4(color, cover);
+  outColor = vec4(hazed(color, vWorld), cover);
 }
 `;
 
@@ -49,7 +49,7 @@ void main() {
  */
 const TINT = `
 ${PRECISION}
-${CRAYON}
+${LIGHTING}
 uniform float uGrainScale;
 in vec3 vWorld;
 in vec2 vUv;
@@ -59,7 +59,7 @@ void main() {
   float fine = crayon(vWorld.xy * uGrainScale).r;
   float left = smoothstep(-0.10, 0.10, fine * 0.55 + texture(uGrain, vWorld.xy * 0.0052 + 0.21).g * 0.6 - vInk.w);
   if (vUv.x > 0.0) left *= mix(0.45, 1.0, smoothstep(0.40, 0.46, mix(texture(uGrain, vUv * vec2(0.0021, 0.0136)).b, fine, 0.35)));
-  outColor = vec4(mix(vec3(1.0), vInk.rgb, left) * 0.5, 1.0);
+  outColor = vec4(mix(vec3(1.0), vInk.rgb, left * (1.0 - hazeAt(vWorld.xy))) * 0.5, 1.0);
 }
 `;
 

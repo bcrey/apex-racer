@@ -3,7 +3,7 @@
 // circuit starts with a line already worn into it.
 import { createBuffer, createVertexArray, Program, type GL } from './gl';
 import { INK, mixRgb, rgb } from './look';
-import { CRAYON, PRECISION } from './shaders';
+import { LIGHTING, PRECISION } from './shaders';
 import { createRandom } from './textures';
 
 /** Bytes per corner: x, y, distance along the mark, then side, strength, surface with half the width, a seed, and a stamp. */
@@ -54,7 +54,7 @@ const ink = (color: readonly number[]) => `vec3(${color.map((v) => v.toFixed(4))
 // Printed over the ground as a multiply, like a dark ink over a pale one
 const FRAGMENT = `
 ${PRECISION}
-${CRAYON}
+${LIGHTING}
 in vec2 vAt;
 in float vAlong;
 in float vSide;
@@ -79,7 +79,7 @@ void main() {
     float track = (abs(across) - 13.0) / 8.0, middle = (across - 3.0) / 36.0;
     vec3 press = mix(vec3(0.40, 0.32, 0.44), vec3(0.60, 0.64, 0.84), vStrength) * max(vec3(0.0), 1.0 - vec3(vSide * vSide, middle * middle, track * track));
     vec3 cover = smoothstep(-0.10, 0.10, press * 1.25 - mix(vec3(broad, close, mix(broad, close, 0.5)), vec3(fine), 0.30));
-    outColor = vec4(pow(vec3(0.835, 0.785, 0.875), vec3(dot(cover, vec3(1.0)))), 1.0);
+    outColor = vec4(pow(vec3(0.835, 0.785, 0.875), vec3(dot(cover, vec3(1.0)) * (1.0 - hazeAt(vAt)))), 1.0);
     return;
   }
   float streak = texture(uGrain, vec2(vAlong * 0.0052 + vSeed, vSide * 0.030 + vSeed * 7.0)).b;
@@ -95,7 +95,7 @@ void main() {
     cover = smoothstep(-0.16, 0.16, vStrength * 1.1 - mix(streak, fine, 0.6)) * edge;
     tint = vKind == ${MARK.grass} ? vec3(0.80, 0.66, 0.58) : vec3(0.80, 0.70, 0.68);
   }
-  outColor = vec4(mix(vec3(1.0), tint, cover), 1.0);
+  outColor = vec4(mix(vec3(1.0), tint, cover * (1.0 - hazeAt(vAt))), 1.0);
 }
 `;
 

@@ -136,7 +136,7 @@ const ghostInk = (across: string) => `
     line = max(line, 1.0 - smoothstep(0.22, 0.40, abs(dot(n, normalize(uEye - vWorld)))));
     outColor = vec4(mix(CREAM, vec3(0.80, 0.95, 1.0), uNight), uGhost * mix(0.10, 1.45, line));
   } else {
-    outColor = vec4(color, 1.0);
+    outColor = vec4(hazed(color, vWorld), 1.0);
   }
 `;
 

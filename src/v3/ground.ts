@@ -275,7 +275,7 @@ void main() {
     float seam = smoothstep(1.2, 0.5, centre + grain * 1.6) * smoothstep(40.0, 150.0, bend);
     tar = mix(tar, ${color('roadWorn')} * 0.84, seam * 0.6);
     // White edge line, inside the limit of grip
-    float hair = close ? min(0.5, fwidth(edge)) : 0.5;
+    float hair = close ? min(0.5, fwidth(edge)) : uHaze.x > 0.0 ? max(0.5, fwidth(edge) * 0.7) : 0.5;
     float line = smoothstep(hair, -hair, abs(edge + 4.6) - 2.6 + (close ? grain * hair * 3.0 : 0.0));
     tar = mix(tar, ${color('cream')}, line * smoothstep(-0.46, -0.30, grain + 0.1));
     ink = mix(ink, tar, onRoad);
@@ -286,7 +286,7 @@ void main() {
 
   vec3 color = printGround(ink * (1.0 + grain * 0.045), sun);
   color += ink * lampsOnGround(vWorld, sun) + glow;
-  outColor = vec4(color, 1.0);
+  outColor = vec4(hazed(color, vWorld), 1.0);
 }
 `;
 

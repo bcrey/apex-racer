@@ -197,7 +197,7 @@ void main() {
     base = mix(base * curl, PAPER, bare);
   }
   color += base * (wall ? lampsIn(vWorld, n, 5.0, (rubbed - 0.5) * 0.5, 0.10) : lamps(vWorld, n)) * (0.45 + 0.55 * vOpen);
-  outColor = vec4(color, 1.0);
+  outColor = vec4(hazed(color, vWorld), 1.0);
 }
 `;
 

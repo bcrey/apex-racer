@@ -1,14 +1,15 @@
 // Where the camera stands. It leans into what is coming up, never does
-// anything sudden, and keeps at least as much road in view as V2 does. Or it
-// goes along behind the car, for a driver who asks for that.
+// anything sudden, and shows the car about as large as V2 does, with a little
+// more road to see. Or it goes along behind the car, for a driver who asks for
+// that.
 import { easeForFrame, STEP_MS } from '../physics';
 import { trackPoints } from '../track';
 import { FOV, type CameraView } from './camera';
 
 export const RACE_TILT = 0.55;
-/** Close by on the grid, then well back, so that from racing speed up there is as much road to see as in V2. */
+/** Close by on the grid, then back to where the car is as large as in V2 at the same speed, or a touch larger. */
 const ZOOM_AT_REST = 1.65;
-const ZOOM_AT_SPEED = 1.1;
+const ZOOM_AT_SPEED = 1.2;
 const TOP_SPEED = 19.4;
 
 /** Length of the lap up to each waypoint, to find the road a given distance ahead. */
@@ -46,21 +47,21 @@ export type Subject = { x: number; y: number; z: number; vx: number; vy: number;
 const RISE = Math.tan(RACE_TILT) * 0.62;
 
 /** How far ahead of the car the camera looks, in units per unit of speed. */
-const LEAD = 7.8;
+const LEAD = 8.1;
 /** Leaning north, it shows less of the ground to the south, so it looks this much further ahead of a car going that way. */
-const LEAD_SOUTH = 1.35;
+const LEAD_SOUTH = 1.5;
 /** It has weight of its own: it hangs back when the car leaps away, and runs on when the car brakes. */
 const INERTIA = 30;
 /** How far it peers round the next corner, at most, and how much further once the car is sideways. */
 const PEER = 62;
 
 /** Behind the car: how high up, and how much more of it at speed. */
-const BEHIND_HEIGHT = 105;
-const BEHIND_RISE = 22;
+const BEHIND_HEIGHT = 82;
+const BEHIND_RISE = 14;
+/** Where the horizon is: this share of the picture down from the top, and on a phone held upright, where the dials take up more of it. */
+const HORIZON = [0.13, 0.19] as const;
 /** Steps it takes to get there from above, or back. */
 const SWOOP = 48;
-/** The farthest it looks from behind, in units: nearer than where the world stops being drawn. */
-const BEHIND_SIGHT = 1900;
 
 const clamp = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v));
 const smooth = (t: number) => t * t * (3 - 2 * t);
@@ -136,7 +137,7 @@ export class Director {
     const speed = Math.hypot(car.vx, car.vy);
     const pace = Math.min(1, speed / TOP_SPEED);
     // Most of the way back by the middle of the range: that is where the corners are taken
-    const far = 1 - (1 - pace) ** 2.5;
+    const far = 1 - (1 - pace) ** 1.5;
     // Hardly backs off from a jump: a car on its way up should come closer
     const pullBack = 1 - Math.min(0.07, car.z / 3200);
     // Moves in on a good slide, and lets go when the car drives out of it
@@ -161,7 +162,7 @@ export class Director {
     if (aheadY > 0) aheadY *= LEAD_SOUTH + upright;
     const roomX = (width / this.zoom.at) * 0.35, roomY = height / this.zoom.at;
     aheadX = clamp(aheadX, -roomX, roomX);
-    aheadY = clamp(aheadY, -roomY * 0.27, roomY * 0.27);
+    aheadY = clamp(aheadY, -roomY * 0.28, roomY * 0.28);
     if (this.settled) {
       this.aheadX.to(aheadX, 0.082, steps);
       this.aheadY.to(aheadY, 0.082, steps);
@@ -195,7 +196,7 @@ export class Director {
     view.zoom = Math.exp(lerpTo(Math.log(this.zoom.at), Math.log(5.2 * viewportScale), intro)) * (1 + this.knocks.zoom.at);
     view.tilt = lerpTo(RACE_TILT, 1.02, intro);
     view.roll = this.roll.at * (1 - intro);
-    view.yaw = view.lens = undefined;
+    view.yaw = view.turned = view.lens = view.focus = undefined;
 
     // In the air a car can point anywhere, and whoever is behind it watches it spin
     const way = car.z > 4 && speed > 2 ? Math.atan2(car.vy, car.vx) : car.angle;
@@ -217,9 +218,9 @@ export class Director {
     const lens = lerpTo(0.8, 1.05, upright) + 0.05 * pace;
     // It rises with a jump, but not all the way, or the car would not seem to
     const up = BEHIND_HEIGHT + BEHIND_RISE * pace + (this.rise.at / RISE) * 0.85;
-    const back = lerpTo(150, 118, upright);
-    // The higher it is the more it looks down, so that the top of the picture never gets to the horizon
-    const tilt = Math.min(lerpTo(1.12, 1, upright), Math.acos((up / BEHIND_SIGHT) * Math.cos(lens / 2)) - lens / 2);
+    const back = lerpTo(168, 142, upright) + 8 * pace;
+    // However high it is and whatever the lens, the horizon stays where it is
+    const tilt = Math.PI / 2 - Math.atan((1 - 2 * lerpTo(HORIZON[0], HORIZON[1], upright)) * Math.tan(lens / 2));
     const on = up * Math.tan(tilt) - back;
     const x = car.x + Math.cos(heading) * on + shakeX * 0.4, y = car.y + Math.sin(heading) * on + shakeY * 0.4;
 
@@ -231,6 +232,9 @@ export class Director {
     view.y = lerpTo(view.y, y, t);
     view.tilt = lerpTo(view.tilt, tilt, t);
     view.yaw = -Math.PI / 2 + turnTo(-Math.PI / 2, heading) * t;
+    view.turned = heading;
+    // Its middle is far down the road. What counts is how large things are at the car
+    view.focus = { x: car.x, y: car.y };
     view.roll = (view.roll ?? 0) * (1 - t);
   }
 }

@@ -85,21 +85,16 @@ test('the camera moves the same however fast the screen is', () => {
 const SCREENS = [['a desktop', 1440, 900, 1], ['a tablet', 1180, 820, 1], ['a phone held upright', 390, 844, 0.55], ['a phone on its side', 844, 390, 0.55]] as const;
 
 for (const [name, width, height, scale] of SCREENS) {
-  test(`from behind, the car stays low in the middle and points up the picture on ${name}, and the way there is smooth`, () => {
+  test(`from behind, the horizon is in the picture, the car stays low in the middle and points up on ${name}, and the way there is smooth`, () => {
     let last: { x: number; y: number } | null = null, jump = 0;
     lap(width, height, scale, ({ step, car, camera }) => {
       const p = camera.project(car.x, car.y, 0);
       if (last) jump = Math.max(jump, Math.hypot(p.x - last.x, p.y - last.y));
       last = p;
       assert.ok(p.x > 0 && p.x < width && p.y > 0 && p.y < height, `off the screen at step ${step}`);
-      // The top of the picture is ground, close enough to be drawn
-      for (const px of [0, width]) {
-        const far = camera.unproject(px, 0);
-        const depth = (far.x - camera.eye[0]) * camera.matrix[3] + (far.y - camera.eye[1]) * camera.matrix[7] - camera.eye[2] * camera.matrix[11];
-        const { scale: size, y } = camera.project(far.x, far.y, 0);
-        assert.ok(size > 0 && Math.abs(y) < 1, `sky at step ${step}: ${depth.toFixed(0)} away`);
-      }
       if (step < 80 || (step > 380 && step < 580)) return;
+      assert.ok(camera.sky && camera.haze === 1, `no sky at step ${step}`);
+      assert.ok(camera.horizon > height * 0.1 && camera.horizon < height * 0.22, `the horizon is at ${camera.horizon.toFixed(0)} px at step ${step}`);
       assert.ok(Math.abs(p.x - width / 2) < 2 && p.y > height * 0.5 && p.y < height * 0.8, `${p.x.toFixed(0)}, ${p.y.toFixed(0)} at step ${step}`);
       const nose = camera.turn({ x: Math.cos(car.angle), y: Math.sin(car.angle) });
       assert.ok(nose.y < -0.7, `points ${nose.x.toFixed(2)}, ${nose.y.toFixed(2)} at step ${step}`);
@@ -108,7 +103,7 @@ for (const [name, width, height, scale] of SCREENS) {
   });
 }
 
-test('a jump never lifts the camera behind the car up to the horizon, and a spin does not turn it', () => {
+test('in a jump the horizon stays where it is behind the car, and a spin does not turn the camera', () => {
   const director = new Director(), camera = new Camera();
   let yaw = 0;
   for (let step = 0; step < 240; step++) {
@@ -118,8 +113,7 @@ test('a jump never lifts the camera behind the car up to the horizon, and a spin
     yaw = Math.max(yaw, Math.abs(director.view.yaw!));
     const at = camera.project(car.x, car.y, car.z);
     assert.ok(at.scale > 0 && at.y > 0 && at.y < 844, `the car is at ${at.y.toFixed(0)} px`);
-    const far = camera.unproject(0, 0);
-    assert.ok(Math.abs(camera.project(far.x, far.y, 0).y) < 1, `sky at ${z.toFixed(0)}`);
+    assert.ok(Math.abs(camera.horizon - 844 * 0.19) < 2, `the horizon is at ${camera.horizon.toFixed(0)} px`);
   }
   assert.ok(yaw < 0.12, `turned ${yaw.toFixed(2)}`);
 });
@@ -135,11 +129,32 @@ test('what is on screen is where the camera says it is, whichever way it faces',
   }
 });
 
+test('with the horizon in the picture, everything up to a distance lies within the land it gives for that', () => {
+  const camera = new Camera();
+  for (const yaw of [0, 0.8, 2.2, -1.9]) {
+    camera.set({ x: 0, y: 0, tilt: 1.28, zoom: 3, lens: 0.85, yaw }, 1180, 820, 4000);
+    assert.ok(camera.sky && camera.far === 4000);
+    const { left, right, top, bottom } = camera.within(1500);
+    for (let x = -4000; x <= 4000; x += 100) for (let y = -4000; y <= 4000; y += 100) for (const z of [0, 60, 300]) {
+      const p = camera.project(x, y, z), depth = (camera.focal * 820) / (2 * p.scale);
+      if (depth < 0 || depth > 1500 || p.x < 0 || p.x > 1180 || p.y < 0 || p.y > 820) continue;
+      assert.ok(x >= left - 1 && x <= right + 1 && y >= top - 1 && y <= bottom + 1, `${x}, ${y}, ${z}`);
+    }
+  }
+});
+
+test('looking down there is no sky and no haze, and it draws as far as it always did', () => {
+  lap(1440, 900, 1, ({ camera }) => assert.ok(!camera.sky && camera.haze === 0));
+  const director = new Director(), camera = new Camera();
+  camera.set(director.update({ x: 0, y: 0, z: 0, vx: 0, vy: 0, angle: 0 }, { ms: 16, time: 0, width: 390, height: 844, viewportScale: 0.55, intro: 1, push: 0, kerb: 0, slip: 0, drift: 0, bravo: 0, circuit: true, calm: false }), 390, 844);
+  assert.ok(!camera.sky && camera.haze === 0, 'on the grid');
+});
+
 /** What V2 shows: its camera and zoom, as App.tsx moves them. */
 class V2View {
   private x = NaN;
   private y = NaN;
-  private zoom = NaN;
+  zoom = NaN;
 
   constructor(private readonly width: number, private readonly height: number) {}
 
@@ -176,11 +191,11 @@ for (const [name, width, height] of [...SCREENS, ['a tablet held upright', 820, 
     return p.x >= 0 && p.x <= width && p.y >= 0 && p.y <= height;
   };
 
-  test(`at racing speed V3 shows at least as much of what is ahead as V2 on ${name}, and backs off as the car gets faster`, () => {
+  test(`at any speed the car is about as large as in V2 on ${name}, no direction has a tenth less road to see, and the camera backs off as it gets faster`, () => {
     for (let way = 0; way < 16; way++) {
       const angle = (way / 8) * Math.PI, ux = Math.cos(angle), uy = Math.sin(angle);
-      let before = 0;
-      for (const speed of [8, 10, 13, 16, 19]) {
+      let before = Infinity;
+      for (const speed of [2, 8, 10, 13, 16, 19]) {
         const director = new Director(), camera = new Camera(), v2 = new V2View(width, height);
         const car = { x: 0, y: 0, z: 0, vx: ux * speed, vy: uy * speed, angle };
         for (let step = 0; step < 240; step++) {
@@ -189,28 +204,33 @@ for (const [name, width, height] of [...SCREENS, ['a tablet held upright', 820, 
           v2.step(car);
           camera.set(director.update(car, { ms: 1000 / 60, time: 0, width, height, viewportScale: scale, intro: 0, push: 0, kerb: 0, slip: 0, drift: 0, bravo: 0, circuit: false, calm: false }), width, height);
         }
+        const at = `at speed ${speed}, heading ${(angle * 57.3).toFixed(0)}`;
+        const size = camera.project(car.x, car.y, 0).scale / v2.zoom;
+        assert.ok(size > 0.94 && size < 1.12, `${(size * 100).toFixed(0)}% as large ${at}`);
+        assert.ok(director.view.zoom < before, `no further back ${at}`);
+        before = director.view.zoom;
+        if (speed < 8) continue;
         const ahead = (far: number) => ({ x: car.x + ux * far, y: car.y + uy * far });
         const now = sight(ahead, inView(camera)), then = sight(ahead, (x, y) => v2.shows(x, y));
-        assert.ok(now >= then * 0.99, `${now} against ${then} units at speed ${speed}, heading ${(angle * 57.3).toFixed(0)}`);
-        assert.ok(now > before, `no further at speed ${speed}`);
-        before = now;
+        assert.ok(now >= then * 0.9, `${now} against ${then} units ${at}`);
       }
     }
   });
 
-  test(`round a lap V3 shows more of the road ahead than V2 on ${name}, and hardly ever a tenth less`, () => {
+  test(`round a lap V3 looks as close as V2 on ${name}, with a little more road ahead`, () => {
     const v2 = new V2View(width, height);
-    let sum = 0, sumV2 = 0, short = 0, frames = 0, worst = 0;
+    let sum = 0, sumV2 = 0, size = 0, short = 0, frames = 0;
     lap(width, height, scale, ({ step, car, camera }) => {
       v2.step(car);
       if (step < 60 || Math.hypot(car.vx, car.vy) < 8) return;
       const { at } = lapPosition(car.x, car.y), road = (far: number) => pointOnLap(at + far);
       const now = sight(road, inView(camera)), then = sight(road, (x, y) => v2.shows(x, y));
       sum += now; sumV2 += then; frames++;
-      if (now < then * 0.9) short++;
-      worst = Math.max(worst, then - now);
+      size += camera.project(car.x, car.y, 0).scale / v2.zoom;
+      if (now < then * 0.85) short++;
     });
-    const said = `${(sum / frames).toFixed(0)} against ${(sumV2 / frames).toFixed(0)} units, shorter in ${short} of ${frames} frames, by ${worst} at worst`;
-    assert.ok(sum > sumV2 * 1.1 && short < frames * 0.01, said);
+    const larger = size / frames, further = sum / sumV2;
+    const said = `the car is ${(larger * 100).toFixed(0)}% as large, the road ${(further * 100).toFixed(0)}% as long, much shorter in ${short} of ${frames} frames`;
+    assert.ok(larger > 0.99 && larger < 1.07 && further > 1.03 && further < 1.16 && short < frames * 0.02, said);
   });
 }

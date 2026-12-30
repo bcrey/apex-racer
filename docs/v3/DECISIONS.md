@@ -25,7 +25,8 @@ Turn 1 was mocked up in four styles (`style-mockups.jpg`):
 
 - **The camera is tilted, not straight down.** You see the sides of cars, trees and buildings. The ground is still drawn exactly where the physics says it is: the tarmac edge on screen is where the grip ends, and kerbs start on the far side of it. A test checks that nothing tall ever hides that edge.
 - **The camera always looks north**, as in V1 and V2. Turning it with the car would change how the game drives.
-- **It leads, gently.** It looks further ahead the faster you go, peers a little round the next bend, hangs back when you accelerate and runs on when you brake. It shows at least as much road as V2.
+- **It leads, gently.** It looks further ahead the faster you go, peers a little round the next bend, hangs back when you accelerate and runs on when you brake. The car is about as large on screen as in V2 at the same speed, with a little more road ahead round a lap.
+- **The follow cam keeps the horizon in the picture**, near the top and always at the same height. Land fades into the colour of the air before it ends, which matters most in Stunt Park, where it never does.
 - **The road is a warm plum grey, much darker than my first one.** A fresh pair of eyes found the first one as light as the grass, with nothing drawn on it. Now it was laid in sections and mended since, and a dark groove is worn in along the quick way round. The groove shows a new driver where to go and rises out of the dark in the headlights.
 - **Every shadow on the ground is one violet ink**, over road and grass alike. Vines, hedges and small bushes throw a whole one: thinned out like a tree's, it fell apart into crumbs.
 - **Trees and awnings open up round your car**, in a screen of printer's dots, so you never lose sight of it. Houses are torn instead: see below.

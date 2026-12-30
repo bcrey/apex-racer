@@ -216,10 +216,14 @@ export class MeshBuilder {
 
   /** A flat face. Its front is where the corners turn from x towards y (the right-hand rule). */
   face(points: readonly (readonly number[])[], open: number | readonly number[] = 1, uv?: readonly (readonly number[])[]) {
-    const [a, b, c] = points;
-    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-    const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    // Where two corners meet in a point, the next one says which way it faces
+    let n = [0, 0, 0];
+    for (let i = 2; i < points.length && Math.hypot(...n) < 1e-6; i++) {
+      const [a, b, c] = [points[0], points[i - 1], points[i]];
+      const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+      const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+      n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    }
     const ids = points.map((p, i) => this.vertex(p[0], p[1], p[2], n[0], n[1], n[2], typeof open === 'number' ? open : open[i], uv?.[i][0], uv?.[i][1]));
     for (let i = 2; i < ids.length; i++) this.triangle(ids[0], ids[i - 1], ids[i]);
   }

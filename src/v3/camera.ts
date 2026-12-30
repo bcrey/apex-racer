@@ -1,6 +1,7 @@
 // The V3 camera: a real perspective camera looking down at the circuit from
 // the south, leaning over a little so cars, trees and stands have sides. It
-// can also turn, to follow a car from behind.
+// can also turn, to follow a car from behind, and lean back until the horizon
+// comes into the picture.
 //
 // Everything the car drives on lies on the ground plane (z = 0), and the
 // camera maps that plane exactly, so the tarmac edge on screen is the edge the
@@ -10,6 +11,8 @@
 export const FOV = (26 * Math.PI) / 180;
 const FOCAL = 1 / Math.tan(FOV / 2);
 const NEAR = 60;
+/** How far up the top of the picture looks, from straight down, before the air starts to show, and how much further until all of it does: at the horizon. */
+const CLEAR = 1.3, HAZY = Math.PI / 2 - CLEAR;
 
 export type CameraView = {
   /** Point on the ground in the middle of the screen. */
@@ -23,6 +26,8 @@ export type CameraView = {
   roll?: number;
   /** The way it faces along the ground, in radians like a car's angle. North, up the map, unless given. */
   yaw?: number;
+  /** The same without ever starting over, so that the sky can turn along. */
+  turned?: number;
   /** Another lens than the usual: its vertical field of view, in radians. */
   lens?: number;
   /** For a picture taken from down on the grass, looking along the ground and not down on it, and the spot that one is focused on. */
@@ -42,9 +47,13 @@ export class Camera {
   scale = 1;
   focal = FOCAL;
   /** The farthest the camera sees. */
-  private far = 1;
+  far = 1;
   /** True when it looks along the ground and not down on it. */
   low = false;
+  /** True when the horizon is in the picture, and not on the title. */
+  sky = false;
+  /** 0 to 1: how much what is far away fades into the air. None of it, looking down. */
+  haze = 0;
   /** The way it faces along the ground. */
   private facingX = 0;
   private facingY = -1;
@@ -55,7 +64,8 @@ export class Camera {
   width = 1;
   height = 1;
 
-  set(view: CameraView, width: number, height: number) {
+  /** `sight` is how far there is anything to see once the horizon shows. */
+  set(view: CameraView, width: number, height: number, sight = 2600) {
     this.width = width;
     this.height = height;
     const focal = (this.focal = view.lens ? 1 / Math.tan(view.lens / 2) : FOCAL);
@@ -63,6 +73,9 @@ export class Camera {
     const s = (this.sin = Math.sin(view.tilt));
     const c = (this.cos = Math.cos(view.tilt));
     this.low = view.low ?? false;
+    const up = view.tilt + Math.atan(1 / focal);
+    this.haze = this.low ? 0 : Math.min(1, Math.max(0, (up - CLEAR) / HAZY));
+    this.sky = !this.low && up + Math.abs(view.roll ?? 0) > Math.PI / 2 - 0.01;
     const hx = (this.facingX = view.yaw === undefined ? 0 : Math.cos(view.yaw));
     const hy = (this.facingY = view.yaw === undefined ? -1 : Math.sin(view.yaw));
     const rs = (this.rollSin = Math.sin(view.roll ?? 0));
@@ -78,7 +91,8 @@ export class Camera {
     const rx = rc * -hy + rs * c * hx, ry = rc * hx + rs * c * hy, rz = rs * s;
     const ux = rs * hy + rc * c * hx, uy = -rs * hx + rc * c * hy, uz = rc * s;
     const dx = hx * s, dy = hy * s, dz = -c;
-    const far = (this.far = distance * 3 + 1500);
+    const usual = distance * 3 + 1500;
+    const far = (this.far = usual + (sight - usual) * this.haze);
     const near = Math.min(NEAR, eye[2] / 2);
     const a = (far + near) / (far - near);
     const b = (-2 * far * near) / (far - near);
@@ -138,8 +152,27 @@ export class Camera {
     return { x: this.eye[0] + dx * t, y: this.eye[1] + dy * t };
   }
 
+  /** How far down the screen the horizon is, in CSS pixels. */
+  get horizon() { return (this.height / 2) * (1 - (this.focal * this.cos) / this.sin); }
+
+  /** Smallest world rectangle under everything up to this far away, however high up it is. */
+  within(depth: number): Rect {
+    const rect = { left: this.eye[0], top: this.eye[1], right: this.eye[0], bottom: this.eye[1] };
+    for (const nx of [-1, 1]) for (const ny of [-1, 1]) {
+      const side = (nx * this.width) / this.height / this.focal, rise = ny / this.focal;
+      const ax = side * this.rollCos - rise * this.rollSin, on = (side * this.rollSin + rise * this.rollCos) * this.cos + this.sin;
+      const x = this.eye[0] + (ax * -this.facingY + on * this.facingX) * depth, y = this.eye[1] + (ax * this.facingX + on * this.facingY) * depth;
+      rect.left = Math.min(rect.left, x);
+      rect.right = Math.max(rect.right, x);
+      rect.top = Math.min(rect.top, y);
+      rect.bottom = Math.max(rect.bottom, y);
+    }
+    return rect;
+  }
+
   /** Smallest world rectangle holding everything visible between ground level and height `top`. */
   visibleRect(top = 0): Rect {
+    if (this.sky) return this.within(this.far);
     const rect = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
     // Looking down, nothing higher up than the camera itself can be in the picture
     const high = this.low ? top : Math.min(top, this.eye[2]);
