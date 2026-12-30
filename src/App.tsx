@@ -250,13 +250,15 @@ function loadGraphicsMode(): GraphicsMode {
   }
 }
 
-/** What the zoom button goes through: how large the road is drawn, next to the usual. */
-const ZOOMS = [1, 0.7, 0.5] as const;
+/** What the zoom button goes through: how large the road is drawn, next to the usual. Out, further, furthest, then close up. The place in this list is what is remembered, so the usual stays first. */
+const ZOOMS = [1, 0.7, 0.5, 0.36, 1.5] as const;
+/** One stop past the zooms the camera goes along behind the car. Only V3 has depth enough for that: the others show the usual view there. */
+const FOLLOW_STEP = ZOOMS.length;
 
 function loadZoomStep() {
   try {
     const saved = Number(window.localStorage.getItem(ZOOM_STORAGE_KEY));
-    return ZOOMS[saved] ? saved : 0;
+    return ZOOMS[saved] || saved === FOLLOW_STEP ? saved : 0;
   } catch {
     return 0;
   }
@@ -939,7 +941,9 @@ export default function App() {
   };
 
   const cycleZoom = () => {
-    const next = (zoomStepRef.current + 1) % ZOOMS.length;
+    const canFollow = graphicsModeRef.current === 'v3' && v3Ref.current !== null;
+    const step = zoomStepRef.current === FOLLOW_STEP && !canFollow ? 0 : zoomStepRef.current;
+    const next = (step + 1) % (ZOOMS.length + (canFollow ? 1 : 0));
     zoomStepRef.current = next;
     setZoomStep(next);
     try {
@@ -1437,7 +1441,7 @@ export default function App() {
     let zoom = 1;
     let baseZoom = 1;
     // The driver's own zoom in V1 and V2, on its way to where the button put it. V3's camera glides by itself
-    let ownZoom: number = ZOOMS[zoomStepRef.current];
+    let ownZoom: number = ZOOMS[zoomStepRef.current] ?? 1;
     const gearbox = createGearbox();
     let lastHudUpdate = 0;
     let lastFrameTime: number | null = null;
@@ -1759,12 +1763,14 @@ export default function App() {
       }
 
       // --- Camera ---
-      const wantedZoom = ZOOMS[zoomStepRef.current];
+      const wantedZoom = ZOOMS[zoomStepRef.current] ?? 1;
       ownZoom += (wantedZoom - ownZoom) * easeForFrame(0.12, frameMs);
       if (Math.abs(wantedZoom - ownZoom) < 0.001) ownZoom = wantedZoom;
       const cameraEase = easeForFrame(0.1, frameMs);
-      cameraX += (viewWidth / 2 - (pose.x + c.vx * 15) - cameraX) * cameraEase;
-      cameraY += (viewHeight / 2 - (pose.y + c.vy * 15) - cameraY) * cameraEase;
+      // It trails 9 steps behind where it is headed, so this keeps the car as far from the middle close up as it usually is
+      const cameraLead = 9 + 6 / Math.max(1, ownZoom);
+      cameraX += (viewWidth / 2 - (pose.x + c.vx * cameraLead) - cameraX) * cameraEase;
+      cameraY += (viewHeight / 2 - (pose.y + c.vy * cameraLead) - cameraY) * cameraEase;
 
       const ghostPose = ghost && lapState.running
         ? sampleGhost(ghost, tick + alpha - lapState.startTick)
@@ -1786,6 +1792,7 @@ export default function App() {
           remotes,
           night: isNightRef.current,
           zoom: wantedZoom,
+          follow: zoomStepRef.current === FOLLOW_STEP,
           intro: isStunt ? 0 : Math.max(0, 1 - (tick + alpha) / countdownSteps),
           calm: lessMotion.matches,
         });
@@ -2287,8 +2294,9 @@ export default function App() {
     </button>
   );
   const isStunt = level === 'stunt';
-  const isZoomedOut = zoomStep === ZOOMS.length - 1;
-  const zoomLabel = isZoomedOut ? 'Zoom back in' : 'Zoom out';
+  const shownZoom = ZOOMS[zoomStep] ?? 1;
+  const zoomsIn = ZOOMS[((zoomStep % FOLLOW_STEP) + 1) % ZOOMS.length] > shownZoom;
+  const zoomLabel = zoomsIn ? 'Zoom in' : 'Zoom out';
   const compactHud = (
     <div className="pointer-events-auto flex items-center gap-3 rounded-2xl border border-white/10 bg-black/70 px-3 py-3 text-white shadow-xl backdrop-blur-md">
       {hudToggleButton}
@@ -2509,7 +2517,7 @@ export default function App() {
       <h1 className="mb-1 bg-gradient-to-r from-rose-400 to-orange-400 bg-clip-text text-xl font-black italic tracking-wider text-transparent sm:text-2xl">
         APEX RACER
       </h1>
-      <p className="mb-4 text-xs font-medium text-gray-300 sm:text-sm">WASD or Arrows to drive, L for lights, C to zoom{graphicsMode !== 'classic' && ', M for sound'}. Tap brake twice and hold for reverse</p>
+      <p className="mb-4 text-xs font-medium text-gray-300 sm:text-sm">WASD or Arrows to drive, L for lights, C to zoom{graphicsMode !== 'classic' && ', M for sound'}. Stop and hold brake for reverse</p>
       {levelToggle}
       {colorPicker}
       {graphicsToggle}
@@ -2641,7 +2649,7 @@ export default function App() {
           time={currentLapDisplay}
           waiting={!playerInitials}
           reversing={isReversing}
-          zoomedOut={isZoomedOut}
+          nextView={zoomStep === FOLLOW_STEP - 1 ? 'follow' : zoomStep !== FOLLOW_STEP && zoomsIn ? 'in' : 'out'}
         />
       ) : (
         <>
@@ -2745,7 +2753,7 @@ export default function App() {
                   <circle cx="10.5" cy="10.5" r="6.5" />
                   <path d="m20 20-4.8-4.8" />
                   <path d="M7.8 10.5h5.4" />
-                  {isZoomedOut && <path d="M10.5 7.8v5.4" />}
+                  {zoomsIn && <path d="M10.5 7.8v5.4" />}
                 </svg>
               </button>
               <button className={`mb-2 h-16 w-16 ${controlButtonClass} ${touchOnlyClass}`} type="button" {...holdKey('TouchBrake')}>

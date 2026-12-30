@@ -1,5 +1,6 @@
-// Reverse gear. Tap the brake twice and keep it down: once the car has stopped
-// it backs up, and stays in reverse until the gas is pressed. Kept apart from
+// Reverse gear. Keep the brake down: a second after the car has stopped it backs
+// up, and stays in reverse until the gas is pressed. For the impatient, tapping
+// the brake twice and keeping it down does without the second. Kept apart from
 // physics.ts, which drives the car whenever it is not in reverse, so forward
 // driving, lap times and ghosts are what they always were.
 import { isOnCircuit, type CarState, type DriveInput, type StepInfo, type SurfaceTest } from './physics';
@@ -9,6 +10,8 @@ const TAP_STEPS = 15;
 const GAP_STEPS = 18;
 /** Slower than this, in units per step, the car has stopped. */
 const STOPPED = 0.5;
+/** How long the brake has to stay down on a car that has stopped, in physics steps. */
+const WAIT_STEPS = 60;
 
 export type Gearbox = {
   reverse: boolean;
@@ -19,10 +22,12 @@ export type Gearbox = {
   since: number;
   /** The press before was short enough to be a tap. */
   tapped: boolean;
+  /** Steps the brake has been down with the car at a stop. */
+  waited: number;
 };
 
 export function createGearbox(): Gearbox {
-  return { reverse: false, armed: false, held: false, since: 0, tapped: false };
+  return { reverse: false, armed: false, held: false, since: 0, tapped: false, waited: 0 };
 }
 
 /**
@@ -40,11 +45,13 @@ export function shiftGear(box: Gearbox, input: DriveInput, car: CarState, isAirb
     box.since = 0;
   }
   if (input.gas) box.armed = false;
+  const stopped = !isAirborne && Math.hypot(car.vx, car.vy) <= STOPPED;
+  box.waited = stopped && input.brake && !input.gas ? box.waited + 1 : 0;
 
   if (box.reverse) {
     const speed = car.vx * Math.cos(car.angle) + car.vy * Math.sin(car.angle);
     if (input.gas && speed > -STOPPED && !isAirborne) box.reverse = false;
-  } else if (box.armed && !isAirborne && Math.hypot(car.vx, car.vy) <= STOPPED) {
+  } else if (stopped && (box.armed || box.waited > WAIT_STEPS)) {
     box.reverse = true;
   }
   return box.reverse ? { gas: input.brake && !input.gas, brake: input.gas, steer: input.steer } : input;

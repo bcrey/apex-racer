@@ -1,12 +1,14 @@
 // Where the camera stands. It leans into what is coming up, never does
-// anything sudden, and keeps at least as much road in view as V2 does.
+// anything sudden, and keeps at least as much road in view as V2 does. Or it
+// goes along behind the car, for a driver who asks for that.
 import { easeForFrame, STEP_MS } from '../physics';
 import { trackPoints } from '../track';
-import type { CameraView } from './camera';
+import { FOV, type CameraView } from './camera';
 
 export const RACE_TILT = 0.55;
-const ZOOM_AT_REST = 1.75;
-const ZOOM_AT_SPEED = 1.28;
+/** Close by on the grid, then well back, so that from racing speed up there is as much road to see as in V2. */
+const ZOOM_AT_REST = 1.65;
+const ZOOM_AT_SPEED = 1.1;
 const TOP_SPEED = 19.4;
 
 /** Length of the lap up to each waypoint, to find the road a given distance ahead. */
@@ -45,13 +47,25 @@ const RISE = Math.tan(RACE_TILT) * 0.62;
 
 /** How far ahead of the car the camera looks, in units per unit of speed. */
 const LEAD = 7.8;
+/** Leaning north, it shows less of the ground to the south, so it looks this much further ahead of a car going that way. */
+const LEAD_SOUTH = 1.35;
 /** It has weight of its own: it hangs back when the car leaps away, and runs on when the car brakes. */
 const INERTIA = 30;
 /** How far it peers round the next corner, at most, and how much further once the car is sideways. */
 const PEER = 62;
 
+/** Behind the car: how high up, and how much more of it at speed. */
+const BEHIND_HEIGHT = 105;
+const BEHIND_RISE = 22;
+/** Steps it takes to get there from above, or back. */
+const SWOOP = 48;
+/** The farthest it looks from behind, in units: nearer than where the world stops being drawn. */
+const BEHIND_SIGHT = 1900;
+
 const clamp = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v));
 const smooth = (t: number) => t * t * (3 - 2 * t);
+/** The short way round from one angle to another. */
+const turnTo = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
 /** Goes where it is told and comes to rest there, without ever changing speed abruptly. Times are in physics steps. */
 class Glide {
@@ -84,6 +98,9 @@ export class Director {
   /** Knocks, which swing back: from below, and from the side. */
   private readonly knocks = { x: { at: 0, speed: 0 }, y: { at: 0, speed: 0 }, zoom: { at: 0, speed: 0 } };
   private settled = false;
+  /** 0 above the car, 1 behind it, and the way it looks from there. */
+  private behind = 0;
+  private heading = 0;
 
   /** Jump straight to the car next frame instead of gliding there. */
   cut() {
@@ -110,21 +127,21 @@ export class Director {
    * speed the car gained in the last step. `kerb` is 0 to 1, `slip` is how
    * sideways the car is, in radians. `drift` is how well a slide is going, and
    * `bravo` falls from 1 once a great one is finished. `calm` is for people who
-   * asked for less motion: it follows, and that is all.
+   * asked for less motion: it follows, and that is all. `follow` puts it behind the car.
    */
-  update(car: Subject, frame: { ms: number; time: number; width: number; height: number; viewportScale: number; intro: number; zoom?: number; push: number; kerb: number; slip: number; drift: number; bravo: number; circuit: boolean; calm: boolean }) {
+  update(car: Subject, frame: { ms: number; time: number; width: number; height: number; viewportScale: number; intro: number; zoom?: number; follow?: boolean; push: number; kerb: number; slip: number; drift: number; bravo: number; circuit: boolean; calm: boolean }) {
     const { width, height, viewportScale } = frame;
     const steps = Math.min(15, frame.ms / STEP_MS);
     const lively = frame.calm ? 0 : 1;
     const speed = Math.hypot(car.vx, car.vy);
     const pace = Math.min(1, speed / TOP_SPEED);
-    // Large monitors get a slightly closer look rather than a smaller car
-    const big = clamp(Math.min(width / 1500, height / 900), 1, 1.3);
+    // Most of the way back by the middle of the range: that is where the corners are taken
+    const far = 1 - (1 - pace) ** 2.5;
     // Hardly backs off from a jump: a car on its way up should come closer
     const pullBack = 1 - Math.min(0.07, car.z / 3200);
     // Moves in on a good slide, and lets go when the car drives out of it
     const closeness = 1 + (0.06 * smooth(clamp(frame.drift, 0, 1)) - 0.05 * frame.bravo) * lively;
-    const targetZoom = (ZOOM_AT_REST + (ZOOM_AT_SPEED - ZOOM_AT_REST) * pace) * viewportScale * big * pullBack * closeness * (frame.zoom ?? 1);
+    const targetZoom = (ZOOM_AT_REST + (ZOOM_AT_SPEED - ZOOM_AT_REST) * far) * viewportScale * pullBack * closeness * (frame.zoom ?? 1);
     if (this.settled) this.zoom.to(targetZoom, 0.085, steps);
     else this.zoom.put(targetZoom);
 
@@ -139,7 +156,9 @@ export class Director {
       aheadY += (car.vx / speed) * peer;
     }
     // A phone held upright needs all the road it can get to the sides, but the car stays clear of the edge
-    aheadX *= 1 + 0.35 * clamp((height / width - 1) / 0.8, 0, 1);
+    const upright = 0.35 * clamp((height / width - 1) / 0.8, 0, 1);
+    aheadX *= 1 + upright;
+    if (aheadY > 0) aheadY *= LEAD_SOUTH + upright;
     const roomX = (width / this.zoom.at) * 0.35, roomY = height / this.zoom.at;
     aheadX = clamp(aheadX, -roomX, roomX);
     aheadY = clamp(aheadY, -roomY * 0.27, roomY * 0.27);
@@ -176,8 +195,43 @@ export class Director {
     view.zoom = Math.exp(lerpTo(Math.log(this.zoom.at), Math.log(5.2 * viewportScale), intro)) * (1 + this.knocks.zoom.at);
     view.tilt = lerpTo(RACE_TILT, 1.02, intro);
     view.roll = this.roll.at * (1 - intro);
+    view.yaw = view.lens = undefined;
+
+    // In the air a car can point anywhere, and whoever is behind it watches it spin
+    const way = car.z > 4 && speed > 2 ? Math.atan2(car.vy, car.vx) : car.angle;
+    this.heading = this.settled ? this.heading + turnTo(this.heading, way) * (1 - Math.exp(-0.095 * steps)) : way;
+    const there = frame.follow ? 1 : 0;
+    if (!this.settled || frame.calm) this.behind = there;
+    else this.behind += clamp(there - this.behind, -steps / SWOOP, steps / SWOOP);
+    if (this.behind > 0) this.fallIn(car, pace * lively, width, height, shakeX, shakeY);
     this.settled = true;
     return view;
+  }
+
+  /** Takes the view from above the car to behind it, or as far on the way there as it has come. */
+  private fallIn(car: Subject, pace: number, width: number, height: number, shakeX: number, shakeY: number) {
+    const { view, heading } = this;
+    const t = smooth(this.behind);
+    // Held upright, a phone shows more of what is above and below, so it needs a wider lens to see to the sides
+    const upright = smooth(clamp((height / width - 0.9) / 0.6, 0, 1));
+    const lens = lerpTo(0.8, 1.05, upright) + 0.05 * pace;
+    // It rises with a jump, but not all the way, or the car would not seem to
+    const up = BEHIND_HEIGHT + BEHIND_RISE * pace + (this.rise.at / RISE) * 0.85;
+    const back = lerpTo(150, 118, upright);
+    // The higher it is the more it looks down, so that the top of the picture never gets to the horizon
+    const tilt = Math.min(lerpTo(1.12, 1, upright), Math.acos((up / BEHIND_SIGHT) * Math.cos(lens / 2)) - lens / 2);
+    const on = up * Math.tan(tilt) - back;
+    const x = car.x + Math.cos(heading) * on + shakeX * 0.4, y = car.y + Math.sin(heading) * on + shakeY * 0.4;
+
+    const above = height / (2 * Math.tan(FOV / 2) * view.zoom);
+    const distance = Math.exp(lerpTo(Math.log(above), Math.log(up / Math.cos(tilt)), t));
+    view.lens = lerpTo(FOV, lens, t);
+    view.zoom = height / (2 * Math.tan(view.lens / 2) * distance);
+    view.x = lerpTo(view.x, x, t);
+    view.y = lerpTo(view.y, y, t);
+    view.tilt = lerpTo(view.tilt, tilt, t);
+    view.yaw = -Math.PI / 2 + turnTo(-Math.PI / 2, heading) * t;
+    view.roll = (view.roll ?? 0) * (1 - t);
   }
 }
 

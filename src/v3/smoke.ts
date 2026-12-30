@@ -281,6 +281,7 @@ export class Smoke {
       const radius = radiusAt(p, t);
       const drawn = Math.max(0, 1 - age / 22);
       const at = camera.project(x, y, z);
+      if (at.scale <= 0) continue;
       const reach = (radius * this.size + Math.hypot(p.trailX, p.trailY) * drawn) * at.scale + 10;
       const u = at.x / camera.width, v = 1 - at.y / camera.height;
       const ru = reach / camera.width, rv = reach / camera.height;

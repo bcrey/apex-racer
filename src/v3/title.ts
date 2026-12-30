@@ -78,7 +78,7 @@ export function compose({ tower, car }: Pick<TitleMarks, 'tower' | 'car'>, width
     const eye = TOWER.x - ((tower.x - width / 2) * towerDepth) / short;
     const x = eye + ((car.x - width / 2) * depth) / short;
     const tilt = Math.PI / 2 - down;
-    result = { x, y: ROW, view: { x: eye, y: ROW + south - up * Math.tan(tilt), tilt, zoom: (short * Math.cos(tilt)) / up, lens: 2 * Math.atan(height / 2 / short), focus: { x, y: ROW } } };
+    result = { x, y: ROW, view: { x: eye, y: ROW + south - up * Math.tan(tilt), tilt, zoom: (short * Math.cos(tilt)) / up, lens: 2 * Math.atan(height / 2 / short), low: true, focus: { x, y: ROW } } };
     // Measure the car as it came out, and go again
     camera.set(result.view, width, height);
     const edges = HULL.map(([a, b]) => camera.project(x + a * cos - b * sin, ROW + a * sin + b * cos, 6).x);

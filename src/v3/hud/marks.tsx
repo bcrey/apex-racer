@@ -70,6 +70,13 @@ export const Laurel = ({ className }: { className?: string }) => (
   </svg>
 );
 
+/** A film camera, to go along behind the car. */
+export const FilmCamera = ({ size, className }: MarkProps) => (
+  <svg aria-hidden="true" className={className} fill="currentColor" height={size} viewBox="0 0 24 24" width={size}>
+    <path d="M1.5 6h13.2v12H1.5ZM16.4 10.4l6.1-3.6v10.4l-6.1-3.6Z" />
+  </svg>
+);
+
 /** A magnifying glass, to see more road or less. */
 export const Lens = ({ to, size, className }: MarkProps & { to: 'in' | 'out' }) => (
   <svg aria-hidden="true" className={className} fill="none" height={size} stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24" width={size}>

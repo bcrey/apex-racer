@@ -53,7 +53,7 @@ export type Shout = {
 };
 
 /** A word for a great drift, lettered like the title: it springs up beside the car and is left behind. False once it is over. */
-export function drawShout(ctx: CanvasRenderingContext2D, shout: Shout, car: { x: number; y: number }, screen: { width: number; height: number }, night: boolean, still: boolean) {
+export function drawShout(ctx: CanvasRenderingContext2D, shout: Shout, car: { x: number; y: number; scale: number }, screen: { width: number; height: number }, night: boolean, still: boolean) {
   const { text, age, out, way } = shout;
   const late = Math.max(0, (age - SAID) / GONE);
   if (late >= 1) return false;
@@ -63,12 +63,14 @@ export function drawShout(ctx: CanvasRenderingContext2D, shout: Shout, car: { x:
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const half = ctx.measureText(text).width / 2;
+  // A car seen from close by takes up more of the screen
+  const clear = CLEAR * Math.max(1, car.scale / 2);
   // Next to the car whichever way it points, and never off the edge while it is being read
-  const from = CLEAR + Math.abs(out.x) * half + Math.abs(out.y) * size;
+  const from = clear + Math.abs(out.x) * half + Math.abs(out.y) * size;
   const x = Math.min(screen.width - half - 8, Math.max(half + 8, car.x + out.x * from));
   let y = car.y + out.y * from;
   // No room at that side: then behind it
-  if (Math.abs(x - car.x) < half + CLEAR * 0.7 && Math.abs(y - car.y) < CLEAR + size * 0.5) y = car.y - Math.sign(way.y) * (CLEAR + size);
+  if (Math.abs(x - car.x) < half + clear * 0.7 && Math.abs(y - car.y) < clear + size * 0.5) y = car.y - Math.sign(way.y) * (clear + size);
   const left = still ? 0 : late * late * 420;
   ctx.translate(x - way.x * left, y - way.y * left);
   ctx.rotate(-0.085);

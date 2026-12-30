@@ -55,8 +55,10 @@ export type V3Frame = {
   night: boolean;
   /** 1 when the countdown starts, 0 at GO. */
   intro: number;
-  /** The driver's own zoom: 1 as usual, less to see more road. */
+  /** The driver's own zoom: 1 as usual, less to see more road, more to be closer. */
   zoom: number;
+  /** The camera goes along behind the car, and turns with it. */
+  follow: boolean;
   /** No shakes or swings, for people who asked for less motion. */
   calm: boolean;
 };
@@ -289,7 +291,7 @@ export class GraphicsV3 {
     const ride = this.rig.pose(frame.alpha);
     const view = this.director.update({ ...car, z: ride.z }, {
       ms: frame.frameMs, time: frame.time / 1000, width: this.width, height: this.height, viewportScale,
-      intro: frame.intro, zoom: frame.zoom, push: this.rig.push, kerb: this.rig.shake, slip: this.rig.slip, drift: this.drift.quality, bravo: this.drift.bravo, circuit: this.level === 'circuit', calm: frame.calm,
+      intro: frame.intro, zoom: frame.zoom, follow: frame.follow, push: this.rig.push, kerb: this.rig.shake, slip: this.rig.slip, drift: this.drift.quality, bravo: this.drift.bravo, circuit: this.level === 'circuit', calm: frame.calm,
     });
 
     const cars: CarPose[] = [];
@@ -354,11 +356,13 @@ export class GraphicsV3 {
   drawOverlay(ctx: CanvasRenderingContext2D, remotes: readonly V3Remote[], paper: readonly PaperBit[]) {
     for (const other of remotes) {
       const p = this.renderer.camera.project(other.x, other.y, (this.remotes.get(other.id)?.rig.pose(1).z ?? other.z ?? 0) + 26);
-      if (p.x > -60 && p.x < this.width + 60 && p.y > -20 && p.y < this.height + 60) drawTag(ctx, p.x, p.y, other.initials, other.color);
+      if (p.scale > 0 && p.x > -60 && p.x < this.width + 60 && p.y > -20 && p.y < this.height + 60) drawTag(ctx, p.x, p.y, other.initials, other.color);
     }
     if (this.shouting) {
       const { x, y, z, calm } = this.me;
-      if (!drawShout(ctx, this.shouting, this.renderer.camera.project(x, y, z), { width: this.width, height: this.height }, (this.night ?? 0) > 0.5, calm)) this.shouting = null;
+      const { camera } = this.renderer;
+      const shout = { ...this.shouting, out: camera.turn(this.shouting.out), way: camera.turn(this.shouting.way) };
+      if (!drawShout(ctx, shout, camera.project(x, y, z), { width: this.width, height: this.height }, (this.night ?? 0) > 0.5, calm)) this.shouting = null;
     }
     if (paper.length > 0) drawPaper(ctx, paper);
   }

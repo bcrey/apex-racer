@@ -59,7 +59,8 @@ void main() {
 }
 `;
 
-const MAX_ROAD = 8;
+/** Every stretch there is: from far enough out, or looking along the road, nearly all of them are in the picture. */
+const MAX_ROAD = trackPoints.length - 1;
 
 const GROUND_VERTEX = `
 ${PRECISION}
@@ -377,7 +378,7 @@ export class Ground {
       const reach = HALF_TRACK_WIDTH + 300;
       if (Math.max(a.x, b.x) < seen.left - reach || Math.min(a.x, b.x) > seen.right + reach) continue;
       if (Math.max(a.y, b.y) < seen.top - reach || Math.min(a.y, b.y) > seen.bottom + reach) continue;
-      if (count < MAX_ROAD) this.road.set([a.x, a.y, b.x, b.y], 4 * count++);
+      this.road.set([a.x, a.y, b.x, b.y], 4 * count++);
     }
     setUniforms(this.program.use());
     this.fields.forEach((target, i) => {

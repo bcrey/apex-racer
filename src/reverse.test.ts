@@ -32,19 +32,52 @@ describe('reverse gear', () => {
     assert.ok(car.vx < -6 && car.vx > -7, `reversing at ${car.vx}`);
   });
 
-  it('needs two quick taps', () => {
-    const once = drive();
-    once.run(BRAKE, 200);
-    assert.equal(once.box.reverse, false);
+  it('backs up once the brake has been held for a second at a stop', () => {
+    const { car, box, run } = drive();
+    run(BRAKE, 60);
+    assert.equal(box.reverse, false);
+    assert.equal(car.vx, 0);
+    run(BRAKE, 50);
+    assert.equal(box.reverse, true);
+    assert.ok(car.vx < -4, `reversing at ${car.vx}`);
+  });
+
+  it('counts that second from where the car stops, not from where it brakes', () => {
+    const { car, box, run } = drive(19);
+    let steps = 0;
+    for (; Math.hypot(car.vx, car.vy) > 0.5; steps++) run(BRAKE, 1);
+    assert.ok(steps > 10);
+    run(BRAKE, 60);
+    assert.equal(box.reverse, false);
+    run(BRAKE, 1);
+    assert.equal(box.reverse, true);
+  });
+
+  it('starts the second again when the brake is let go or the gas goes down', () => {
+    for (const other of [NO_INPUT, { ...BRAKE, gas: true }]) {
+      const { car, box, run } = drive();
+      run(BRAKE, 50);
+      run(other, 1);
+      Object.assign(car, { vx: 0, vy: 0 });
+      run(BRAKE, 55);
+      assert.equal(box.reverse, false);
+    }
+  });
+
+  it('skips the second only for two quick taps', () => {
+    const quick = drive();
+    quick.doubleTap();
+    quick.run(BRAKE, 1);
+    assert.equal(quick.box.reverse, true);
     const slow = drive();
     slow.run(BRAKE, 5);
     slow.run(NO_INPUT, 40);
-    slow.run(BRAKE, 200);
+    slow.run(BRAKE, 50);
     assert.equal(slow.box.reverse, false);
     const long = drive();
     long.run(BRAKE, 40);
     long.run(NO_INPUT, 5);
-    long.run(BRAKE, 200);
+    long.run(BRAKE, 50);
     assert.equal(long.box.reverse, false);
   });
 
@@ -70,8 +103,9 @@ describe('reverse gear', () => {
     run(GAS, 60);
     assert.equal(box.reverse, false);
     assert.ok(car.vx > 5, `driving off at ${car.vx}`);
-    run(BRAKE, 200);
-    assert.ok(car.vx >= 0 && car.vx < 0.01, 'the brake is a brake again');
+    run(BRAKE, 50);
+    assert.equal(box.reverse, false);
+    assert.ok(car.vx >= 0 && car.vx < 0.5, 'the brake is a brake again');
   });
 
   it('gets back out of the grass', () => {
@@ -150,7 +184,7 @@ describe('reverse gear', () => {
         stepStuntCar(car, air, pedals, box.reverse ? stepReverse : undefined);
       }
     };
-    run(BRAKE, 5, true); run(NO_INPUT, 6, true); run(BRAKE, 5, true);
+    run(BRAKE, 5, true); run(NO_INPUT, 6, true); run(BRAKE, 100, true);
     assert.equal(box.reverse, false);
     run(BRAKE, 40);
     assert.equal(box.reverse, true);
